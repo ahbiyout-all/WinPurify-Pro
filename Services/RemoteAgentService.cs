@@ -671,9 +671,10 @@ namespace WinPurifyPro.Services
             {
                 if (path.EndsWith("/ram-clean") || string.Equals(req.CommandType, "RamTrim", StringComparison.OrdinalIgnoreCase))
                 {
-                    int res = NativeEngineService.CompressPhysicalRAM();
+                    NativeEngineService.TryPurgeStandbyList(4);
+                    int res = NativeEngineService.TryCompressPhysicalRAM();
                     sw.Stop();
-                    response.Message = $"[성공] C++ Native 엔진을 통해 {Environment.MachineName} 물리 RAM 워킹셋 정화 완료 ({res}개 프로세스)";
+                    response.Message = $"[성공] {Environment.MachineName} 물리 RAM 워킹셋 정화 완료 ({Math.Max(0, res)}개 프로세스)";
                     response.ExecutionDetails = $"Return Code: {res}, Memory Compressed Successfully";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     LogOccurred?.Invoke($"[RemoteAgent] 중앙 관제 콘솔 명령: RAM 압축/정화 실행 완료 ({sw.ElapsedMilliseconds}ms)");
@@ -695,9 +696,9 @@ namespace WinPurifyPro.Services
                 {
                     if (req.QuickType == 0)
                     {
-                        int r1 = NativeEngineService.ExecuteQuickMaintenance(1);
-                        int r2 = NativeEngineService.ExecuteQuickMaintenance(2);
-                        int r3 = NativeEngineService.ExecuteQuickMaintenance(3);
+                        int r1 = NativeEngineService.TryExecuteQuickMaintenance(1);
+                        int r2 = NativeEngineService.TryExecuteQuickMaintenance(2);
+                        int r3 = NativeEngineService.TryExecuteQuickMaintenance(3);
                         sw.Stop();
                         response.Message = "통합 고속 정화 완료 (휴지통/DNS/Temp 일괄 실행됨)";
                         response.ExecutionDetails = $"RecycleBin: {r1}, DNS: {r2}, Temp: {r3}";
@@ -705,7 +706,7 @@ namespace WinPurifyPro.Services
                     }
                     else
                     {
-                        int res = NativeEngineService.ExecuteQuickMaintenance(req.QuickType);
+                        int res = NativeEngineService.TryExecuteQuickMaintenance(req.QuickType);
                         sw.Stop();
                         string typeName = req.QuickType == 1 ? "휴지통 비우기" : req.QuickType == 2 ? "DNS 캐시 플러시" : "임시 파일 청소";
                         response.Message = $"{typeName} 실행 완료 (Code: {res})";
@@ -715,7 +716,7 @@ namespace WinPurifyPro.Services
                 }
                 else if (path.EndsWith("/dns-flush") || string.Equals(req.CommandType, "FlushDns", StringComparison.OrdinalIgnoreCase))
                 {
-                    int res = NativeEngineService.ExecuteQuickMaintenance(2);
+                    int res = NativeEngineService.TryExecuteQuickMaintenance(2);
                     sw.Stop();
                     response.Message = "DNS 캐시 플러시 및 네트워크 소켓 갱신 완료";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
@@ -723,12 +724,13 @@ namespace WinPurifyPro.Services
                 }
                 else if (path.EndsWith("/game-boost") || string.Equals(req.CommandType, "GameBoost", StringComparison.OrdinalIgnoreCase))
                 {
-                    int pCount = NativeEngineService.TrySetKernelGameBoost(true);
-                    NativeEngineService.TryOptimizeNetwork(1);
-                    NativeEngineService.ExecuteQuickMaintenance(2);
-                    int ramCount = NativeEngineService.CompressPhysicalRAM();
+                    int pCount = Math.Max(0, NativeEngineService.TrySetKernelGameBoost(true));
+                    bool netOk = NativeEngineService.TryOptimizeNetwork(1);
+                    if (!netOk) NativeEngineService.TryExecuteQuickMaintenance(2);
+                    NativeEngineService.TryPurgeStandbyList(4);
+                    int ramCount = Math.Max(0, NativeEngineService.TryCompressPhysicalRAM());
                     sw.Stop();
-                    response.Message = $"초저지연 e스포츠 게이밍 가속 모드 적용 완료 (커널 MMCSS/우선순위: {pCount}개, TCP 소켓 튜닝, RAM 압축: {ramCount}개)";
+                    response.Message = $"초저지연 e스포츠 게이밍 가속 모드 적용 완료 (우선순위 튜닝: {pCount}개, TCP 소켓 튜닝, RAM 압축: {ramCount}개)";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     LogOccurred?.Invoke("[RemoteAgent] 중앙 관제 콘솔 명령: 게이밍 부스트 모드 적용 완료");
                 }
@@ -738,19 +740,20 @@ namespace WinPurifyPro.Services
                     int executedCount = 0;
                     if (preset.Equals("Gaming", StringComparison.OrdinalIgnoreCase))
                     {
-                        NativeEngineService.SetProcessPriorityTuning(1);
-                        NativeEngineService.ExecuteQuickMaintenance(2);
-                        NativeEngineService.CompressPhysicalRAM();
+                        NativeEngineService.TrySetProcessPriorityTuning(true);
+                        NativeEngineService.TryOptimizeNetwork(1);
+                        NativeEngineService.TryPurgeStandbyList(4);
+                        NativeEngineService.TryCompressPhysicalRAM();
                         executedCount = 15;
                     }
                     else
                     {
-                        NativeEngineService.ExecuteQuickMaintenance(3);
-                        NativeEngineService.ExecuteQuickMaintenance(2);
+                        NativeEngineService.TryExecuteQuickMaintenance(3);
+                        NativeEngineService.TryExecuteQuickMaintenance(2);
                         if (preset.Equals("Deep", StringComparison.OrdinalIgnoreCase))
                         {
-                            NativeEngineService.ExecuteQuickMaintenance(1);
-                            NativeEngineService.CompressPhysicalRAM();
+                            NativeEngineService.TryExecuteQuickMaintenance(1);
+                            NativeEngineService.TryCompressPhysicalRAM();
                             executedCount = 42;
                         }
                         else
@@ -870,10 +873,10 @@ namespace WinPurifyPro.Services
                 }
                 else if (path.EndsWith("/zero-trace-reset") || string.Equals(req.CommandType, "ZeroTraceReset", StringComparison.OrdinalIgnoreCase))
                 {
-                    int r1 = NativeEngineService.ExecuteQuickMaintenance(1);
-                    int r2 = NativeEngineService.ExecuteQuickMaintenance(2);
-                    int r3 = NativeEngineService.ExecuteQuickMaintenance(3);
-                    int r4 = NativeEngineService.CompressPhysicalRAM();
+                    int r1 = NativeEngineService.TryExecuteQuickMaintenance(1);
+                    int r2 = NativeEngineService.TryExecuteQuickMaintenance(2);
+                    int r3 = NativeEngineService.TryExecuteQuickMaintenance(3);
+                    int r4 = NativeEngineService.TryCompressPhysicalRAM();
 
                     try
                     {

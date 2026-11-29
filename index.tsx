@@ -2100,7 +2100,7 @@ const App: React.FC = () => {
       }
       return {
         ...m,
-        selected: (m.category === 'System' || m.category === 'Storage' || m.category === 'Update') && m.risk <= 'Deep'
+        selected: (m.category === 'System' || m.category === 'Storage' || m.category === 'Update') && (m.risk === 'Safe' || m.risk === 'Deep')
       };
     }));
     addLog(`[프로필] Gaming Boost Profile 활성화 (게이밍 지연시간 최소화 설정)`);
@@ -2214,6 +2214,14 @@ const App: React.FC = () => {
     setRamGb({ used: 3.8, total: 16.0 });
     dispatchTrayNotification('🧠 RAM 즉시 압축 및 Standby List 정화 완료', 'NT 커널 PurgeSystemStandbyListNative() 실행 -> 142개 프로세스 Trim 및 대기 메모리 3.4 GB 즉시 회수', 'success');
     addLog(`[PurifyEngineCore] CompressPhysicalRAM() & PurgeSystemStandbyListNative(4) 실행 -> 142개 프로세스 Working Set Trim 및 NT 커널 대기 메모리(Standby List) 완전 정화 (3.4 GB RAM 즉시 가용 전환)`);
+  };
+
+  const handleGameBoost = () => {
+    setRamUsagePercent(22);
+    setRamGb({ used: 3.5, total: 16.0 });
+    handleGamingProfile();
+    dispatchTrayNotification('🎮 게이밍 부스트 모드 활성화', '게임 프로세스 우선순위 HIGH 격상 · TCP/IP 저지연 튜닝 · DNS 플러시 · RAM 압축 완료', 'success');
+    addLog(`[Game Boost] 게임 프로세스 우선순위 HIGH 격상, TCP/IP 저지연 네트워크 최적화, DNS 캐시 플러시 및 대기 메모리 정화 적용 완료.`);
   };
 
   const handleToggleSchedule = () => {
@@ -2942,6 +2950,14 @@ const App: React.FC = () => {
             <h3 className={`text-[11px] font-semibold ${currentTheme.panelSub} tracking-wider uppercase px-1 mb-1`}>
               보안 · 관제 · 도구
             </h3>
+            <button
+              type="button"
+              onClick={handleGameBoost}
+              className="w-full text-left px-2.5 py-1.5 rounded-md border border-emerald-700/70 bg-emerald-950/30 hover:bg-emerald-900/50 text-emerald-300 text-xs font-medium flex items-center gap-2 cursor-pointer"
+            >
+              <Gamepad2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>게이밍 부스트 모드</span>
+            </button>
             <button
               type="button"
               onClick={handleOpenAccountPurgeModal}

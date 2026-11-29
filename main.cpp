@@ -485,18 +485,16 @@ extern "C" {
                     }
                 }
 
-                // Lower background telemetry & updater interference during active boost
-                if (active == 1) {
-                    for (int j = 0; j < lowCount; ++j) {
-                        if (_wcsicmp(pe32.szExeFile, lowPriorityApps[j]) == 0) {
-                            HANDLE hLow = OpenProcess(PROCESS_SET_INFORMATION, FALSE, pe32.th32ProcessID);
-                            if (hLow) {
-                                SetPriorityClass(hLow, IDLE_PRIORITY_CLASS);
-                                PURIFY_MEMORY_PRIORITY_INFORMATION memInfo;
-                                memInfo.MemoryPriority = PURIFY_MEM_PRIORITY_LOWEST;
-                                SetProcessInformation(hLow, PurifyProcessMemoryPriority, &memInfo, sizeof(memInfo));
-                                CloseHandle(hLow);
-                            }
+                // Adjust background telemetry & updater interference
+                for (int j = 0; j < lowCount; ++j) {
+                    if (_wcsicmp(pe32.szExeFile, lowPriorityApps[j]) == 0) {
+                        HANDLE hLow = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, pe32.th32ProcessID);
+                        if (hLow) {
+                            SetPriorityClass(hLow, (active == 1) ? IDLE_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
+                            PURIFY_MEMORY_PRIORITY_INFORMATION memInfo;
+                            memInfo.MemoryPriority = (active == 1) ? PURIFY_MEM_PRIORITY_LOWEST : PURIFY_MEM_PRIORITY_NORMAL;
+                            SetProcessInformation(hLow, PurifyProcessMemoryPriority, &memInfo, sizeof(memInfo));
+                            CloseHandle(hLow);
                         }
                     }
                 }
@@ -989,6 +987,8 @@ extern "C" {
                 }
                 return 0;
             }
+            case 4:
+                return CompressPhysicalRAM();
             default:
                 return -1;
         }

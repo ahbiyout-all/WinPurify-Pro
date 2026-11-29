@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -21,7 +22,20 @@ namespace WinPurifyPro.Services
         private static bool _checked = false;
 
         // ====================================================================
-        // P/Invoke Declarations
+        // Standard Windows System DLL P/Invoke (Always present on Windows 10/11)
+        // ====================================================================
+
+        [DllImport("psapi.dll", SetLastError = true)]
+        private static extern bool EmptyWorkingSet(IntPtr hProcess);
+
+        [DllImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache")]
+        private static extern bool DnsFlushResolverCache();
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SHEmptyRecycleBinW(IntPtr hwnd, string? pszRootPath, uint dwFlags);
+
+        // ====================================================================
+        // PurifyEngineCore.dll P/Invoke Declarations
         // ====================================================================
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -131,6 +145,37 @@ namespace WinPurifyPro.Services
         // Safe Managed Wrappers with Automatic Fallback
         // ====================================================================
 
+        private static bool RunSilentCli(string fileName, string[] args, int timeoutMs = 3000)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = fileName,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                foreach (var a in args)
+                {
+                    psi.ArgumentList.Add(a);
+                }
+                using var proc = Process.Start(psi);
+                if (proc == null) return false;
+                if (!proc.WaitForExit(timeoutMs))
+                {
+                    try { proc.Kill(entireProcessTree: true); } catch { }
+                    return false;
+                }
+                return proc.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static bool IsNativeCoreAvailable()
         {
             if (_checked) return _isAvailable;
@@ -219,20 +264,65 @@ namespace WinPurifyPro.Services
         }
 
         /// <summary>
-        /// [Feature 3 래퍼] 초저지연 게임/작업 가속 커널 튜닝
+        /// [Feature 3 래퍼] 초저지연 게임/작업 가속 커널 튜닝 (PurifyEngineCore 미탑재 시 C# Managed 우선순위 튜닝 폴백)
         /// </summary>
         public static int TrySetKernelGameBoost(bool active)
         {
-            if (!IsNativeCoreAvailable()) return -1;
+            if (IsNativeCoreAvailable())
+            {
+                try
+                {
+                    int nativeRes = SetKernelGameBoost(active ? 1 : 0);
+                    if (nativeRes >= 0) return nativeRes;
+                }
+                catch { }
+            }
+
+            // C# Managed Fallback: Process.PriorityClass 기반 게임/백그라운드 우선순위 조정
+            int tunedCount = 0;
+            var highPriorityNames = new[]
+            {
+                "discord", "steam", "valorant", "league of legends",
+                "explorer", "cs2", "overwatch", "fortniteclient-win64-shipping",
+                "apexlegends", "genshinimpact", "minecraft"
+            };
+            var lowPriorityNames = new[]
+            {
+                "searchindexer", "compattelrunner", "microsoftedgeupdate",
+                "googleupdate", "onedrive"
+            };
+
             try
             {
-                return SetKernelGameBoost(active ? 1 : 0);
+                foreach (var proc in Process.GetProcesses())
+                {
+                    try
+                    {
+                        if (proc.Id <= 4) continue;
+                        string name = proc.ProcessName.ToLowerInvariant();
+                        if (Array.Exists(highPriorityNames, h => h == name))
+                        {
+                            proc.PriorityClass = active ? ProcessPriorityClass.High : ProcessPriorityClass.Normal;
+                            tunedCount++;
+                        }
+                        else if (Array.Exists(lowPriorityNames, l => l == name))
+                        {
+                            proc.PriorityClass = active ? ProcessPriorityClass.Idle : ProcessPriorityClass.Normal;
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        try { proc.Dispose(); } catch { }
+                    }
+                }
             }
-            catch
-            {
-                return -1;
-            }
+            catch { }
+
+            return tunedCount;
         }
+
+        public static int TrySetProcessPriorityTuning(bool active) => TrySetKernelGameBoost(active);
 
         /// <summary>
         /// [Feature 4 래퍼] 커널 캐시 기반 고속 디렉터리 스캐너
@@ -255,19 +345,156 @@ namespace WinPurifyPro.Services
         }
 
         /// <summary>
-        /// [Feature 5 래퍼] 커널 소켓 TCP/IP 네트워크 스택 즉시 최적화
+        /// [Feature 5 래퍼] 커널 소켓 TCP/IP 네트워크 스택 즉시 최적화 (C# netsh / DnsFlushResolverCache 폴백 포함)
         /// </summary>
         public static bool TryOptimizeNetwork(int profileType = 1)
         {
-            if (!IsNativeCoreAvailable()) return false;
+            if (IsNativeCoreAvailable())
+            {
+                try
+                {
+                    int res = OptimizeNetworkStackNative(profileType);
+                    if (res == 1) return true;
+                }
+                catch { }
+            }
+
+            // C# Managed Fallback
+            bool anyOk = false;
             try
             {
-                int res = OptimizeNetworkStackNative(profileType);
-                return (res == 1);
+                if (OperatingSystem.IsWindows())
+                {
+                    if (profileType == 1)
+                    {
+                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "autotuninglevel=normal" }, 2500);
+                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "ecncapability=enabled" }, 2500);
+                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "timestamps=disabled" }, 2500);
+                    }
+                    else if (profileType == 2)
+                    {
+                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "rss=enabled" }, 2500);
+                    }
+                    else
+                    {
+                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "autotuninglevel=normal" }, 2500);
+                    }
+
+                    try { anyOk |= DnsFlushResolverCache(); } catch { }
+                    if (!anyOk)
+                    {
+                        anyOk |= RunSilentCli("ipconfig.exe", new[] { "/flushdns" }, 2500);
+                    }
+                }
+            }
+            catch { }
+
+            return anyOk;
+        }
+
+        /// <summary>
+        /// 물리 RAM Working Set 안전 압축 래퍼 (PurifyEngineCore 미탑재 시 Win32 psapi EmptyWorkingSet 폴백)
+        /// </summary>
+        public static int TryCompressPhysicalRAM()
+        {
+            if (IsNativeCoreAvailable())
+            {
+                try
+                {
+                    int res = CompressPhysicalRAM();
+                    if (res >= 0) return res;
+                }
+                catch { }
+            }
+
+            int trimmed = 0;
+            try
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    foreach (var proc in Process.GetProcesses())
+                    {
+                        try
+                        {
+                            if (proc.Id <= 4) continue;
+                            if (EmptyWorkingSet(proc.Handle))
+                            {
+                                trimmed++;
+                            }
+                        }
+                        catch { }
+                        finally
+                        {
+                            try { proc.Dispose(); } catch { }
+                        }
+                    }
+                }
+
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+            catch { }
+
+            return trimmed;
+        }
+
+        /// <summary>
+        /// 고속 유지보수 안전 래퍼 (1: 휴지통 비우기, 2: DNS 플러시, 3: Temp 정리, 4: RAM 압축)
+        /// </summary>
+        public static int TryExecuteQuickMaintenance(int type)
+        {
+            if (IsNativeCoreAvailable())
+            {
+                try
+                {
+                    int res = ExecuteQuickMaintenance(type);
+                    if (res >= 0) return res;
+                }
+                catch { }
+            }
+
+            try
+            {
+                switch (type)
+                {
+                    case 1:
+                        if (!OperatingSystem.IsWindows()) return 0;
+                        // SHERB_NOCONFIRMATION (1) | SHERB_NOPROGRESSUI (2) | SHERB_NOSOUND (4)
+                        int hr = SHEmptyRecycleBinW(IntPtr.Zero, null, 0x00000001 | 0x00000002 | 0x00000004);
+                        return hr >= 0 ? 1 : 0;
+
+                    case 2:
+                        if (!OperatingSystem.IsWindows()) return 0;
+                        try
+                        {
+                            if (DnsFlushResolverCache()) return 1;
+                        }
+                        catch { }
+                        return RunSilentCli("ipconfig.exe", new[] { "/flushdns" }, 3000) ? 1 : 0;
+
+                    case 3:
+                        string tempDir = Path.GetTempPath();
+                        if (!Directory.Exists(tempDir)) return 0;
+                        foreach (var file in Directory.EnumerateFiles(tempDir))
+                        {
+                            try { File.SetAttributes(file, FileAttributes.Normal); File.Delete(file); } catch { }
+                        }
+                        foreach (var dir in Directory.EnumerateDirectories(tempDir))
+                        {
+                            try { Directory.Delete(dir, true); } catch { }
+                        }
+                        return 1;
+
+                    case 4:
+                        return TryCompressPhysicalRAM();
+
+                    default:
+                        return -1;
+                }
             }
             catch
             {
-                return false;
+                return 0;
             }
         }
 

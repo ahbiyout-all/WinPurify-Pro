@@ -336,19 +336,41 @@ namespace WinPurifyPro.ViewModels
         {
             if (IsBusy) return;
             IsBusy = true;
-            StatusText = "물리 RAM 커널 압축 및 NT 대기 메모리(Standby List) 완전 정화 중...";
+            StatusText = "물리 RAM 커널 압축 및 NT 대기 메모리(Standby List) 정화 중...";
             AddLog("[RAM 최적화] 커널 특권 획득 후 전체 프로세스 Working Set 압축 및 Standby List 정화 개시");
 
-            int count = await Task.Run(() =>
+            try
             {
-                NativeEngineService.TryPurgeStandbyList(4);
-                return NativeEngineService.CompressPhysicalRAM();
-            });
+                bool isNative = NativeEngineService.IsNativeCoreAvailable();
+                var (standbyPurged, count) = await Task.Run(() =>
+                {
+                    bool purged = NativeEngineService.TryPurgeStandbyList(4);
+                    int trimmed = NativeEngineService.TryCompressPhysicalRAM();
+                    return (purged, trimmed);
+                });
 
-            IsBusy = false;
-            StatusText = $"RAM 압축 및 대기 메모리 정화 완료 ({count}개 프로세스 메모리 회수)";
-            AddLog($"[RAM 최적화 완료] {count}개 활성 프로세스 Working Set Trim 및 NT 커널 대기 메모리 완전 정화 완료.");
-            SystemTrayService.Instance.ShowTrayNotification("🧠 RAM & 대기 메모리 정화 완료", $"{count}개 프로세스 Trim 및 커널 Standby List 정화 완료. 가용 메모리가 즉시 확보되었습니다.", TrayNotificationType.Success);
+                string engineLabel = isNative ? "C++ Native Core" : "Win32 Managed Trim";
+                StatusText = $"RAM 압축 및 대기 메모리 정화 완료 ({Math.Max(0, count)}개 프로세스 메모리 회수)";
+                AddLog($"[RAM 최적화 완료] [{engineLabel}] {Math.Max(0, count)}개 활성 프로세스 Working Set Trim{(standbyPurged ? " 및 NT 커널 대기 메모리 정화" : "")} 완료.");
+                SystemTrayService.Instance.ShowTrayNotification(
+                    "🧠 RAM & 대기 메모리 정화 완료",
+                    $"{Math.Max(0, count)}개 프로세스 Trim 완료 ({engineLabel}). 가용 메모리가 즉시 확보되었습니다.",
+                    TrayNotificationType.Success);
+            }
+            catch (Exception ex)
+            {
+                StatusText = "RAM 압축 중 오류 발생";
+                AddLog($"[RAM 최적화 오류] {ex.Message}");
+                SystemTrayService.Instance.ShowTrayNotification(
+                    "⚠️ RAM 압축 경고",
+                    $"일부 메모리 정화 단계에서 오류가 발생했습니다: {ex.Message}",
+                    TrayNotificationType.Warning);
+            }
+            finally
+            {
+                IsBusy = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         public async Task ApplyGameBoostAsync()
@@ -358,18 +380,43 @@ namespace WinPurifyPro.ViewModels
             StatusText = "하이퍼 게이밍 가속 모드 활성화 중...";
             AddLog("[Game Boost] 게임 프로세스 우선순위 HIGH 격상, 대기 메모리 정화 및 네트워크 스택 최적화 개시");
 
-            await Task.Run(() =>
+            try
             {
-                NativeEngineService.TrySetKernelGameBoost(true);
-                NativeEngineService.TryOptimizeNetwork(1);
-                NativeEngineService.ExecuteQuickMaintenance(2);
-                NativeEngineService.TryPurgeStandbyList(4);
-                NativeEngineService.CompressPhysicalRAM();
-            });
+                bool isNative = NativeEngineService.IsNativeCoreAvailable();
+                var (tunedCount, netOk, dnsOk, standbyPurged, trimmedCount) = await Task.Run(() =>
+                {
+                    int tuned = NativeEngineService.TrySetKernelGameBoost(true);
+                    bool net = NativeEngineService.TryOptimizeNetwork(1);
+                    bool dns = net || NativeEngineService.TryExecuteQuickMaintenance(2) > 0;
+                    bool standby = NativeEngineService.TryPurgeStandbyList(4);
+                    int trimmed = NativeEngineService.TryCompressPhysicalRAM();
+                    return (tuned, net, dns, standby, trimmed);
+                });
 
-            IsBusy = false;
-            StatusText = "게이밍 가속 적용 완료 (Low-Latency Mode)";
-            AddLog("[Game Boost 완료] 대기 메모리 정화, 지연시간 단축 및 프레임 드랍 방지 가속 설정 적용됨.");
+                string engineLabel = isNative ? "C++ Native Core" : "Win32 Managed Fallback";
+                int safeTuned = Math.Max(0, tunedCount);
+                int safeTrimmed = Math.Max(0, trimmedCount);
+                StatusText = $"게이밍 가속 적용 완료 ({engineLabel} | 우선순위 {safeTuned}개 · RAM {safeTrimmed}개)";
+                AddLog($"[Game Boost 완료] [{engineLabel}] 프로세스 튜닝: {safeTuned}개 | TCP/IP 최적화: {(netOk ? "적용" : "건너뜀")} | DNS 플러시: {(dnsOk ? "완료" : "건너뜀")} | 대기 메모리 정화: {(standbyPurged ? "완료" : "Working Set 대체")} | RAM 압축: {safeTrimmed}개");
+                SystemTrayService.Instance.ShowTrayNotification(
+                    "🎮 게이밍 부스트 모드 활성화",
+                    $"프로세스 우선순위 {safeTuned}개 · RAM {safeTrimmed}개 압축 · 저지연 모드 적용 완료 ({engineLabel})",
+                    TrayNotificationType.Success);
+            }
+            catch (Exception ex)
+            {
+                StatusText = "게이밍 부스트 적용 중 오류 발생";
+                AddLog($"[Game Boost 오류] {ex.Message}");
+                SystemTrayService.Instance.ShowTrayNotification(
+                    "⚠️ 게이밍 부스트 오류",
+                    $"게이밍 부스트 실행 중 오류가 발생했습니다: {ex.Message}",
+                    TrayNotificationType.Warning);
+            }
+            finally
+            {
+                IsBusy = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         private void CalculateTotalReclaimable()

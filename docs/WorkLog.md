@@ -2,13 +2,21 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.71.1`  
+> **현재 공식 버전**: `v4.71.2`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-11-28] v4.71.2 게이밍 부스트 모드 오류 수정 & Win32 관리 폴백·UI 프리셋 정합성 강화
+1. **게이밍 부스트·RAM 압축 예외 및 UI 잠금 해결 (`MainViewModel.Optimization.cs`, `NativeEngineService.cs`)**:
+   - `PurifyEngineCore.dll` 미탑재 시 `ApplyGameBoostAsync()`/`CompressRamAsync()`에서 발생하던 `DllNotFoundException`과 `IsBusy` 영구 잠금을 `try/catch/finally` 및 C#/Win32 시스템 DLL 폴백(`EmptyWorkingSet`, `DnsFlushResolverCache`, `Process.PriorityClass`)으로 해결.
+2. **원격 관제·자동 스케줄러·네이티브 엔진 보완 (`RemoteAgentService.cs`, `AutoSchedulerService.cs`, `main.cpp`)**:
+   - 원격 `/game-boost`·`/apply-preset`·`/ram-clean` 및 스케줄러 `--trim-ram`이 안전 래퍼(`Try*`)를 사용하도록 일괄 전환하고, `main.cpp` `SetKernelGameBoost(0)` 복원 및 `ExecuteQuickMaintenance(4)` 분기 추가.
+3. **React/Electron 게이밍 프로필 수정 (`index.tsx`)**:
+   - `handleGamingProfile`의 `m.risk <= 'Deep'` 문자열 비교 버그를 `(m.risk === 'Safe' || m.risk === 'Deep')`로 수정하고 사이드바 `게이밍 부스트 모드` 퀵 실행 버튼 추가.
 
 ### [2026-11-27] v4.71.1 전수 자아성찰(Self-Reflection) 및 보안·재부팅 예약·원격 매트릭스·UI 수정
 1. **보호 경로 & Junction 차단 & 재부팅 예약 순서 교정 (`FreshHandoverService.cs`, `HandoverPolicyService.cs`, `electron-ipc-shared.js`)**:

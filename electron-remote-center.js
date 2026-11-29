@@ -1,6 +1,6 @@
 /**
  * WinPurify Pro - Master Central Commander Standalone Desktop App (Electron)
- * Version: v4.71.1
+ * Version: v4.71.2
  *
  * Security & Networking Architecture:
  *  - TLS 1.2/1.3 Transport (TCP:9874) with TOFU Certificate Fingerprint Pinning
@@ -37,7 +37,7 @@ function createWindow() {
   const iconPath = path.join(__dirname, 'WinPurify_icon.png');
 
   mainWindow = new BrowserWindow({
-    title: 'WinPurify Pro - Master Central Commander Console v4.71.1',
+    title: 'WinPurify Pro - Master Central Commander Console v4.71.2',
     width: 1320,
     height: 860,
     minWidth: 1060,

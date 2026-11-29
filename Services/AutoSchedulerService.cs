@@ -493,7 +493,7 @@ namespace WinPurifyPro.Services
                 {
                     try
                     {
-                        int trimRes = NativeEngineService.ExecuteQuickMaintenance(4); // RamTrim
+                        int trimRes = NativeEngineService.TryCompressPhysicalRAM();
                         sb.AppendLine($"[RAM Trim] Working Set Memory Compacted (Result: {trimRes})");
                     }
                     catch (Exception ex)

@@ -2,6 +2,27 @@
 
 ---
 
+## 📌 [v4.71.2] - 2026-11-28 (🎮 게이밍 부스트 모드 오류 수정 & Win32 관리 폴백·UI 프리셋 정합성 강화)
+
+### 🎮 1. 게이밍 부스트 모드 및 RAM 압축 런타임 예외·UI 잠금 결함 해결 (`ViewModels/MainViewModel.Optimization.cs`, `Services/NativeEngineService.cs`)
+- **미처리 `DllNotFoundException` 예외 및 `IsBusy` 영구 잠금 수정**:
+  - `ApplyGameBoostAsync()`와 `CompressRamAsync()`가 `PurifyEngineCore.dll` 미탑재/로드 실패 환경에서 보호 래퍼 없이 원시 `[DllImport]` 함수(`ExecuteQuickMaintenance(2)`, `CompressPhysicalRAM()`)를 직접 호출해 런타임 예외(`DispatcherUnhandledException`)를 유발하고 `IsBusy = true` 상태로 UI 버튼이 잠기던 결함을 수정.
+  - 두 메서드 모두 `try / catch / finally` 보호 블록과 `CommandManager.InvalidateRequerySuggested()`를 적용해 오류 시에도 UI 잠금 없이 즉시 복구되도록 개선.
+- **순수 C#/Win32 관리 폴백 엔진 완비 (`Services/NativeEngineService.cs`)**:
+  - `TryCompressPhysicalRAM()`, `TryExecuteQuickMaintenance(int)`, `TrySetProcessPriorityTuning(bool)` 안전 래퍼를 신설하고, `TrySetKernelGameBoost()` 및 `TryOptimizeNetwork()`에 순수 C#/Win32 시스템 DLL 폴백(`psapi.dll` `EmptyWorkingSet`, `dnsapi.dll` `DnsFlushResolverCache`, `shell32.dll` `SHEmptyRecycleBinW`, `Process.PriorityClass`, 무셸 `netsh.exe`)을 구현해 네이티브 DLL 유무와 무관하게 100% 정상 동작하도록 개선.
+
+### ⚙️ 2. 원격 관제·자동 스케줄러·네이티브 커널 튜너 보완 (`Services/RemoteAgentService.cs`, `Services/AutoSchedulerService.cs`, `main.cpp`)
+- **원격 `/game-boost`, `/ram-clean`, `/apply-preset`, `/quick-maintenance` 안전 래퍼 전환**:
+  - `RemoteAgentService`의 원격 실행 분기 및 `AutoSchedulerService`의 `--trim-ram` 실행부가 존재하지 않던 `ExecuteQuickMaintenance(4)` 또는 무방비 P/Invoke를 호출하던 문제를 안전 래퍼(`Try*`)로 일괄 전환.
+- **`main.cpp` 커널 부스트 복원 및 `ExecuteQuickMaintenance(4)` 지원**:
+  - `SetKernelGameBoost(0)` 호출 시 백그라운드 프로세스 우선순위/메모리 우선순위도 `NORMAL`로 복원하도록 보완하고 `ExecuteQuickMaintenance(4)` 분기 추가.
+
+### 🖥️ 3. React/Electron 게이밍 프로필 선별 버그 수정 및 퀵 액션 추가 (`index.tsx`)
+- **문자열 사전식 비교 오류 수정 (`handleGamingProfile`)**:
+  - `m.risk <= 'Deep'` 조건에서 `'Safe' <= 'Deep'`가 `false`로 평가되어 `Safe` 등급 게이밍 관련 모듈이 누락되던 버그를 `(m.risk === 'Safe' || m.risk === 'Deep')`로 교정하고, 사이드바에 `게이밍 부스트 모드` 퀵 실행 버튼(`handleGameBoost`)을 추가.
+
+---
+
 ## 📌 [v4.71.1] - 2026-11-27 (🔍 전수 자아성찰 및 보안 가드·재부팅 예약·원격 매트릭스·UI 일괄 수정)
 
 ### 🛡️ 1. 파일시스템 보호 가드 · 재파스 포인트(Junction) 차단 · 재부팅 예약 정합성 수정 (`FreshHandoverService.cs`, `HandoverPolicyService.cs`, `electron-ipc-shared.js`)

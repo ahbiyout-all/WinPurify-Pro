@@ -2,7 +2,7 @@
 
 WinPurify Pro 프로젝트의 주요 아키텍처, 클린 환경 인수인계 파이프라인, 원격 관제 규격 및 보안 감사 문서 모음입니다.
 
-> **현재 공식 버전**: `v4.71.1`  
+> **현재 공식 버전**: `v4.71.2`  
 > **앱 정체성**: **Clean Handover & Fresh Environment Suite** (이전 사용자 프로필·앱 데이터·로그인 세션 완전 소거 및 새 사용자 클린 환경 초기화)  
 > **공식 GitHub 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 개발자 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
