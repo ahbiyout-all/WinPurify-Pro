@@ -346,9 +346,9 @@ namespace WinPurifyPro.Services
             var resp = context.Response;
 
             string? origin = req.Headers["Origin"];
-            if (!string.IsNullOrEmpty(origin) && (origin.Contains("localhost") || origin.Contains("127.0.0.1")))
+            if (RemoteAuthValidator.IsAllowedLoopbackOrigin(origin))
             {
-                resp.AddHeader("Access-Control-Allow-Origin", origin);
+                resp.AddHeader("Access-Control-Allow-Origin", origin!.Trim());
             }
             resp.AddHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
             resp.AddHeader("Access-Control-Allow-Headers", "Content-Type, X-WinPurify-Signature, X-WinPurify-Timestamp, X-WinPurify-Nonce, X-WinPurify-Challenge-Nonce, X-WinPurify-Challenge-Signature");
@@ -367,11 +367,41 @@ namespace WinPurifyPro.Services
             string clientIp = clientAddr.ToString();
 
             string path = req.Url?.AbsolutePath.TrimEnd('/').ToLowerInvariant() ?? "";
+            const int MaxBodyBytes = 2 * 1024 * 1024;
             string body = string.Empty;
             if (req.HasEntityBody)
             {
-                using var reader = new StreamReader(req.InputStream, req.ContentEncoding ?? Encoding.UTF8);
-                body = await reader.ReadToEndAsync();
+                if (req.ContentLength64 > MaxBodyBytes)
+                {
+                    byte[] tooLargeBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { success = false, error = "Payload Too Large (max 2MB)" }));
+                    resp.StatusCode = 413;
+                    resp.ContentType = "application/json; charset=utf-8";
+                    resp.ContentLength64 = tooLargeBytes.Length;
+                    await resp.OutputStream.WriteAsync(tooLargeBytes, 0, tooLargeBytes.Length);
+                    resp.Close();
+                    return;
+                }
+
+                using var ms = new MemoryStream();
+                byte[] buf = new byte[8192];
+                int read;
+                while ((read = await req.InputStream.ReadAsync(buf, 0, buf.Length)) > 0)
+                {
+                    if (ms.Length + read > MaxBodyBytes)
+                    {
+                        byte[] tooLargeBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { success = false, error = "Payload Too Large (max 2MB)" }));
+                        resp.StatusCode = 413;
+                        resp.ContentType = "application/json; charset=utf-8";
+                        resp.ContentLength64 = tooLargeBytes.Length;
+                        await resp.OutputStream.WriteAsync(tooLargeBytes, 0, tooLargeBytes.Length);
+                        resp.Close();
+                        return;
+                    }
+                    ms.Write(buf, 0, read);
+                }
+
+                Encoding enc = req.ContentEncoding ?? Encoding.UTF8;
+                body = enc.GetString(ms.ToArray());
             }
 
             var dispatchResp = await HandleApiRequestAsync(req.HttpMethod, path, req.Headers, body, clientIp, isTls: false);
@@ -555,14 +585,15 @@ namespace WinPurifyPro.Services
 
         public NodeTelemetryDto CollectCurrentTelemetry()
         {
+            int totalModules = CustomModuleService.LoadAllModules().Count;
             var dto = new NodeTelemetryDto
             {
                 NodeName = Environment.MachineName,
                 OsVersion = Environment.OSVersion.ToString(),
                 ClientIp = GetBestLocalIPv4Address(),
                 IsNativeCoreActive = NativeEngineService.IsNativeCoreAvailable(),
-                AppliedRulesCount = 118,
-                TotalRulesCount = CustomModuleService.LoadAllModules().Count,
+                AppliedRulesCount = totalModules,
+                TotalRulesCount = totalModules,
                 OptimizationScore = 95,
                 TlsPort = ActiveTlsPort,
                 TlsSupported = IsTlsActive,

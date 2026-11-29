@@ -1,11 +1,11 @@
 ; =====================================================================
 ; WinPurify Pro - Inno Setup 6 Official Installer Script
-; Next-Gen Decoupled Native C++ & C# WPF 133-Module Optimization Suite
+; Next-Gen Decoupled Native C++ & C# WPF 144-Module Optimization Suite
 ; Unpacked Multi-File Directory Architecture (폴더 풀림 정식 설치)
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.71.2"
+#define MyAppVersion "4.71.5"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "WinPurifyPro.exe"
@@ -60,9 +60,9 @@ Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"; LicenseFile: "LIC
 Name: "english"; MessagesFile: "compiler:Default.isl"; LicenseFile: "LICENSE_EN.txt"
 
 [CustomMessages]
-korean.OpenRemotePortTitle=원격 관제 포트 및 방화벽 예외 열기 (권장: Central Commander 원격 최적화 및 모니터링용 TCP 9870 / UDP 9871 개방)
+korean.OpenRemotePortTitle=원격 관제 포트 및 방화벽 예외 열기 (권장: Central Commander 원격 최적화 및 모니터링용 TCP 9874 TLS / TCP 9870 / UDP 9871 개방)
 korean.NetworkGroupDesc=네트워크 및 원격 관리 옵션:
-english.OpenRemotePortTitle=Open remote agent ports and Windows Firewall exceptions (Recommended: TCP 9870 / UDP 9871 for Central Commander)
+english.OpenRemotePortTitle=Open remote agent ports and Windows Firewall exceptions (Recommended: TCP 9874 TLS / TCP 9870 / UDP 9871 for Central Commander)
 english.NetworkGroupDesc=Network and Remote Management Options:
 
 [Types]
@@ -71,7 +71,7 @@ Name: "compact"; Description: "최소 설치 (WinPurify Pro 메인 클라이언�
 Name: "custom"; Description: "사용자 정의 설치"; Flags: iscustom
 
 [Components]
-Name: "main"; Description: "WinPurify Pro 메인 최적화 클라이언트 (133개 튜닝 모듈, 세이프포인트 엔진, WPF UI)"; Types: full compact custom; Flags: fixed
+Name: "main"; Description: "WinPurify Pro 메인 최적화 클라이언트 (144개 튜닝 모듈, 세이프포인트 엔진, WPF UI)"; Types: full compact custom; Flags: fixed
 Name: "nativecore"; Description: "PurifyEngineCore.dll (C++ 네이티브 고속 커널 하드웨어 가속 코어)"; Types: full compact custom; Flags: fixed
 
 [Tasks]
@@ -106,22 +106,20 @@ Name: "{autoprograms}\{#MyAppName}\License Agreement (English EULA)"; Filename: 
 
 [Run]
 ; =====================================================================
-; [1] 중앙 관제 원격 에이전트 윈도우 서비스(WinPurifyAgentService) 등록 및 시작
-;     원격포트 열기 옵션(openremoteport - 기본 체크) 선택 시 시스템 서비스로 상시 구동되어 원격 커맨더 명령을 안정적으로 수신합니다.
-; =====================================================================
-Filename: "{sys}\sc.exe"; Parameters: "create WinPurifyAgentService binPath= """"{app}\{#MyAppExeName}"" --service"" start= auto DisplayName= ""WinPurify Pro Remote Agent Service"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "원격 관제 윈도우 서비스(WinPurifyAgentService) 등록 중..."
-Filename: "{sys}\sc.exe"; Parameters: "description WinPurifyAgentService ""WinPurify Pro 중앙 관제(Central Commander) 원격 최적화 및 시스템 유지보수 명령 수신 백그라운드 서비스"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\sc.exe"; Parameters: "start WinPurifyAgentService"; Flags: runhidden; Tasks: openremoteport; StatusMsg: "원격 관제 윈도우 서비스 시작 중..."
-
-; =====================================================================
-; [2] Windows 방화벽 원격 포트(TCP 9870 / UDP 9871) 및 앱 예외 규칙 등록
-;     원격포트 열기 옵션(openremoteport - 기본 체크) 선택 시 실행됩니다.
+; [1] Windows 방화벽 원격 포트(TCP 9874 TLS / TCP 9870 / UDP 9871) 및 앱 예외 규칙 등록
+;     (WinPurifyAgentService 등록/업그레이드는 [Code] RegisterAgentService()에서 /NOSERVICE 점검과 함께 안전 처리)
 ; =====================================================================
 ; 1) 원격 관제 REST 수신 포트(TCP 9870) 인바운드/아웃바운드 개방
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Port TCP 9870"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "원격 관제 포트(TCP 9870) 방화벽 개방 중..."
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Port TCP 9870"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "원격 관제 포트(TCP 9870/9874) 방화벽 개방 중..."
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Port TCP 9870 Outbound"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote Port TCP 9870"" dir=in action=allow protocol=TCP localport=9870 enable=yes profile=any description=""WinPurify Pro 원격 관제 HTTP REST 수신 포트(TCP 9870)"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote Port TCP 9870 Outbound"" dir=out action=allow protocol=TCP localport=9870 enable=yes profile=any description=""WinPurify Pro 원격 관제 HTTP REST 응답 포트(TCP 9870 Outbound)"""; Flags: runhidden; Tasks: openremoteport
+
+; 1-b) 암호화 TLS 1.2/1.3 원격 관제 포트(TCP 9874) 인바운드/아웃바운드 개방
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote TLS TCP 9874"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote TLS TCP 9874 Outbound"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote TLS TCP 9874"" dir=in action=allow protocol=TCP localport=9874 enable=yes profile=any description=""WinPurify Pro 암호화 TLS 1.3 원격 관제 포트(TCP 9874)"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote TLS TCP 9874 Outbound"" dir=out action=allow protocol=TCP localport=9874 enable=yes profile=any description=""WinPurify Pro 암호화 TLS 1.3 원격 관제 응답 포트(TCP 9874 Outbound)"""; Flags: runhidden; Tasks: openremoteport
 
 ; 2) 원격 자동 탐색 브로드캐스트 포트(UDP 9871) 인바운드/아웃바운드 개방
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Discovery UDP 9871"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "원격 탐색 포트(UDP 9871) 방화벽 개방 중..."
@@ -158,7 +156,7 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""W
 ; =====================================================================
 ; [3] 메인 클라이언트 애플리케이션 실행
 ; =====================================================================
-Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
+Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
 ; =====================================================================
@@ -170,9 +168,11 @@ Filename: "{sys}\sc.exe"; Parameters: "delete WinPurifyAgentService"; Flags: run
 ; =====================================================================
 ; [2] 언인스톨 시 사전에 등록된 Windows 방화벽 예외 규칙 및 포트 삭제
 ; =====================================================================
-; 원격 관제 포트 삭제 (TCP 9870 & UDP 9871)
+; 원격 관제 포트 삭제 (TCP 9870, TCP 9874 TLS & UDP 9871)
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Port TCP 9870"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Port TCP 9870 Outbound"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote TLS TCP 9874"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote TLS TCP 9874 Outbound"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Discovery UDP 9871"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Discovery UDP 9871 Outbound"""; Flags: runhidden
 
@@ -537,7 +537,7 @@ begin
       AppExe := ExpandConstant('{app}\{#MyAppExeName}');
       if FileExists(AppExe) then
       begin
-        Exec(AppExe, '', '', SW_SHOW, ewNoWait, ResultCode);
+        ShellExec('', AppExe, '', '', SW_SHOW, ewNoWait, ResultCode);
       end;
     end;
   end;

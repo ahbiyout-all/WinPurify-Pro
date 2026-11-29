@@ -2,6 +2,82 @@
 
 ---
 
+## 📌 [v4.71.5] - 2026-11-29 (☑️ 앱 시작 시 전체 체크박스/대상 항목 기본 전체 해제 상태로 통일)
+
+### ☑️ 1. 앱 기동 시 모든 최적화·인수인계·계정정화·원격관제 체크박스 기본 전체 해제 (`modules.manifest.json`, `Services/`, `ViewModels/`, `index.tsx`)
+- **144개 통합 튜닝 모듈 기본값 전체 해제 (`modules.manifest.json`, `Services/CustomModuleService.cs`, `TaskDataSeeder.cs`)**:
+  - 기존 114개 모듈에 설정되어 있던 `"isSelected": true`를 전수 `"isSelected": false`로 변경하여 WPF 메인 앱 및 Web/Electron UI 최초 기동 시 선택 항목 `0개` 상태로 시작.
+  - `CustomModuleDto.IsSelected` 및 `TaskDataSeeder` 비상 폴백 기본값도 `false`로 통일. (단, 헤드리스 자동 스케줄러 `--schedule-run --profile ...`는 `Risk`/`Category` 기준으로 동작하므로 무인 스케줄 실행에는 영향 없음)
+- **새 사용자 클린 환경 인수인계 초기 탐지 결과 전체 해제 유지 (`Services/FreshHandoverService.cs`, `ViewModels/MainViewModel.Handover.cs`, `src/handoverData.ts`, `index.tsx`)**:
+  - 앱 기동 직후 수행되는 비파괴 자동 스캔 완료 시, 이전 사용자 프로필 및 브라우저/앱/자격증명 세션 항목이 자동으로 체크되지 않도록 기본값을 `false`로 변경하고, 사용자가 정책 프리셋(`이전 사용자·세션 정리`, `세션만 초기화`, `전체 공장 초기화`) 또는 `[전체 선택]`/개별 체크박스를 선택할 때만 활성화되도록 개선.
+- **통합 계정 & 자격증명 정화 / Central Commander 원격 노드 초기 선택 해제 (`Services/AccountCredentialPurgeService.cs`, `Models/RemoteCommanderModels.cs`, `ViewModels/CommanderViewModel.cs`, `index.tsx`)**:
+  - 15개 계정/세션 정화 대상 및 원격 관제 노드(`RemoteNodeItem`) 초기 상태를 모두 선택 해제(`false`)로 통일하여 실수로 사전 체크된 항목이 실행되지 않도록 안전성 강화.
+
+---
+
+## 📌 [v4.71.4] - 2026-11-29 (🧯 인수인계 Safepoint 행(Hang) 데드락 수정 · CI C++ 네이티브 DLL 자동 빌드 · CP949 인코딩/CLIXML 제거 · 30개 모듈 멱등성 보완)
+
+### 🧯 1. 클린 인수인계 `[Handover Safepoint]` 무한 대기/교착 수정 (`Services/LiveSafepointService.cs`, `Services/FreshHandoverService.cs`, `main.cpp`)
+- **표준 출력/오류 파이프 데드락 및 타임아웃 무력화 제거 (`LiveSafepointService.CreateSnapshotDetailedAsync`)**:
+  - `proc.WaitForExit(60000)`보다 먼저 동기식 `proc.StandardOutput.ReadToEnd()` / `StandardError.ReadToEnd()`를 호출해 VSS/서비스 기동 지연이나 하위 프로세스 핸들 상속 시 60초 타임아웃이 동작하지 않고 영구 멈춤(13분 이상 정지)이 발생하던 결함을 수정.
+  - `ReadToEndAsync()` 비동기 병렬 드레인 시작 → 엄격한 프로세스 트리 타임아웃(`WaitForExit(35000)` + `Kill(entireProcessTree: true)`) → 종료 후 최대 2초 잔여 파이프 대기 구조로 전환하고, PowerShell에 `-NonInteractive -OutputFormat Text` 및 `$ProgressPreference = 'SilentlyContinue'` 적용.
+  - 서비스 활성화 구문을 블로킹 `Start-Process sc.exe / net.exe -Wait` 대신 `Get-Service` + `WaitForStatus('Running', 4s)`로 교체하고 `vssadmin.exe` 호출에도 8초 타임아웃을 부여.
+- **`FreshHandoverService` 세이프포인트 완료/경고 로그 보강 & `main.cpp` 폴백 단축**:
+  - 세이프포인트 생성 결과와 소요 시간(`ElapsedMs`)을 항상 로그에 남긴 뒤 `Step 1/4`로 넘어가도록 보완하고, `main.cpp` `CreateNativeRestorePoint` PowerShell 폴백 타임아웃을 45초 → 20초로 단축.
+
+### ⚙️ 2. GitHub Actions 릴리스 CI의 `PurifyEngineCore.dll` 자동 빌드 통합 (`.github/workflows/build-and-release.yml`, `.github/workflows/release.yml`, `build_dll.bat`)
+- **C++ 네이티브 엔진 누락(`NativeDll(E:-2, 0ms)`) 해결**:
+  - `build-and-release.yml` 및 `release.yml`에 `dotnet publish` 전 `call build_dll.bat nopause` 컴파일 단계를 추가하고, `PurifyEngineCore.dll` 생성 검증을 거쳐 정식 인스톨러(`publish/App`)에 네이티브 코어가 항상 포함되도록 개선.
+  - `build_dll.bat`의 MSVC/GCC/Clang 링크 인자에 `credui.lib`/`bcrypt.lib`(`-lcredui -lbcrypt`)를 명시적으로 추가.
+
+### 🛠️ 3. 콘솔 인코딩 깨짐·CLIXML 노이즈 제거 및 모듈 멱등성 보완 (`Services/MultiEngineDispatcher.cs`, `App.xaml.cs`, `CommanderApp.xaml.cs`, `modules.manifest.json`)
+- **한국어 Windows CP949 디코딩 및 PowerShell CLIXML 차단**:
+  - `App`, `CommanderApp`, `MultiEngineDispatcher`, `LiveSafepointService`에 `CodePagesEncodingProvider.Instance`를 등록하고 `FastCli`(`cmd.exe`) 출력에 시스템 OEM 코드페이지(CP949)를 적용해 `` 한글 깨짐을 제거.
+  - `PowerShellSandbox`에 `-OutputFormat Text`, `[Console]::OutputEncoding = UTF8`, `$ProgressPreference = 'SilentlyContinue'` 및 잔여 `#< CLIXML` 스트리핑을 적용해 XML 노이즈를 차단.
+- **미설치/이미 정리된 항목 멱등성 처리 & 진단 정확도 향상 (`MultiEngineDispatcher.cs`, `modules.manifest.json`)**:
+  - `FastCli` / `PowerShellSandbox`에서 `Access Denied`·`Sharing Violation` 등 실제 오류가 없고 "파일/경로/레지스트리 키를 찾을 수 없음"만 반환한 경우 멱등 성공(`Already clean`)으로 판별하도록 개선.
+  - 이미 관리자 권한(`isElevated == true`)으로 실행 중인데 접근 거부(`ExitCode=5`)가 발생한 경우 잘못된 UAC 안내 대신 `SYSTEM/TrustedInstaller 커널 보호 영역` 진단을 표시하도록 개선.
+  - **`NVIDIA OpenGL 셰이더 캐시` 경로 오타 수정**: `%LocalAppData%\Local\NVIDIA\GLCache` → `%LocalAppData%\NVIDIA\GLCache`.
+  - **`업데이트 다운로드 캐시` / `전송 최적화 캐시` / `Catroot2` / `네트워크 스택 / IP 리셋`**: 비동기 `sc stop` 1056 오류를 방지하기 위해 `net stop` / `Stop-Service` + `Test-Path` 안전 가드로 보완하고, `netsh int ip reset` 보호 NSI 하위 키로 인한 거짓 `ExitCode=1` 오탐을 방지.
+
+---
+
+## 📌 [v4.71.3] - 2026-11-29 (🔍 전수 자아성찰 심층 감사 · 인스톨러 Error 740/TLS 9874 보완 · 보안/ViewModel/네이티브 수정 & 문서 최신화)
+
+### 🛠️ 1. 인스톨러·빌드·XAML 런타임 안정화 (`installer.iss`, `build.bat`, `CommanderApp.xaml`, `MainWindow.xaml`, `build_dll.bat`)
+- **인스톨러 설치 후 즉시 실행 시 Windows 오류 코드 740(권한 상승 필요) 및 중복 서비스 등록 수정 (`installer.iss`)**:
+  - `WinPurifyPro.exe` 매니페스트(`requireAdministrator`)와의 충돌을 피하기 위해 `[Run]` 및 `[Code]` `/AUTORUN` 분기에서 `runascurrentuser`/`Exec` 대신 `shellexec`/`ShellExec` 승격 실행으로 교정.
+  - `[Run]` 섹션의 중복 `sc.exe create` 호출(업그레이드 시 `1073` 오류 및 `/NOSERVICE` 무시 유발)을 제거하고 `[Code]` `RegisterAgentService()`로 일원화.
+  - 방화벽 자동 등록/해제 및 안내 문구에 기본 암호화 채널 **TCP 9874 (TLS 1.2/1.3)** 규칙을 추가하고 전체 모듈 표기(`133` → `144`)를 동기화.
+- **빌드 파이프라인 XAML 게이트 오류 전파 수정 (`build.bat`)**:
+  - `:EXECUTE_PREBUILD_XAML_HOOK`에서 `validate-xaml.js` 실패 직후 `errorlevel`이 `set` 명령으로 덮어쓰이기 전에 즉시 중단되도록 수정하고, 실패 라벨이 `exit /b 1`로 정확히 실패 코드를 반환하도록 보완.
+- **Commander 리소스 누락 및 UI 카운트 보정 (`CommanderApp.xaml`, `MainWindow.xaml`, `index.tsx`, `RemoteAgentService.cs`)**:
+  - `CommanderApp.xaml`에 누락되어 있던 `WindowDropShadow` 리소스를 복구해 `CommanderMainWindow.xaml` 런타임 바인딩 오류 가능성을 제거.
+  - `MainWindow.xaml`, `index.tsx` EULA/전체 프로필, `LICENSE_KO.txt`/`LICENSE_EN.txt`, `RemoteAgentService.CollectCurrentTelemetry()`의 구형 모듈 수(`115`/`118`/`133`) 및 포트 표기를 **144개 모듈 · TLS 9874** 기준으로 통일.
+
+### 🔐 2. 원격 관제 인증·CORS·네이티브 C++·자격증명/업데이터 보안 강화
+- **원격 HMAC/Challenge 및 Anti-Replay 강화 (`Services/RemoteAuthValidator.cs`)**:
+  - Challenge-Response에서 페이로드를 바인딩하지 않던 서명 후보(`candidate3`)를 제거해 명령 변조 재사용을 차단.
+  - 일반 HMAC 요청에서 `X-WinPurify-Nonce` 헤더(최소 8자)를 필수화하고, 본문 `Nonce`/`Timestamp`와 HTTP 헤더 간 불일치 시 즉시 `401` 거부하며 Nonce 캐시 만료 주기를 시계 허용 창(`300s`)보다 긴 `360s`로 확장.
+- **엄격한 루프백 CORS 검증 및 HTTP DoS 상한 (`Services/RemoteTlsServer.cs`, `Services/RemoteAgentService.cs`)**:
+  - `Origin.Contains("localhost")` 부분 문자열 우회 대신 `Uri.TryCreate` + 정확한 호스트 일치(`localhost`, `127.0.0.1`, `::1`, `[::1]`) 검증(`IsAllowedLoopbackOrigin`) 적용 및 `RemoteAgentService` HTTP 요청 본문 2MB 상한(`413 Payload Too Large`) 추가.
+- **네이티브 C++ 경계 검사 및 명령 안전화 (`main.cpp`, `Services/NativeEngineService.cs`)**:
+  - `VerifyCommanderPayloadNative`에서 64자 미만 입력 시 읽기 초과(OOB)를 막는 `strnlen(..., 65) != 64` 검사 및 `(unsigned char)` 캐스팅 추가.
+  - `SendMagicPacketNative` 및 C# WOL 폴백에 포트 범위(`1..65535`)와 `inet_pton`/`IPAddress.TryParse` IP 검증을 추가하고, `CreateNativeRestorePoint` PowerShell 폴백 설명 문자열 살균(특수문자 제거 및 120자 제한) 적용.
+  - C# HMAC 검증 폴백을 `CryptographicOperations.FixedTimeEquals` 상수 시간 비교로 전환.
+- **P/Invoke 메모리 안전성, 무셸 실행 및 업데이트 URL 검증 (`AccountCredentialPurgeService.cs`, `GitHubUpdateService.cs`, `LiveSafepointService.cs`, `RemoteExecutionAuditService.cs`)**:
+  - `CredEnumerateW` 핸들 해제(`CredFree`)를 `try/finally`로 보호하고 열거·삭제 분리(수집 후 삭제) 적용.
+  - `GitHubUpdateService` User-Agent를 동적 버전(`AppEnvironment.AppVersion`)으로 변경하고, 다운로드 URL을 `https://` 공식 GitHub 도메인(`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `api.github.com`)으로 제한 및 파일명 살균 적용.
+  - `LiveSafepointService` 레지스트리 백업/복원 호출을 `ArgumentList` 직접 인자 전달로 전환하고, `RemoteExecutionAuditService` 이력 파일을 정식 설치 모드에서 `%LocalAppData%\WinPurifyPro`에 저장하도록 수정.
+
+### ⚡ 3. ViewModel 비동기 상태 잠금 방지 & `/docs/` 전수 현행화
+- **비동기 작업 상태(`IsBusy` / `IsExecutingBatch`) 잠금·디스패처 교착 방지 (`MainViewModel*.cs`, `CommanderViewModel.cs`)**:
+  - `MainViewModel.AddLog`를 `Dispatcher.BeginInvoke` + 종료 상태 확인으로 전환하고, `MainViewModel.Optimization.cs` / `MainViewModel.Diagnostics.cs` / `CommanderViewModel.cs`(17개 `ExecuteBatch*` 전 메서드)를 `try/catch/finally`로 감싸 예외 발생 시에도 상태 플래그가 영구 잠기지 않도록 개선. `ExecuteSingleNodeAsync` 텔레메트리 갱신 시 `node.TlsPort` 전달 보완.
+- **`/docs/` 및 루트 `README.md` 전수 최신화**:
+  - x64 설치 경로(`C:\Program Files\WinPurify Pro`), TCP 9874 TLS 규칙, `.NET 10.0 SDK`, `144개 모듈`, 보안 점검 결과 및 CI/CD 사양을 `v4.71.3` 기준으로 일괄 업데이트.
+
+---
+
 ## 📌 [v4.71.2] - 2026-11-28 (🎮 게이밍 부스트 모드 오류 수정 & Win32 관리 폴백·UI 프리셋 정합성 강화)
 
 ### 🎮 1. 게이밍 부스트 모드 및 RAM 압축 런타임 예외·UI 잠금 결함 해결 (`ViewModels/MainViewModel.Optimization.cs`, `Services/NativeEngineService.cs`)

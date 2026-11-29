@@ -1,6 +1,6 @@
-# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.71.1`)
+# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.71.3`)
 
-**Version**: `v4.71.1`  
+**Version**: `v4.71.3`  
 **Target Platform**: Windows 10 / 11 (x64) — Dedicated Desktop Controllers (`.NET 10 WPF` `WinPurifyCommander.exe` & `Electron` Desktop Commander)  
 **Classification**: Small Studio & Enterprise LAN Fleet Management Architecture (Zero-Trust TLS 9874)
 
@@ -42,7 +42,7 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 작업실 �
 | **Layer 1: 암호화 전송 채널** | ECDSA P-256 TLS 1.2/1.3 (:9874) | `RemoteTlsServer.cs` 내장 `SslStream` 서버가 기본 암호화 채널을 제공하며, Commander는 최초 접속 지문을 고정(TOFU)합니다. |
 | **Layer 2: 암호화 키 금고** | DPAPI / `safeStorage` | 256-bit 난수 마스터 키(`WPP-STD-...`)를 DPAPI(LocalMachine) 또는 Electron `safeStorage`에 암호화 보관하며 평문 `secretKey` 전송 시 `401` 거부합니다. |
 | **Layer 3: 1-Click 6자리 PIN 페어링** | `POST /api/v1/auth/pair` | TLS 채널(또는 루프백)에서만 6자리 일회용 PIN을 검증하여 안전하게 클러스터 키와 TLS 지문을 동기화합니다. |
-| **Layer 4: Challenge + Nonce + IP 바인딩** | HMAC-SHA256 + IP 검증 | 모든 요청에 ±60초 타임스탬프·1회용 Nonce 서명을 검증하며, 고위험 명령(`FreshHandover`, `AccountPurge`, `ZeroTraceReset`, `Reboot`, `Shutdown`, `Rollback`, `ForensicsWipe`)은 발급 IP와 일치하는 1회용 `ChallengeNonce`를 필수로 요구합니다. |
+| **Layer 4: Challenge + Nonce + IP 바인딩** | HMAC-SHA256 + IP 검증 | 모든 요청에 ±300초 시계 오차 보정 타임스탬프·필수 1회용 `X-WinPurify-Nonce`(≥8자, 360초 리플레이 차단)·헤더/본문 Nonce/Timestamp 일치를 검증하며, 고위험 명령(`FreshHandover`, `AccountPurge`, `ZeroTraceReset`, `Reboot`, `Shutdown`, `Rollback`, `ForensicsWipe`)은 발급 IP와 일치하는 60초 유효 1회용 `ChallengeNonce`를 필수로 요구합니다. |
 
 ---
 
@@ -57,7 +57,7 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 작업실 �
 ## 4. 🛠️ 핵심 API 엔드포인트 사양 (`RemoteAgentService.cs`)
 
 ### 4.1 인증 및 상태 조회
-- **`GET /api/v1/telemetry`**: HMAC-SHA256 서명 인증을 거쳐 CPU/RAM/Disk, 적용 모듈 수, TLS 포트 및 인증서 지문 반환
+- **`GET /api/v1/telemetry`**: HMAC-SHA256 서명 인증을 거쳐 CPU/RAM/Disk, 144개 모듈 적용 카운트, TLS 포트(`node.TlsPort` 우선 조회) 및 인증서 지문 반환
 - **`GET /api/v1/auth/challenge`**: 클라이언트 IP에 바인딩된 60초 유효 일회용 `ChallengeNonce` 발급
 - **`POST /api/v1/auth/pair`**: TLS 채널에서 6자리 PIN 검증 후 클러스터 키 및 TLS 지문 동기화
 

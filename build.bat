@@ -6,12 +6,12 @@ cd /d "%~dp0"
 :: ---------------------------------------------------------------------
 :: 0. Detect Application Version from docs/PATCH_NOTES.md or sync-version.js
 :: ---------------------------------------------------------------------
-set "APP_VERSION=4.71.2"
+set "APP_VERSION=4.71.5"
 if exist "sync-version.js" (
     where node.exe >nul 2>&1
     if not errorlevel 1 (
         for /f "delims=" %%v in ('node sync-version.js') do (
-            if not "%%v"=="" set "APP_VERSION=4.71.2"
+            if not "%%v"=="" set "APP_VERSION=4.71.5"
         )
     )
 )
@@ -20,7 +20,7 @@ if not defined APP_VERSION (
     if exist "docs\PATCH_NOTES.md" (
         for /f "tokens=2 delims=[]" %%a in ('findstr /r /c:"\[v[0-9]" docs\PATCH_NOTES.md') do (
             set "RAW_VER=%%a"
-            set "APP_VERSION=4.71.2"
+            set "APP_VERSION=4.71.5"
             goto :FOUND_VER
         )
     )
@@ -767,6 +767,10 @@ echo     Validating ResourceDictionary Keys, Hierarchy, and Syntax...
 echo =====================================================================
 
 node "%~dp0validate-xaml.js" "%~dp0."
+if errorlevel 1 (
+    echo [ERROR] Pre-build XAML hook failed!
+    exit /b 1
+)
 set "XAML_HOOK_ALREADY_RUN=1"
 echo [SUCCESS] Pre-build XAML hook passed. All dictionary keys and syntax valid.
 echo.
@@ -774,7 +778,9 @@ exit /b 0
 
 :ERROR_PREBUILD_HOOK_FAILED
 echo [ABORT] Build pipeline halted by Pre-Build XAML Hook.
-goto :BUILD_END
+echo.
+endlocal
+exit /b 1
 
 :ERROR_NO_DOTNET
 echo [ERROR] .NET SDK (dotnet.exe) was not found in system PATH.

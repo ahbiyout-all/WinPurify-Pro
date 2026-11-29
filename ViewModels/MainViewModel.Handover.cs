@@ -61,6 +61,7 @@ namespace WinPurifyPro.ViewModels
         public bool IsHandoverPurging => _handoverPhase == HandoverScanPhase.Purging;
         public bool IsHandoverBusy => IsHandoverScanning || IsHandoverPurging;
 
+        private bool _hasUserAppliedHandoverPreset;
         private HandoverPresetMode _handoverPreset = HandoverPresetMode.PreviousUsersAndSessions;
         public HandoverPresetMode HandoverPreset
         {
@@ -304,6 +305,7 @@ namespace WinPurifyPro.ViewModels
                 string modeStr = param?.ToString() ?? "PreviousUsersAndSessions";
                 if (Enum.TryParse<HandoverPresetMode>(modeStr, true, out var mode))
                 {
+                    _hasUserAppliedHandoverPreset = true;
                     HandoverPreset = mode;
                     FreshHandoverService.ApplyHandoverPreset(HandoverProfiles, HandoverArtifacts, mode);
                     UpdateHandoverCounters();
@@ -454,7 +456,10 @@ namespace WinPurifyPro.ViewModels
             {
                 var profiles = await FreshHandoverService.ScanUserProfilesAsync(msg => AddLog(msg));
                 var artifacts = await FreshHandoverService.ScanSessionArtifactsAsync(profiles, msg => AddLog(msg));
-                FreshHandoverService.ApplyHandoverPreset(profiles, artifacts, HandoverPreset);
+                if (_hasUserAppliedHandoverPreset)
+                {
+                    FreshHandoverService.ApplyHandoverPreset(profiles, artifacts, HandoverPreset);
+                }
 
                 Application.Current?.Dispatcher?.Invoke(() =>
                 {
@@ -476,7 +481,9 @@ namespace WinPurifyPro.ViewModels
                     UpdateHandoverCounters();
 
                     HandoverPhase = HandoverScanPhase.Ready;
-                    HandoverStatusBanner = $"스캔 완료: 이전 사용자 {DetectedPreviousProfilesCount}개 · 활성 세션 영역 {DetectedSessionArtifactsCount}건 탐지됨 (총 {HandoverEstimatedSpaceText})";
+                    HandoverStatusBanner = _hasUserAppliedHandoverPreset
+                        ? $"스캔 완료: 이전 사용자 {DetectedPreviousProfilesCount}개 · 활성 세션 영역 {DetectedSessionArtifactsCount}건 탐지됨 (총 {HandoverEstimatedSpaceText})"
+                        : $"스캔 완료: 이전 사용자 {DetectedPreviousProfilesCount}개 · 활성 세션 영역 {DetectedSessionArtifactsCount}건 탐지됨 (기본 전체 해제 상태 · 원하는 항목 또는 정책 프리셋 선택)";
                     StatusText = HandoverStatusBanner;
                     AddLog($"[인수인계 스캔 완료] {HandoverStatusBanner}");
                 });

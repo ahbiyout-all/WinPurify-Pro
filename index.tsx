@@ -71,6 +71,7 @@ import {
   HandoverScanPhase,
   HandoverVerificationSummary,
   applyPresetToHandoverItems,
+  normalizeHandoverExclusionsUnselected,
   buildVerificationCertificateHtml,
   buildVerificationCertificateJson,
   formatBytesReadable
@@ -161,7 +162,7 @@ const LICENSE_TEXT_KO = `=======================================================
 1. 개발자는 본 계약 조건에 따라 사용자에게 비독점적이고 양도 불가능한 소프트웨어 사용 권한을 
    부여합니다.
 2. 개인 사용자 및 기업, 교육기관, 공공기관은 정식 라이선스 범위 내에서 Windows 운영체제 
-   기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 133개 최적화 모듈, 실시간 모니터링, 
+   기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 144개 최적화 모듈, 실시간 모니터링, 
    자동 스케줄러, 세이프포인트 백업 및 복원 기능을 자유롭게 사용할 수 있습니다.
 3. Unpacked Multi-File 정식 설치 또는 Portable 단독 실행 패키지 형태로 허가된 시스템에 
    배포하여 사용할 수 있습니다.
@@ -170,8 +171,8 @@ const LICENSE_TEXT_KO = `=======================================================
 제2조 (원격 관제 및 네트워크 포트 통신)
 --------------------------------------------------------------------------------
 1. 소프트웨어에 포함된 Central Commander 및 WinPurifyAgentService는 다중 PC 원격 진단 
-   및 일괄 정화 관제를 위해 TCP 포트 9870(REST 제어 채널) 및 UDP 포트 9871(브로드캐스트 탐색)을 
-   사용합니다.
+   및 일괄 정화 관제를 위해 TCP 포트 9874(암호화 TLS 1.2/1.3 채널), TCP 포트 9870(REST 제어 채널) 
+   및 UDP 포트 9871(브로드캐스트 탐색)을 사용합니다.
 2. 사용자는 인스톨러 설치 마법사의 원격포트 열기 옵션(openremoteport)을 통해 방화벽 예외 
    등록을 자유롭게 선택할 수 있으며, 기본값으로 원격포트 개방이 활성화됩니다.
 3. 모든 원격 제어 및 통신 기능은 사용자가 정당한 관리 권한을 보유한 로컬 에어갭 망 또는 
@@ -235,7 +236,7 @@ INSTALLING, OR USING WINPURIFY PRO.
 This End User License Agreement ("EULA") is a legal agreement between you (either an 
 individual or a single legal entity, hereinafter "User") and Lead Developer AhBiYout ("Licensor", 
 developer of WinPurify Pro) regarding the use of "WinPurify Pro" (including the 
-133-module optimization suite, native C++ acceleration core PurifyEngineCore.dll, 
+144-module optimization suite, native C++ acceleration core PurifyEngineCore.dll, 
 Central Commander multi-PC fleet management console, WinPurifyAgentService background 
 Windows service, and associated documentation).
 
@@ -253,7 +254,7 @@ AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 1.2 You may deploy the Software in Unpacked Multi-File directory installation mode or 
     Standalone Portable mode for personal, educational, corporate, and commercial system 
     maintenance purposes.
-1.3 All features including 133 optimization modules, real-time hardware telemetry, weekly 
+1.3 All features including 144 optimization modules, real-time hardware telemetry, weekly 
     automation scheduler, and Live Safepoint registry backup are authorized for operation 
     under this license.
 
@@ -261,8 +262,8 @@ AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 2. REMOTE MANAGEMENT & NETWORK PORT CONFIGURATION
 --------------------------------------------------------------------------------
 2.1 The Software includes Central Commander and WinPurifyAgentService capabilities 
-    operating over TCP Port 9870 (REST command channel) and UDP Port 9871 (broadcast 
-    node discovery).
+    operating over TCP Port 9874 (encrypted TLS 1.2/1.3 command channel), TCP Port 9870 
+    (REST compatible channel) and UDP Port 9871 (broadcast node discovery).
 2.2 During installation, users are presented with an explicit option to configure 
     remote ports and Windows Firewall exceptions ("openremoteport", enabled by default).
 2.3 Network communication features are strictly intended for authorized local area network 
@@ -559,6 +560,7 @@ const App: React.FC = () => {
 
   const [activeWorkspace, setActiveWorkspace] = useState<'handover' | 'modules'>('handover');
   const [handoverPhase, setHandoverPhase] = useState<HandoverScanPhase>('idle');
+  const [hasAppliedHandoverPreset, setHasAppliedHandoverPreset] = useState<boolean>(false);
   const [handoverPreset, setHandoverPreset] = useState<HandoverPresetMode>('PreviousUsersAndSessions');
   const [handoverProfiles, setHandoverProfiles] = useState<DetectedUserProfile[]>([]);
   const [handoverArtifacts, setHandoverArtifacts] = useState<DetectedSessionArtifact[]>([]);
@@ -1369,10 +1371,10 @@ const App: React.FC = () => {
   const [clusterKey, setClusterKey] = useState<string>(() => getOrCreateClusterKey());
   const [isScanningNodes, setIsScanningNodes] = useState<boolean>(false);
   const [remoteNodes, setRemoteNodes] = useState<RemoteNode[]>([
-    { id: '1', name: 'ADMIN-PC (로컬 호스트)', ip: '127.0.0.1', group: '본사 관리실', online: true, cpu: 14, ramPercent: 32, ramText: '10.2 / 32 GB', score: 98, selected: true },
-    { id: '2', name: 'FINANCE-PC-01', ip: '192.168.1.102', group: '재무회계팀', online: true, cpu: 28, ramPercent: 54, ramText: '8.6 / 16 GB', score: 84, selected: true },
-    { id: '3', name: 'DEV-WORKSTATION-04', ip: '192.168.1.145', group: '연구개발실', online: true, cpu: 45, ramPercent: 68, ramText: '43.5 / 64 GB', score: 91, selected: true },
-    { id: '4', name: 'CS-TERMINAL-09', ip: '192.168.1.201', group: '고객지원센터', online: true, cpu: 12, ramPercent: 38, ramText: '6.1 / 16 GB', score: 76, selected: true },
+    { id: '1', name: 'ADMIN-PC (로컬 호스트)', ip: '127.0.0.1', group: '본사 관리실', online: true, cpu: 14, ramPercent: 32, ramText: '10.2 / 32 GB', score: 98, selected: false },
+    { id: '2', name: 'FINANCE-PC-01', ip: '192.168.1.102', group: '재무회계팀', online: true, cpu: 28, ramPercent: 54, ramText: '8.6 / 16 GB', score: 84, selected: false },
+    { id: '3', name: 'DEV-WORKSTATION-04', ip: '192.168.1.145', group: '연구개발실', online: true, cpu: 45, ramPercent: 68, ramText: '43.5 / 64 GB', score: 91, selected: false },
+    { id: '4', name: 'CS-TERMINAL-09', ip: '192.168.1.201', group: '고객지원센터', online: true, cpu: 12, ramPercent: 38, ramText: '6.1 / 16 GB', score: 76, selected: false },
     { id: '5', name: 'MEETING-ROOM-HUB', ip: '192.168.1.88', group: '대회의실', online: true, cpu: 6, ramPercent: 22, ramText: '3.5 / 16 GB', score: 100, selected: false }
   ]);
   const [commanderLogs, setCommanderLogs] = useState<string[]>([
@@ -1512,7 +1514,7 @@ const App: React.FC = () => {
       targetSummary: 'CredentialManager: MicrosoftAccount:* | LocalAppData\\Microsoft\\IdentityCache',
       isDetected: true,
       detectedSummary: '활성 세션 감지됨 (WAM 토큰)',
-      selected: true
+      selected: false
     },
     {
       id: 'adobe-session',
@@ -1523,7 +1525,7 @@ const App: React.FC = () => {
       targetSummary: 'LocalAppData\\Adobe\\OOBE | CommonFiles\\Adobe\\SLCache',
       isDetected: true,
       detectedSummary: '활성 세션 감지됨 (OOBE 세션)',
-      selected: true
+      selected: false
     },
     {
       id: 'autodesk-session',
@@ -1534,7 +1536,7 @@ const App: React.FC = () => {
       targetSummary: 'AppData\\Autodesk\\Web Services\\LoginState.xml | LocalAppData\\Autodesk',
       isDetected: true,
       detectedSummary: '활성 세션 감지됨 (LoginState)',
-      selected: true
+      selected: false
     },
     {
       id: 'edge-session',
@@ -1545,7 +1547,7 @@ const App: React.FC = () => {
       targetSummary: 'Edge\\User Data\\Default\\Network\\Cookies | Login Data | Sessions',
       isDetected: true,
       detectedSummary: '활성 세션 감지됨 (Edge 쿠키/세션)',
-      selected: true
+      selected: false
     },
     {
       id: 'chrome-session',
@@ -1556,7 +1558,7 @@ const App: React.FC = () => {
       targetSummary: 'Chrome\\User Data\\Default\\Network\\Cookies | Login Data | Sessions',
       isDetected: true,
       detectedSummary: '활성 세션 감지됨 (Google 계정 동기화)',
-      selected: true
+      selected: false
     },
     {
       id: 'kakaotalk-session',
@@ -1567,7 +1569,7 @@ const App: React.FC = () => {
       targetSummary: '%LOCALAPPDATA%\\Kakao\\KakaoTalk\\users | %APPDATA%\\Kakao | HKCU\\Software\\Kakao',
       isDetected: true,
       detectedSummary: '활성 세션 감지됨 (카카오톡 프로필)',
-      selected: true
+      selected: false
     },
     {
       id: 'discord-session',
@@ -1578,7 +1580,7 @@ const App: React.FC = () => {
       targetSummary: '%APPDATA%\\discord\\Local Storage\\leveldb | Session Storage | Cache',
       isDetected: true,
       detectedSummary: '활성 세션 감지됨 (Discord LevelDB)',
-      selected: true
+      selected: false
     },
     {
       id: 'telegram-session',
@@ -1589,7 +1591,7 @@ const App: React.FC = () => {
       targetSummary: '%APPDATA%\\Telegram Desktop\\tdata (user_data, key_datas, sessions)',
       isDetected: true,
       detectedSummary: '활성 세션 감지됨 (tdata 세션 키)',
-      selected: true
+      selected: false
     },
     {
       id: 'collab-session',
@@ -1600,7 +1602,7 @@ const App: React.FC = () => {
       targetSummary: '%APPDATA%\\Slack | %APPDATA%\\Zoom\\data | %LOCALAPPDATA%\\Packages\\MSTeams_*',
       isDetected: true,
       detectedSummary: '활성 세션 감지됨 (협업 툴 캐시)',
-      selected: true
+      selected: false
     },
     {
       id: 'npki-cert',
@@ -1697,7 +1699,7 @@ const App: React.FC = () => {
       hmacVerified: true
     }
   ]);
-  const [latestCommanderStatus, setLatestCommanderStatus] = useState<string>('🟢 원격 관제 채널 정상 연동 중 (TCP:9870 | HMAC-SHA256 보호됨)');
+  const [latestCommanderStatus, setLatestCommanderStatus] = useState<string>('🟢 원격 관제 채널 정상 연동 중 (TLS:9874 / TCP:9870 | HMAC-SHA256 보호됨)');
   const [isSimulatingConfirmation, setIsSimulatingConfirmation] = useState<boolean>(false);
 
   const handleSimulateCommanderConfirmation = (preset: 'workplace' | 'full' | 'public' | 'developer' = 'workplace') => {
@@ -2328,7 +2330,8 @@ const App: React.FC = () => {
 
   const runHandoverDiscovery = async (
     targetPreset: HandoverPresetMode = handoverPreset,
-    overrideExclusions?: HandoverExclusionRule[]
+    overrideExclusions?: HandoverExclusionRule[],
+    applyPreset: boolean = hasAppliedHandoverPreset
   ) => {
     const activeExclusions = overrideExclusions ?? handoverExclusions;
     setHandoverPhase('scanning');
@@ -2376,17 +2379,23 @@ const App: React.FC = () => {
                 isExcluded: Boolean(a.isExcluded),
                 exclusionReason: a.exclusionReason || '',
                 associatedProcesses: Array.isArray(a.associatedProcesses) ? a.associatedProcesses : [],
-                selected: a.domainCategory !== 'PersonalFolder' && !a.isExcluded,
+                selected: false,
                 statusText: a.isExcluded ? a.exclusionReason || '보존 예외 적용됨' : '실시간 로컬 디스크 탐지 완료'
               }))
             : [];
 
-          const applied = applyPresetToHandoverItems(mappedProfiles, mappedArtifacts, targetPreset, activeExclusions);
+          const applied = applyPreset
+            ? applyPresetToHandoverItems(mappedProfiles, mappedArtifacts, targetPreset, activeExclusions)
+            : normalizeHandoverExclusionsUnselected(mappedProfiles, mappedArtifacts, activeExclusions, false);
           setHandoverProfiles(applied.profiles);
           setHandoverArtifacts(applied.artifacts);
           const prevCnt = applied.profiles.filter(p => !p.isSystemProtected && !p.isCurrentSession).length;
           const artCnt = applied.artifacts.filter(a => a.detectedCount > 0 && !a.isExcluded).length;
-          setHandoverStatusBanner(`스캔 완료 (Electron Native FS): 이전 사용자 ${prevCnt}개 · 로그인·앱 세션 ${artCnt}개 영역 탐지됨`);
+          setHandoverStatusBanner(
+            applyPreset
+              ? `스캔 완료 (Electron Native FS): 이전 사용자 ${prevCnt}개 · 로그인·앱 세션 ${artCnt}개 영역 탐지됨`
+              : `스캔 완료 (Electron Native FS): 이전 사용자 ${prevCnt}개 · 로그인·앱 세션 ${artCnt}개 영역 탐지됨 (기본 전체 해제 상태 · 항목 또는 정책 프리셋 선택)`
+          );
           setHandoverPhase('ready');
           addLog(`[Clean Handover] Electron Native 스캔 완료 — 프로필 ${prevCnt}개, 세션 영역 ${artCnt}개 탐지`);
           return;
@@ -2397,12 +2406,18 @@ const App: React.FC = () => {
     }
 
     setTimeout(() => {
-      const applied = applyPresetToHandoverItems(DEFAULT_DISCOVERED_PROFILES, DEFAULT_DISCOVERED_ARTIFACTS, targetPreset, activeExclusions);
+      const applied = applyPreset
+        ? applyPresetToHandoverItems(DEFAULT_DISCOVERED_PROFILES, DEFAULT_DISCOVERED_ARTIFACTS, targetPreset, activeExclusions)
+        : normalizeHandoverExclusionsUnselected(DEFAULT_DISCOVERED_PROFILES, DEFAULT_DISCOVERED_ARTIFACTS, activeExclusions, false);
       setHandoverProfiles(applied.profiles);
       setHandoverArtifacts(applied.artifacts);
       const prevCnt = applied.profiles.filter(p => !p.isSystemProtected && !p.isCurrentSession).length;
       const artCnt = applied.artifacts.filter(a => a.detectedCount > 0 && !a.isExcluded).length;
-      setHandoverStatusBanner(`자동 탐지 완료: 이전 사용자 ${prevCnt}개 계정 · 브라우저/AI/자격증명 ${artCnt}개 영역 발견됨`);
+      setHandoverStatusBanner(
+        applyPreset
+          ? `자동 탐지 완료: 이전 사용자 ${prevCnt}개 계정 · 브라우저/AI/자격증명 ${artCnt}개 영역 발견됨`
+          : `자동 탐지 완료: 이전 사용자 ${prevCnt}개 계정 · 브라우저/AI/자격증명 ${artCnt}개 영역 발견됨 (기본 전체 해제 상태 · 항목 또는 정책 프리셋 선택)`
+      );
       setHandoverPhase('ready');
       addLog(`[Clean Handover] 스캔 완료: 이전 사용자 ${prevCnt}개 계정, 로그인/세션 ${artCnt}개 영역 즉시 정화 대기`);
     }, 320);
@@ -2421,13 +2436,13 @@ const App: React.FC = () => {
               localStorage.setItem('winpurify_handover_exclusions_v1', JSON.stringify(res.rules));
             } catch {}
           }
-          void runHandoverDiscovery('PreviousUsersAndSessions', initialRules);
+          void runHandoverDiscovery('PreviousUsersAndSessions', initialRules, false);
         })
         .catch(() => {
-          void runHandoverDiscovery('PreviousUsersAndSessions', initialRules);
+          void runHandoverDiscovery('PreviousUsersAndSessions', initialRules, false);
         });
     } else {
-      void runHandoverDiscovery('PreviousUsersAndSessions', initialRules);
+      void runHandoverDiscovery('PreviousUsersAndSessions', initialRules, false);
     }
 
     let unsubscribeProgress: (() => void) | undefined;
@@ -2452,6 +2467,7 @@ const App: React.FC = () => {
   }, []);
 
   const handleApplyHandoverPreset = (nextPreset: HandoverPresetMode) => {
+    setHasAppliedHandoverPreset(true);
     setHandoverPreset(nextPreset);
     const applied = applyPresetToHandoverItems(handoverProfiles, handoverArtifacts, nextPreset, handoverExclusions);
     setHandoverProfiles(applied.profiles);
@@ -2469,7 +2485,9 @@ const App: React.FC = () => {
         await window.electronAPI.saveHandoverExclusions(nextRules);
       } catch {}
     }
-    const applied = applyPresetToHandoverItems(handoverProfiles, handoverArtifacts, handoverPreset, nextRules);
+    const applied = hasAppliedHandoverPreset
+      ? applyPresetToHandoverItems(handoverProfiles, handoverArtifacts, handoverPreset, nextRules)
+      : normalizeHandoverExclusionsUnselected(handoverProfiles, handoverArtifacts, nextRules, true);
     setHandoverProfiles(applied.profiles);
     setHandoverArtifacts(applied.artifacts);
     addLog(`[Clean Handover] 보존 예외 목록 업데이트 완료 (${nextRules.length}건 활성)`);
@@ -3882,7 +3900,7 @@ const App: React.FC = () => {
                           { id: 'deep', title: '딥클린 모드 (Deep)', desc: '시스템 깊은 임시 데이터 및 소프트웨어 배포 잔여 캐시 정화', badge: '고효율', color: 'border-amber-500 text-amber-300' },
                           { id: 'gaming', title: '게이밍 부스트 (Gaming)', desc: '백그라운드 지연 서비스 중지 및 GPU/네트워크 스택 최적화', badge: '게임특화', color: 'border-blue-500 text-blue-300' },
                           { id: 'privacy', title: '개인정보 보호 (Privacy)', desc: '진단 데이터, 활동 기록, 검색 캐시 및 브라우저 세션 소거', badge: '보안특화', color: 'border-purple-500 text-purple-300' },
-                          { id: 'all', title: '전체 모듈 일괄 정화 (All)', desc: 'WinPurify Pro의 115개 전체 최적화 모듈 전수 자동 실행', badge: '115개', color: 'border-sky-500 text-sky-300' }
+                          { id: 'all', title: '전체 모듈 일괄 정화 (All)', desc: 'WinPurify Pro의 144개 전체 최적화 모듈 전수 자동 실행', badge: '144개', color: 'border-sky-500 text-sky-300' }
                         ].map(p => (
                           <button
                             key={p.id}
@@ -4289,7 +4307,7 @@ const App: React.FC = () => {
                               ramPercent: 38,
                               ramText: '6.0 / 16.0 GB',
                               score: 96,
-                              selected: true
+                              selected: false
                             });
                           }
                         });
@@ -5555,7 +5573,7 @@ const App: React.FC = () => {
                         <div className="font-bold text-sky-400 text-sm mb-1.5">제1조 (사용권의 부여 및 허용 범위)</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
                           <li>개발자는 본 계약 조건에 따라 사용자에게 비독점적이고 양도 불가능한 소프트웨어 사용 권한을 부여합니다.</li>
-                          <li>개인 사용자 및 기업, 교육기관, 공공기관은 정식 라이선스 범위 내에서 Windows 운영체제 기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 133개 최적화 모듈, 실시간 모니터링, 자동 스케줄러, 세이프포인트 백업 및 복원 기능을 자유롭게 사용할 수 있습니다.</li>
+                          <li>개인 사용자 및 기업, 교육기관, 공공기관은 정식 라이선스 범위 내에서 Windows 운영체제 기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 144개 최적화 모듈, 실시간 모니터링, 자동 스케줄러, 세이프포인트 백업 및 복원 기능을 자유롭게 사용할 수 있습니다.</li>
                           <li>Unpacked Multi-File 정식 설치 또는 Portable 단독 실행 패키지 형태로 허가된 시스템에 배포하여 사용할 수 있습니다.</li>
                         </ul>
                       </div>
@@ -5563,7 +5581,7 @@ const App: React.FC = () => {
                       <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
                         <div className="font-bold text-emerald-400 text-sm mb-1.5">제2조 (원격 관제 및 네트워크 포트 통신)</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
-                          <li>소프트웨어에 포함된 Central Commander 및 WinPurifyAgentService는 다중 PC 원격 진단 및 일괄 정화 관제를 위해 <strong>TCP 포트 9870(REST 제어 채널)</strong> 및 <strong>UDP 포트 9871(브로드캐스트 탐색)</strong>을 사용합니다.</li>
+                          <li>소프트웨어에 포함된 Central Commander 및 WinPurifyAgentService는 다중 PC 원격 진단 및 일괄 정화 관제를 위해 <strong>TCP 포트 9874(암호화 TLS 1.2/1.3 채널)</strong>, <strong>TCP 포트 9870(REST 제어 채널)</strong> 및 <strong>UDP 포트 9871(브로드캐스트 탐색)</strong>을 사용합니다.</li>
                           <li>사용자는 인스톨러 설치 마법사의 원격포트 열기 옵션(<code className="text-emerald-300 font-mono">openremoteport</code>)을 통해 방화벽 예외 등록을 자유롭게 선택할 수 있으며, <strong>기본값으로 원격포트 개방이 활성화</strong>됩니다.</li>
                           <li>모든 원격 제어 및 통신 기능은 사용자가 정당한 관리 권한을 보유한 로컬 에어갭 망 또는 사내 인트라넷 환경에서만 승인된 관리자에 의해 구동되어야 하며, 허가받지 않은 제3자 시스템에 대한 무단 접속 및 임의 제어 용도로의 사용은 엄격히 금지됩니다.</li>
                         </ul>
@@ -5620,7 +5638,7 @@ const App: React.FC = () => {
                       IMPORTANT: PLEASE READ THIS SOFTWARE LICENSE AGREEMENT CAREFULLY BEFORE DOWNLOADING, INSTALLING, OR USING WINPURIFY PRO.
                     </p>
                     <p className="text-amber-300/90 mb-6 bg-amber-500/10 p-3 rounded-lg border border-amber-500/20">
-                      This End User License Agreement ("EULA") is a legal agreement between you (either an individual or a single legal entity, hereinafter "User") and <strong>Lead Developer AhBiYout</strong> ("Licensor", developer of WinPurify Pro) regarding the use of <strong>"WinPurify Pro"</strong> (including the 133-module optimization suite, native C++ acceleration core <code className="text-sky-300 font-mono">PurifyEngineCore.dll</code>, Central Commander multi-PC fleet management console, <code className="text-sky-300 font-mono">WinPurifyAgentService</code> background Windows service, and associated documentation).
+                      This End User License Agreement ("EULA") is a legal agreement between you (either an individual or a single legal entity, hereinafter "User") and <strong>Lead Developer AhBiYout</strong> ("Licensor", developer of WinPurify Pro) regarding the use of <strong>"WinPurify Pro"</strong> (including the 144-module optimization suite, native C++ acceleration core <code className="text-sky-300 font-mono">PurifyEngineCore.dll</code>, Central Commander multi-PC fleet management console, <code className="text-sky-300 font-mono">WinPurifyAgentService</code> background Windows service, and associated documentation).
                     </p>
 
                     <div className="space-y-4">
@@ -5629,14 +5647,14 @@ const App: React.FC = () => {
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
                           <li>Licensor grants you a revocable, non-exclusive, non-transferable, limited license to install and execute the Software on compatible Windows devices (Windows 10, Windows 11, and Windows Server 64-bit architectures) strictly in accordance with the terms of this Agreement.</li>
                           <li>You may deploy the Software in Unpacked Multi-File directory installation mode or Standalone Portable mode for personal, educational, corporate, and commercial system maintenance purposes.</li>
-                          <li>All features including 133 optimization modules, real-time hardware telemetry, weekly automation scheduler, and Live Safepoint registry backup are authorized for operation under this license.</li>
+                          <li>All features including 144 optimization modules, real-time hardware telemetry, weekly automation scheduler, and Live Safepoint registry backup are authorized for operation under this license.</li>
                         </ul>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
                         <div className="font-bold text-emerald-400 text-sm mb-1.5">2. REMOTE MANAGEMENT &amp; NETWORK PORT CONFIGURATION</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
-                          <li>The Software includes Central Commander and WinPurifyAgentService capabilities operating over <strong>TCP Port 9870 (REST command channel)</strong> and <strong>UDP Port 9871 (broadcast node discovery)</strong>.</li>
+                          <li>The Software includes Central Commander and WinPurifyAgentService capabilities operating over <strong>TCP Port 9874 (encrypted TLS 1.2/1.3 channel)</strong>, <strong>TCP Port 9870 (REST compatible channel)</strong> and <strong>UDP Port 9871 (broadcast node discovery)</strong>.</li>
                           <li>During installation, users are presented with an explicit option to configure remote ports and Windows Firewall exceptions (<code className="text-emerald-300 font-mono">openremoteport</code>, enabled by default).</li>
                           <li>Network communication features are strictly intended for authorized local area network (LAN) or intranet administration. Deploying or executing remote control, system shutdown, or reboot commands against unauthorized third-party systems is strictly prohibited.</li>
                         </ul>

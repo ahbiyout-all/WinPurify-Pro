@@ -26,7 +26,7 @@ namespace WinPurifyPro.Services
 
         public string[] AssociatedProcessNames { get; set; } = Array.Empty<string>();
 
-        private bool _isSelected = true;
+        private bool _isSelected = false;
         public bool IsSelected
         {
             get => _isSelected;
@@ -115,7 +115,7 @@ namespace WinPurifyPro.Services
                     Description = "Windows Credential Manager의 MicrosoftAccount, WindowsLive, SSO_POP 자격 증명과 WAM(Web Account Manager), Office/Teams 로그인 토큰을 완전히 소거하여 강제 로그아웃합니다.",
                     TechnicalPaths = @"Credential Manager (MicrosoftAccount:*, SSO_POP_*), %LOCALAPPDATA%\Microsoft\IdentityCache, OneAuth, TokenBroker",
                     AssociatedProcessNames = new[] { "Teams", "ms-teams", "ONENOTE", "OUTLOOK", "WINWORD", "EXCEL" },
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new AccountSessionTarget
                 {
@@ -126,7 +126,7 @@ namespace WinPurifyPro.Services
                     Description = "Adobe Creative Cloud, Photoshop, Acrobat 등의 OOBE 로그인 세션 토큰 및 Windows 자격 증명을 제거하여 계정을 로그아웃 상태로 전환합니다.",
                     TechnicalPaths = @"Credential Manager (Adobe*), %LOCALAPPDATA%\Adobe\OOBE, %APPDATA%\Adobe\OOBE, Creative Cloud Libraries",
                     AssociatedProcessNames = new[] { "Creative Cloud", "Adobe Desktop Service", "AdobeUpdateService", "Photoshop", "Acrobat" },
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new AccountSessionTarget
                 {
@@ -137,7 +137,7 @@ namespace WinPurifyPro.Services
                     Description = "AutoCAD, Revit, Inventor 등 Autodesk 제품군의 Web Services LoginState.xml 세션 및 AdskIdentityManager 자격 증명을 완전히 초기화합니다.",
                     TechnicalPaths = @"%LOCALAPPDATA%\Autodesk\Web Services\LoginState.xml, %APPDATA%\Autodesk\AdskIdentityManager",
                     AssociatedProcessNames = new[] { "acad", "AdskIdentityManager", "AdskLicensingAgent" },
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new AccountSessionTarget
                 {
@@ -148,7 +148,7 @@ namespace WinPurifyPro.Services
                     Description = "Edge 브라우저 프로필에 저장된 자동 로그인 쿠키, Login Data(저장된 비밀번호), Token Service 및 브라우징 세션을 초기화합니다.",
                     TechnicalPaths = @"%LOCALAPPDATA%\Microsoft\Edge\User Data\Default (Cookies, Login Data, Token Service, Sessions)",
                     AssociatedProcessNames = new[] { "msedge" },
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new AccountSessionTarget
                 {
@@ -159,7 +159,7 @@ namespace WinPurifyPro.Services
                     Description = "Chrome 브라우저의 구글 계정 동기화 세션, 자동 로그인 쿠키, Login Data, Account 토큰을 초기화하여 모든 웹사이트에서 로그아웃합니다.",
                     TechnicalPaths = @"%LOCALAPPDATA%\Google\Chrome\User Data\Default (Cookies, Login Data, Accounts, Sessions)",
                     AssociatedProcessNames = new[] { "chrome" },
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new AccountSessionTarget
                 {
@@ -170,7 +170,7 @@ namespace WinPurifyPro.Services
                     Description = "카카오톡 PC버전의 사용자 프로필 폴더, 기기 인증 세션 캐시 및 Windows 레지스트리 자동로그인/암호저장 플래그를 소거하여 즉시 로그아웃합니다.",
                     TechnicalPaths = @"%LOCALAPPDATA%\Kakao\KakaoTalk\users, %APPDATA%\Kakao, HKCU\Software\Kakao\KakaoTalk",
                     AssociatedProcessNames = new[] { "KakaoTalk" },
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new AccountSessionTarget
                 {
@@ -181,7 +181,7 @@ namespace WinPurifyPro.Services
                     Description = "디스코드 클라이언트의 LevelDB 인증 토큰 스토리지, Session Storage, 통화 및 계정 캐시를 소거하여 모든 디스코드 세션을 강제 해제합니다.",
                     TechnicalPaths = @"%APPDATA%\discord\Local Storage\leveldb, %APPDATA%\discord\Session Storage, Cache",
                     AssociatedProcessNames = new[] { "Discord" },
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new AccountSessionTarget
                 {
@@ -192,7 +192,7 @@ namespace WinPurifyPro.Services
                     Description = "텔레그램 PC버전의 암호화된 계정 키가 보관된 tdata 세션 폴더를 제거하여 로컬 기기에서의 자동 로그인을 완전히 해제합니다.",
                     TechnicalPaths = @"%APPDATA%\Telegram Desktop\tdata (user_data, key_datas, sessions)",
                     AssociatedProcessNames = new[] { "Telegram" },
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new AccountSessionTarget
                 {
@@ -203,7 +203,7 @@ namespace WinPurifyPro.Services
                     Description = "기업용 메신저 Slack의 워크스페이스 세션, Zoom 회의 계정 데이터, New Teams(UWP) 로컬 캐시를 일괄 소거하여 사내 세션을 안전하게 정리합니다.",
                     TechnicalPaths = @"%APPDATA%\Slack, %APPDATA%\Zoom\data, %LOCALAPPDATA%\Packages\MSTeams_*\LocalCache",
                     AssociatedProcessNames = new[] { "slack", "Zoom", "Teams", "ms-teams" },
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new AccountSessionTarget
                 {
@@ -760,24 +760,30 @@ namespace WinPurifyPro.Services
             {
                 if (CredEnumerateW(null, 0, out uint count, out IntPtr pCreds) && pCreds != IntPtr.Zero)
                 {
-                    int ptrSize = IntPtr.Size;
-                    for (int i = 0; i < count; i++)
+                    try
                     {
-                        IntPtr credPtr = Marshal.ReadIntPtr(pCreds, i * ptrSize);
-                        if (credPtr != IntPtr.Zero)
+                        int ptrSize = IntPtr.Size;
+                        for (int i = 0; i < count; i++)
                         {
-                            var cred = Marshal.PtrToStructure<CREDENTIAL>(credPtr);
-                            if (cred.TargetName != IntPtr.Zero)
+                            IntPtr credPtr = Marshal.ReadIntPtr(pCreds, i * ptrSize);
+                            if (credPtr != IntPtr.Zero)
                             {
-                                string? targetName = Marshal.PtrToStringUni(cred.TargetName);
-                                if (!string.IsNullOrEmpty(targetName))
+                                var cred = Marshal.PtrToStructure<CREDENTIAL>(credPtr);
+                                if (cred.TargetName != IntPtr.Zero)
                                 {
-                                    list.Add(targetName);
+                                    string? targetName = Marshal.PtrToStringUni(cred.TargetName);
+                                    if (!string.IsNullOrEmpty(targetName))
+                                    {
+                                        list.Add(targetName);
+                                    }
                                 }
                             }
                         }
                     }
-                    CredFree(pCreds);
+                    finally
+                    {
+                        CredFree(pCreds);
+                    }
                 }
             }
             catch
@@ -817,27 +823,39 @@ namespace WinPurifyPro.Services
         {
             try
             {
+                var toDelete = new List<(string TargetName, uint Type)>();
                 if (CredEnumerateW(null, 0, out uint count, out IntPtr pCreds) && pCreds != IntPtr.Zero)
                 {
-                    int ptrSize = IntPtr.Size;
-                    for (int i = 0; i < count; i++)
+                    try
                     {
-                        IntPtr credPtr = Marshal.ReadIntPtr(pCreds, i * ptrSize);
-                        if (credPtr != IntPtr.Zero)
+                        int ptrSize = IntPtr.Size;
+                        for (int i = 0; i < count; i++)
                         {
-                            var cred = Marshal.PtrToStructure<CREDENTIAL>(credPtr);
-                            if (cred.TargetName != IntPtr.Zero)
+                            IntPtr credPtr = Marshal.ReadIntPtr(pCreds, i * ptrSize);
+                            if (credPtr != IntPtr.Zero)
                             {
-                                string? targetName = Marshal.PtrToStringUni(cred.TargetName);
-                                if (!string.IsNullOrEmpty(targetName) &&
-                                    targetName.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                                var cred = Marshal.PtrToStructure<CREDENTIAL>(credPtr);
+                                if (cred.TargetName != IntPtr.Zero)
                                 {
-                                    CredDeleteW(targetName, cred.Type, 0);
+                                    string? targetName = Marshal.PtrToStringUni(cred.TargetName);
+                                    if (!string.IsNullOrEmpty(targetName) &&
+                                        targetName.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        toDelete.Add((targetName, cred.Type));
+                                    }
                                 }
                             }
                         }
                     }
-                    CredFree(pCreds);
+                    finally
+                    {
+                        CredFree(pCreds);
+                    }
+                }
+
+                foreach (var item in toDelete)
+                {
+                    CredDeleteW(item.TargetName, item.Type, 0);
                 }
             }
             catch { }
@@ -847,27 +865,39 @@ namespace WinPurifyPro.Services
         {
             try
             {
+                var toDelete = new List<(string TargetName, uint Type)>();
                 if (CredEnumerateW(null, 0, out uint count, out IntPtr pCreds) && pCreds != IntPtr.Zero)
                 {
-                    int ptrSize = IntPtr.Size;
-                    for (int i = 0; i < count; i++)
+                    try
                     {
-                        IntPtr credPtr = Marshal.ReadIntPtr(pCreds, i * ptrSize);
-                        if (credPtr != IntPtr.Zero)
+                        int ptrSize = IntPtr.Size;
+                        for (int i = 0; i < count; i++)
                         {
-                            var cred = Marshal.PtrToStructure<CREDENTIAL>(credPtr);
-                            if (cred.TargetName != IntPtr.Zero &&
-                                (cred.Type == CRED_TYPE_GENERIC || cred.Type == CRED_TYPE_DOMAIN_PASSWORD))
+                            IntPtr credPtr = Marshal.ReadIntPtr(pCreds, i * ptrSize);
+                            if (credPtr != IntPtr.Zero)
                             {
-                                string? targetName = Marshal.PtrToStringUni(cred.TargetName);
-                                if (!string.IsNullOrEmpty(targetName))
+                                var cred = Marshal.PtrToStructure<CREDENTIAL>(credPtr);
+                                if (cred.TargetName != IntPtr.Zero &&
+                                    (cred.Type == CRED_TYPE_GENERIC || cred.Type == CRED_TYPE_DOMAIN_PASSWORD))
                                 {
-                                    CredDeleteW(targetName, cred.Type, 0);
+                                    string? targetName = Marshal.PtrToStringUni(cred.TargetName);
+                                    if (!string.IsNullOrEmpty(targetName))
+                                    {
+                                        toDelete.Add((targetName, cred.Type));
+                                    }
                                 }
                             }
                         }
                     }
-                    CredFree(pCreds);
+                    finally
+                    {
+                        CredFree(pCreds);
+                    }
+                }
+
+                foreach (var item in toDelete)
+                {
+                    CredDeleteW(item.TargetName, item.Type, 0);
                 }
             }
             catch { }

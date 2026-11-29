@@ -1,35 +1,43 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.63.3  
-> **생성 일자**: 2026-11-01  
+> **최신 버전**: v4.71.3  
+> **생성 일자**: 2026-11-29  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.63.3 - 원격 관제 인증 핸드셰이크 시계 오차(Clock Skew) 동적 학습 보정 및 HTTP 401 정밀 실패 진단 로깅 구축
+WinPurify Pro v4.71.3 - Zero-Trust TLS 1.3 원격 관제 보안 강화, 144개 정밀 최적화 모듈, Clean Handover 초기화 및 인스톨러 UAC/네이티브 무결성 전면 개선
 
 ---
 
 # [2] 본문 (Body)
 
-**WinPurify Pro**는 단일 PC 시스템 최적화부터 다중 PC 중앙 관제(Central Commander)까지 완벽하게 지원하는 차세대 Windows 11/10 전용 시스템 정화 솔루션입니다.
+**WinPurify Pro**는 단일 PC 시스템 최적화 및 PC 인수인계 초기화(Clean Handover)부터 다중 PC 중앙 관제(Central Commander)까지 완벽하게 지원하는 차세대 Windows 11/10 전용 시스템 정화 솔루션입니다.
 
 .NET 런타임 가비지 컬렉션(GC) 지연과 PowerShell 실행 오버헤드를 극복하기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, 기존 C# 관리 코드 대비 최대 15배 빠른 커널 레벨 디렉토리/레지스트리 탐색 속도를 제공합니다.
 
-특히 최신 **v4.63.3**에서는 원격 관제 REST API 핸드셰이크 시 클라이언트 IP별 동적 시계 오차 보정(`_clientClockOffsets`) 시스템과 정밀 5대 실패 진단 카테고리(`ClockSkew`, `SignatureMismatch`, `SecretKeyMismatch`, `ReplayAttack`, `CrossSite`) 로깅 체계를 도입하였습니다. HTTP 401 응답 수신 시 서명, 타임스탬프, 오차 초(초) 및 시크릿 키 불일치 사유가 투명하게 로그 및 헤더로 전달되어 실시간 원인 분석이 가능합니다.
+특히 최신 **v4.71.3**에서는 원격 관제 TLS 1.2/1.3(`:9874`) 채널과 DPAPI 키 볼트 기반 Zero-Trust 인증 모델에 **필수 1회용 Nonce 및 헤더/본문 바인딩 검증, 정밀 루프백 CORS 검증, 2MB 페이로드 상한, C++ 네이티브 경계·입력 살균, 비동기 UI 잠금 방지(`try/finally`), Inno Setup UAC `shellexec` 실행 보정 및 TCP 9874 방화벽 규칙 자동화**를 전면 반영하였습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.63.3 주요 신규 기능 및 개선 하이라이트
-* **⏱️ 동적 시계 오차 학습 보정 시스템 (`_clientClockOffsets`)**:
-  * 커맨더 클라이언트 IP별 수신 타임스탬프 오차를 추적하여 오차를 동적으로 자동 학습 및 보정.
-  * 사설망 LAN PC 간 지속적인 시계 차이가 존재하더라도 초기 인증 성공 후 무오류 연속 관제 보장.
-* **🔍 HTTP 401 정밀 실패 진단 로깅 및 응답 헤더 연동 (`VerifySecurityTokenWithDetails`)**:
-  * 서명(`SignatureMismatch`), 타임스탬프 오차(`ClockSkew`), 시크릿키(`SecretKeyMismatch`), 재전송 공격(`ReplayAttack`), 외부 요청(`CrossSite`) 5대 카테고리 정밀 구분.
-  * 응답 헤더 `X-WinPurify-NodeTimestamp`, `X-WinPurify-ClockOffset`, `X-WinPurify-AuthCategory` 전송으로 원격 콘솔에서 즉시 원인 파악.
+### ✨ v4.71.3 주요 신규 기능 및 개선 하이라이트
+* **🔒 Zero-Trust 원격 관제 보안 전면 강화 (`RemoteAuthValidator`, `RemoteTlsServer`, `RemoteAgentService`)**:
+  * `TLS 1.2/1.3 (:9874)` + `DPAPI/safeStorage` 256-bit 키 금고 + 6자리 1회용 PIN 페어링 적용 및 평문 `SecretKey` 완전 차단.
+  * 모든 서명 요청에 필수 `X-WinPurify-Nonce`(≥8자)·헤더/본문 Timestamp/Nonce 일치 검증, 360초 리플레이 캐시, 정밀 루프백 CORS 검증 및 2MB HTTP 바디 상한 적용.
+* **🧹 Clean Handover 다중 사용자·다중 브라우저 프로필 초기화 및 원격 텔레메트리 144모듈 동기화**:
+  * 이전 사용자 프로필·다중 Chromium/Firefox 프로필·19종+ AI/개발도구/메신저/자격증명 정화 및 2패스 무결성 재검증 지원.
+  * `RemoteAgentService` 원격 텔레메트리 `AppliedRulesCount` 및 EULA/UI 전반 144개 정식 모듈 카탈로그 완벽 동기화.
+* **🛡️ C++ 네이티브 코어(`PurifyEngineCore.dll`) & Windows API 메모리/경계 보강 (`main.cpp`, `NativeEngineService.cs`)**:
+  * `VerifyCommanderPayloadNative` 64자 서명 길이(`strnlen(..., 65) != 64`) 검증, `SendMagicPacketNative` IP/포트 범위 검증, `CreateNativeRestorePoint` 설명 문자열 살균.
+  * `AccountCredentialPurgeService` `CredFree` `try/finally` 해제 보장 및 `GitHubUpdateService` `https://` GitHub 공식 도메인 화이트리스트 적용.
+* **📦 Inno Setup UAC Error 740 해결 및 TCP 9874 TLS 방화벽 규칙 통합 (`installer.iss`, `build.bat`)**:
+  * 설치 직후 관리자 앱 실행 시 발생하던 Windows `CreateProcess 코드 740` 오류를 `shellexec`/`ShellExec` 승격 실행으로 해결.
+  * TCP 9874(TLS) 방화벽 규칙 자동 추가/제거, `WinPurifyAgentService` 중복 등록 정리 및 `build.bat` XAML 사전 검증 오류 차단 로직 보강.
+* **⏱️ 동적 시계 오차 학습 보정 및 정밀 401 진단 로깅 (`_clientClockOffsets`)**:
+  * 커맨더 클라이언트 IP별 수신 타임스탬프 오차를 동적 학습 보정하며, `SignatureMismatch`, `ClockSkew`, `ReplayAttack` 등 원인별 응답 헤더 제공.
 * **🎨 다크 테마 ComboBox 드롭다운 테마 선택 항목 텍스트 가시성 결함 완벽 해결 (`ThemeComboBoxStyle`)**:
   * Windows 기본 Aero2 테마의 흰색 팝업 배경(`SystemColors.WindowBrushKey`)과 다크 테마 전역 흰색 폰트(`TextPrimary`)가 겹치던 문제를 전용 템플릿을 통해 다크 카드(#111827) 배경 및 선명한 고대비 폰트로 전면 개선.
 * **🛡️ Central Commander 콤보박스 팝업 동일 고대비 템플릿 연동 (`CommanderMainWindow.xaml`)**:
@@ -90,11 +98,11 @@ WinPurify Pro v4.63.3 - 원격 관제 인증 핸드셰이크 시계 오차(Clock
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.63.1`
-* **어셈블리 버전**: `4.63.1.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.63.1)
+* **공식 애플리케이션 버전**: `v4.71.3`
+* **어셈블리 버전**: `4.71.3.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.71.3)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File)
-* **릴리스 일자**: 2026년 11월 1일
+* **릴리스 일자**: 2026년 11월 29일
 
 ---
 
@@ -105,7 +113,7 @@ WinPurify Pro v4.63.3 - 원격 관제 인증 핸드셰이크 시계 오차(Clock
 * **메모리(RAM)**: 2 GB RAM 이상 (4 GB 이상 권장)
 * **디스크 공간**: 최소 20 MB 여유 공간 (언팩 설치)
 * **권한**: 관리자 권한 (Administrator Rights) 필요
-* **원격 관제 네트워크**: TCP Port 9870 (REST 명령) / UDP Port 9871 (에이전트 브로드캐스트)
+* **원격 관제 네트워크**: TCP Port 9874 (TLS 1.2/1.3 우선) / TCP Port 9870 (호환 REST) / UDP Port 9871 (에이전트 브로드캐스트)
 
 ---
 
@@ -120,6 +128,9 @@ WinPurify Pro v4.63.3 - 원격 관제 인증 핸드셰이크 시계 오차(Clock
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.71.3 (2026-11-29)**: 전방위 보안·안정성 심층 감사 반영 (원격 Nonce/Challenge 바인딩·루프백 CORS·2MB 상한·GitHub HTTPS 제한·네이티브 OOB/IP/문자열 살균·ViewModel `try/finally`·인스톨러 UAC `shellexec` 및 TCP 9874 방화벽 규칙·144모듈 표기 통일).
+* **v4.71.2 (2026-11-28)**: Clean Handover 다중 사용자·브라우저 프로필 소거 고도화, Re-scan 무결성 검증 및 Electron IPC 연동 강화.
+* **v4.63.3 (2026-11-01)**: 원격 관제 REST API 동적 시계 오차 보정(`_clientClockOffsets`) 및 HTTP 401 5대 실패 사유 진단 로깅.
 * **v4.63.1 (2026-11-01)**: 다크 테마 ComboBox 드롭다운 테마 선택 항목 가시성(흰색 배경 위 흰색 폰트) 결함 수정, 전용 `ThemeComboBoxStyle` 커스텀 템플릿 신설.
 * **v4.63.0 (2026-11-01)**: 글로벌 뮤텍스 락 제거, 고유 프로세스 ID(PID+GUID) 기반 다중 인스턴스 및 Central Commander 동시 실행 전면 허용, 트레이 uID 동적 격리.
 * **v4.62.3 (2026-11-01)**: 시작 시퀀스 UI 비차단 비동기 예열 및 디스패처 워치독 기반 화면 표시(Visible) 절대 보장 체계 도입.

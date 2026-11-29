@@ -1,4 +1,4 @@
-# WinPurifyAgentService Architecture & Management Guide (`v4.71.1`)
+# WinPurifyAgentService Architecture & Management Guide (`v4.71.3`)
 
 This document details the background **Windows Service (`WinPurifyAgentService`)** architecture in WinPurify Pro, enabling 24/7 autonomous fleet maintenance and Zero-Trust remote management from **WinPurify Central Commander** (WPF or Electron Desktop Console).
 
@@ -40,7 +40,7 @@ This document details the background **Windows Service (`WinPurifyAgentService`)
 - **Service Name**: `WinPurifyAgentService`
 - **Display Name**: `WinPurify Pro Remote Agent Service`
 - **Description**: `WinPurify Pro 중앙 관제(Central Commander) 원격 최적화 및 유지보수 명령 수신 백그라운드 서비스`
-- **Binary Path**: `"C:\Program Files (x86)\WinPurify Pro\WinPurifyPro.exe" --service`
+- **Binary Path**: `"C:\Program Files\WinPurify Pro\WinPurifyPro.exe" --service`
 - **Startup Type**: Automatic (`SERVICE_AUTO_START`)
 - **Account**: `NT AUTHORITY\LocalSystem`
 
@@ -51,13 +51,13 @@ This document details the background **Windows Service (`WinPurifyAgentService`)
 ### 1. Built-in Application CLI Commands
 ```cmd
 :: Install and Start Service (automatically provisions TCP 9874/9870 & UDP 9871 firewall rules)
-"C:\Program Files (x86)\WinPurify Pro\WinPurifyPro.exe" --install-service
+"C:\Program Files\WinPurify Pro\WinPurifyPro.exe" --install-service
 
 :: Stop and Uninstall Service
-"C:\Program Files (x86)\WinPurify Pro\WinPurifyPro.exe" --uninstall-service
+"C:\Program Files\WinPurify Pro\WinPurifyPro.exe" --uninstall-service
 
 :: Run Service Interactively (Console Debug Mode)
-"C:\Program Files (x86)\WinPurify Pro\WinPurifyPro.exe" --service
+"C:\Program Files\WinPurify Pro\WinPurifyPro.exe" --service
 ```
 
 ### 2. Windows Native `sc.exe` Commands

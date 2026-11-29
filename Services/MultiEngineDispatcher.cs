@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Security.Principal;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using WinPurifyPro.Models;
@@ -22,6 +24,69 @@ namespace WinPurifyPro.Services
 
     public static class MultiEngineDispatcher
     {
+        static MultiEngineDispatcher()
+        {
+            try
+            {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            }
+            catch { }
+        }
+
+        private static Encoding GetConsoleOemEncoding()
+        {
+            try
+            {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+                int oemCp = CultureInfo.CurrentCulture.TextInfo.OEMCodePage;
+                if (oemCp > 0) return Encoding.GetEncoding(oemCp);
+            }
+            catch { }
+            return Encoding.UTF8;
+        }
+
+        private static bool ContainsRealFailureIndicator(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string lower = text.ToLowerInvariant();
+            return lower.Contains("access is denied") ||
+                   lower.Contains("액세스가 거부") ||
+                   lower.Contains("used by another process") ||
+                   lower.Contains("다른 프로세스") ||
+                   lower.Contains("sharing violation") ||
+                   lower.Contains("timeout") ||
+                   lower.Contains("not recognized") ||
+                   lower.Contains("실행할 수 있는 프로그램") ||
+                   lower.Contains("syntax") ||
+                   lower.Contains("구문");
+        }
+
+        private static bool IsIdempotentAbsentResult(int exitCode, string stdout, string stderr)
+        {
+            if (exitCode != 1) return false;
+            string combined = $"{stderr} {stdout}".Trim();
+            if (string.IsNullOrWhiteSpace(combined) || ContainsRealFailureIndicator(combined)) return false;
+
+            string lower = combined.ToLowerInvariant();
+            return lower.Contains("cannot find") ||
+                   lower.Contains("could not find") ||
+                   lower.Contains("does not exist") ||
+                   lower.Contains("not found") ||
+                   lower.Contains("찾을 수 없") ||
+                   lower.Contains("존재하지 않");
+        }
+
+        private static string StripClixmlNoise(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+            if (!text.Contains("#< CLIXML", StringComparison.OrdinalIgnoreCase)) return text;
+            string stripped = Regex.Replace(text, @"#<\s*CLIXML[\s\S]*?(?=</Objs>)\</Objs\>", string.Empty, RegexOptions.IgnoreCase);
+            if (stripped.Contains("#< CLIXML", StringComparison.OrdinalIgnoreCase))
+            {
+                stripped = Regex.Replace(stripped, @"#<\s*CLIXML.*$", string.Empty, RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            }
+            return stripped.Trim();
+        }
         public static bool IsProcessElevated()
         {
             try
@@ -176,7 +241,14 @@ namespace WinPurifyPro.Services
             string combinedErr = string.Join(" | ", traces.Where(t => !string.IsNullOrWhiteSpace(t.ErrorDetail)).Select(t => t.ErrorDetail));
             string lower = combinedErr.ToLowerInvariant();
 
-            if ((task.RequiresAdmin && !isElevated) || lower.Contains("access is denied") || lower.Contains("액세스가 거부") || lower.Contains("exitcode=5"))
+            if (lower.Contains("access is denied") || lower.Contains("액세스가 거부") || lower.Contains("exitcode=5"))
+            {
+                return isElevated
+                    ? "SYSTEM/TrustedInstaller 커널 보호 영역 또는 사용 중인 리소스 - 관리자 권한으로도 시스템 보호 키 변경이 제한됩니다."
+                    : "관리자 권한(UAC) 부족 - 관리자 권한으로 앱을 재실행하십시오.";
+            }
+
+            if (task.RequiresAdmin && !isElevated)
             {
                 return "관리자 권한(UAC) 부족 - 관리자 권한으로 앱을 재실행하십시오.";
             }
@@ -206,6 +278,7 @@ namespace WinPurifyPro.Services
             var sw = Stopwatch.StartNew();
             string resolved = RobocopyScannerService.ResolveEnvironmentPath(command);
 
+            var consoleEncoding = GetConsoleOemEncoding();
             var psi = new ProcessStartInfo
             {
                 FileName = "cmd.exe",
@@ -214,8 +287,8 @@ namespace WinPurifyPro.Services
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 CreateNoWindow = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8
+                StandardOutputEncoding = consoleEncoding,
+                StandardErrorEncoding = consoleEncoding
             };
 
             using var process = new Process { StartInfo = psi };
@@ -242,18 +315,21 @@ namespace WinPurifyPro.Services
                 cts.CancelAfter(timeoutMs);
 
                 await process.WaitForExitAsync(cts.Token);
-                string stdout = TruncateText((await stdoutTask).Trim(), 200);
-                string stderr = TruncateText((await stderrTask).Trim(), 200);
+                string rawStdout = (await stdoutTask).Trim();
+                string rawStderr = (await stderrTask).Trim();
+                string stdout = TruncateText(rawStdout, 200);
+                string stderr = TruncateText(rawStderr, 200);
                 sw.Stop();
 
-                bool ok = (process.ExitCode == 0);
+                bool idempotentAbsent = IsIdempotentAbsentResult(process.ExitCode, rawStdout, rawStderr);
+                bool ok = (process.ExitCode == 0) || idempotentAbsent;
                 var trace = new EngineAttemptTrace
                 {
                     EngineName = "FastCli",
                     Succeeded = ok,
-                    ExitCode = process.ExitCode,
+                    ExitCode = ok ? 0 : process.ExitCode,
                     DurationMs = sw.ElapsedMilliseconds,
-                    OutputSummary = stdout,
+                    OutputSummary = idempotentAbsent ? "Already clean (target absent)" : stdout,
                     ErrorDetail = ok ? string.Empty : $"ExitCode={process.ExitCode}{(string.IsNullOrEmpty(stderr) ? "" : $", Stderr={stderr}")}"
                 };
 
@@ -262,7 +338,7 @@ namespace WinPurifyPro.Services
                     Success = ok,
                     UsedMode = ExecutionMode.FastCli,
                     OutputMessage = ok
-                        ? $"FastCli Success ({sw.ElapsedMilliseconds}ms)"
+                        ? (idempotentAbsent ? $"FastCli Already Clean ({sw.ElapsedMilliseconds}ms)" : $"FastCli Success ({sw.ElapsedMilliseconds}ms)")
                         : $"CLI ExitCode: {process.ExitCode}{(string.IsNullOrEmpty(stderr) ? "" : $" ({stderr})")}",
                     Traces = { trace }
                 };
@@ -297,13 +373,17 @@ namespace WinPurifyPro.Services
         private static async Task<ExecutionResult> RunPowerShellCommandAsync(string script, int timeoutMs, CancellationToken cancellationToken)
         {
             var sw = Stopwatch.StartNew();
-            byte[] bytes = Encoding.Unicode.GetBytes(script);
+            string wrappedScript =
+                "$ProgressPreference = 'SilentlyContinue'\n" +
+                "try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}\n" +
+                script;
+            byte[] bytes = Encoding.Unicode.GetBytes(wrappedScript);
             string encoded = Convert.ToBase64String(bytes);
 
             var psi = new ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}",
+                Arguments = $"-NoProfile -NonInteractive -OutputFormat Text -ExecutionPolicy Bypass -EncodedCommand {encoded}",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -335,18 +415,21 @@ namespace WinPurifyPro.Services
                 cts.CancelAfter(timeoutMs);
 
                 await process.WaitForExitAsync(cts.Token);
-                string stdout = TruncateText((await stdoutTask).Trim(), 200);
-                string stderr = TruncateText((await stderrTask).Trim(), 200);
+                string rawStdout = StripClixmlNoise((await stdoutTask).Trim());
+                string rawStderr = StripClixmlNoise((await stderrTask).Trim());
+                string stdout = TruncateText(rawStdout, 200);
+                string stderr = TruncateText(rawStderr, 200);
                 sw.Stop();
 
-                bool ok = (process.ExitCode == 0);
+                bool idempotentAbsent = IsIdempotentAbsentResult(process.ExitCode, rawStdout, rawStderr);
+                bool ok = (process.ExitCode == 0) || idempotentAbsent;
                 var trace = new EngineAttemptTrace
                 {
                     EngineName = "PowerShellSandbox",
                     Succeeded = ok,
-                    ExitCode = process.ExitCode,
+                    ExitCode = ok ? 0 : process.ExitCode,
                     DurationMs = sw.ElapsedMilliseconds,
-                    OutputSummary = stdout,
+                    OutputSummary = idempotentAbsent ? "Already clean (target absent)" : stdout,
                     ErrorDetail = ok ? string.Empty : $"ExitCode={process.ExitCode}{(string.IsNullOrEmpty(stderr) ? "" : $", Stderr={stderr}")}"
                 };
 
@@ -355,7 +438,7 @@ namespace WinPurifyPro.Services
                     Success = ok,
                     UsedMode = ExecutionMode.PowerShellSandbox,
                     OutputMessage = ok
-                        ? $"PowerShell Success ({sw.ElapsedMilliseconds}ms)"
+                        ? (idempotentAbsent ? $"PowerShell Already Clean ({sw.ElapsedMilliseconds}ms)" : $"PowerShell Success ({sw.ElapsedMilliseconds}ms)")
                         : $"PowerShell ExitCode: {process.ExitCode}{(string.IsNullOrEmpty(stderr) ? "" : $" ({stderr})")}",
                     Traces = { trace }
                 };

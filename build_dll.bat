@@ -73,10 +73,10 @@ if not exist "main.cpp" goto :ERROR_NO_SOURCE
 echo [+] Compiling main.cpp with MSVC cl.exe (x64 Release /O2 /MT)...
 if exist "version.rc" rc.exe /nologo version.rc >nul 2>&1
 if exist "version.res" (
-    cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp version.res /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
+    cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp version.res /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib credui.lib bcrypt.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
     del /f /q "version.res" >nul 2>&1
 ) else (
-    cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
+    cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib credui.lib bcrypt.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
 )
 set "BUILD_EXIT_CODE=%errorlevel%"
 if exist "main.obj" del /f /q "main.obj" >nul 2>&1
@@ -94,10 +94,10 @@ if not exist "main.cpp" goto :ERROR_NO_SOURCE
 echo [+] Compiling main.cpp with MinGW-w64 g++ (x64 Release -O3)...
 if exist "version.rc" windres version.rc -O coff -o version.res >nul 2>&1
 if exist "version.res" (
-    g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp version.res -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -static -static-libgcc -static-libstdc++
+    g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp version.res -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt -static -static-libgcc -static-libstdc++
     del /f /q "version.res" >nul 2>&1
 ) else (
-    g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -static -static-libgcc -static-libstdc++
+    g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt -static -static-libgcc -static-libstdc++
 )
 set "BUILD_EXIT_CODE=%errorlevel%"
 
@@ -108,7 +108,7 @@ goto :ERROR_BUILD_FAIL
 if not exist "main.cpp" goto :ERROR_NO_SOURCE
 
 echo [+] Compiling main.cpp with LLVM clang++ (x64 Release -O3)...
-clang++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi
+clang++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt
 set "BUILD_EXIT_CODE=%errorlevel%"
 
 if exist "PurifyEngineCore.dll" goto :SUCCESS_DLL
@@ -140,7 +140,7 @@ echo  [안내] C++ 컴파일러(MSVC, GCC, Clang) 환경을 찾을 수 없습니
 echo ---------------------------------------------------------------------
 echo  * PurifyEngineCore.dll은 시스템 가속을 위한 C++ Native 보조 모듈입니다.
 echo  * 본 모듈이 없어도 WinPurify Pro C# WPF 앱은 100%% 순수 C# 폴백 엔진으로
-echo    모든 115개 최적화 및 정화 기능을 정상적으로 수행합니다.
+echo    모든 144개 최적화 및 정화 기능을 정상적으로 수행합니다.
 echo.
 echo  [C++ DLL 직접 빌드 방법]:
 echo   1. Visual Studio 설치 관리자(Visual Studio Installer) 실행

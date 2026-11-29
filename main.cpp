@@ -399,10 +399,22 @@ extern "C" {
             }
         }
 
-        // 4. Fallback via Native WMI / Silent Dispatch
-        std::wstring desc = description ? description : L"WinPurify Pro Native Snapshot";
-        std::wstring cmd = L"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command \"Checkpoint-Computer -Description '" + desc + L"' -RestorePointType MODIFY_SETTINGS -ErrorAction SilentlyContinue\"";
-        bool ok = ExecuteProcessSilent(L"", cmd, 45000);
+        // 4. Fallback via Native WMI / Silent Dispatch (sanitized description to prevent PowerShell boundary injection)
+        std::wstring rawDesc = description ? description : L"WinPurify Pro Native Snapshot";
+        std::wstring safeDesc;
+        safeDesc.reserve(rawDesc.size() < 120 ? rawDesc.size() : 120);
+        for (size_t i = 0; i < rawDesc.size() && safeDesc.size() < 120; ++i) {
+            wchar_t ch = rawDesc[i];
+            if (ch == L'\r' || ch == L'\n' || ch == L'\0' || ch == L'"' || ch == L';' || ch == L'$' || ch == L'`') continue;
+            if (ch == L'\'') {
+                safeDesc += L"''";
+            } else {
+                safeDesc += ch;
+            }
+        }
+        if (safeDesc.empty()) safeDesc = L"WinPurify Pro Native Snapshot";
+        std::wstring cmd = L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Checkpoint-Computer -Description '" + safeDesc + L"' -RestorePointType MODIFY_SETTINGS -ErrorAction SilentlyContinue\"";
+        bool ok = ExecuteProcessSilent(L"", cmd, 20000);
         return ok ? 1 : -1;
     }
 
@@ -1318,13 +1330,17 @@ extern "C" {
             return -4;
         }
 
+        int targetPort = (port > 0 && port <= 65535) ? port : 9;
         sockaddr_in addr;
         ZeroMemory(&addr, sizeof(addr));
         addr.sin_family = AF_INET;
-        addr.sin_port = htons(port > 0 ? (u_short)port : 9);
+        addr.sin_port = htons((u_short)targetPort);
 
         const char* targetIp = (broadcastIpStr && broadcastIpStr[0] != '\0') ? broadcastIpStr : "255.255.255.255";
-        inet_pton(AF_INET, targetIp, &addr.sin_addr);
+        if (inet_pton(AF_INET, targetIp, &addr.sin_addr) != 1) {
+            closesocket(sock);
+            return -2;
+        }
 
         int sent = sendto(sock, (const char*)packet, sizeof(packet), 0, (sockaddr*)&addr, sizeof(addr));
         closesocket(sock);
@@ -1463,16 +1479,18 @@ extern "C" {
 
     __declspec(dllexport) int __cdecl VerifyCommanderPayloadNative(const char* payload, const char* secretKey, const char* expectedSignatureHex) {
         if (!payload || !secretKey || !expectedSignatureHex) return -1;
+        if (strnlen(expectedSignatureHex, 65) != 64) return 0;
+
         char computedHex[65] = {0};
         int res = SignCommanderPayloadNative(payload, secretKey, computedHex, sizeof(computedHex));
         if (res != 1) return -2;
 
         // Constant-time comparison to prevent timing attacks
-        int diff = 0;
+        unsigned int diff = 0;
         for (int i = 0; i < 64; ++i) {
-            char a = (char)tolower(computedHex[i]);
-            char b = (char)tolower(expectedSignatureHex[i]);
-            diff |= (a ^ b);
+            unsigned char a = (unsigned char)tolower((unsigned char)computedHex[i]);
+            unsigned char b = (unsigned char)tolower((unsigned char)expectedSignatureHex[i]);
+            diff |= (unsigned int)(a ^ b);
         }
 
         return (diff == 0) ? 1 : 0;

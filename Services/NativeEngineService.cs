@@ -637,9 +637,12 @@ namespace WinPurifyPro.Services
                     Buffer.BlockCopy(macBytes, 0, packet, 6 + (i * 6), 6);
                 }
 
+                if (!System.Net.IPAddress.TryParse(broadcastIp, out var targetIp)) return false;
+                int safePort = (port > 0 && port <= 65535) ? port : 9;
+
                 using var client = new System.Net.Sockets.UdpClient();
                 client.EnableBroadcast = true;
-                client.Send(packet, packet.Length, new System.Net.IPEndPoint(System.Net.IPAddress.Parse(broadcastIp), port));
+                client.Send(packet, packet.Length, new System.Net.IPEndPoint(targetIp, safePort));
                 return true;
             }
             catch
@@ -713,9 +716,14 @@ namespace WinPurifyPro.Services
                 catch { }
             }
 
-            // C# Managed Fallback
-            string computed = SignCommanderPayload(payload, secretKey);
-            return string.Equals(computed, expectedSignatureHex, StringComparison.OrdinalIgnoreCase);
+            // C# Managed Fallback (Constant-Time Comparison)
+            string normalizedExpected = expectedSignatureHex.Trim().ToLowerInvariant();
+            if (normalizedExpected.Length != 64) return false;
+
+            string computed = SignCommanderPayload(payload, secretKey).ToLowerInvariant();
+            byte[] ba = Encoding.UTF8.GetBytes(computed);
+            byte[] bb = Encoding.UTF8.GetBytes(normalizedExpected);
+            return ba.Length == bb.Length && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(ba, bb);
         }
 
         /// <summary>

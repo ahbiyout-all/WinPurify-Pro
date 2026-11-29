@@ -168,7 +168,7 @@ namespace WinPurifyPro.Models
         private uint _pingMs;
         public uint PingMs { get => _pingMs; set { _pingMs = value; OnPropertyChanged(); } }
 
-        private bool _isSelected = true;
+        private bool _isSelected = false;
         public bool IsSelected { get => _isSelected; set { _isSelected = value; OnPropertyChanged(); } }
 
         private long _handshakeLatencyMs;

@@ -221,7 +221,7 @@ namespace WinPurifyPro.Services
                                         ? "현재 로그인된 실행 계정 (OS 보호됨)"
                                         : (isSysProtected ? "Windows 시스템 필수 프로필 (보호됨)" : string.Empty),
                                     EstimatedBytes = sizeBytes,
-                                    IsSelected = !isSysProtected && !isCurrent,
+                                    IsSelected = false,
                                     StatusText = isCurrent ? "현재 세션 (보호됨)" : (isSysProtected ? "시스템 보호" : "이전 사용자 감지됨")
                                 });
                             }
@@ -269,7 +269,7 @@ namespace WinPurifyPro.Services
                                 AppDataSubdirCount = appDataCount,
                                 ProtectionReason = isSysProtected ? "보호 경로 포함 (제외됨)" : string.Empty,
                                 EstimatedBytes = sizeBytes,
-                                IsSelected = !isSysProtected && !isCurrent,
+                                IsSelected = false,
                                 StatusText = isSysProtected ? "경로 보호" : "고립 사용자 폴더 감지됨"
                             });
                         }
@@ -637,7 +637,7 @@ namespace WinPurifyPro.Services
                 MatchedPaths = matchedPaths,
                 DetectedCount = profileFoldersCount > 0 ? profileFoldersCount : matchedPaths.Count,
                 EstimatedBytes = totalBytes,
-                IsSelected = matchedPaths.Count > 0,
+                IsSelected = false,
                 StatusText = matchedPaths.Count > 0
                     ? $"{profileFoldersCount}개 프로필 세션 감지"
                     : "발견된 세션 없음"
@@ -722,7 +722,7 @@ namespace WinPurifyPro.Services
                 RegistryDeleteCommands = regDeleteCommands?.ToList() ?? new List<string>(),
                 DetectedCount = totalDetected,
                 EstimatedBytes = totalBytes,
-                IsSelected = totalDetected > 0,
+                IsSelected = false,
                 StatusText = totalDetected > 0
                     ? $"경로 {matchedPaths.Count}건{(credMatches > 0 ? $" / 자격증명 {credMatches}건" : "")}"
                     : "발견된 세션 없음"
@@ -785,7 +785,7 @@ namespace WinPurifyPro.Services
                 },
                 DetectedCount = totalDetected,
                 EstimatedBytes = totalBytes,
-                IsSelected = totalDetected > 0,
+                IsSelected = false,
                 StatusText = $"자격증명 {credNames.Count}건 / RDP {rdpEntryCount}건 / 이력 {matchedPaths.Count}건"
             };
         }
@@ -921,7 +921,15 @@ namespace WinPurifyPro.Services
                 if (createSafepoint)
                 {
                     EmitProgress(1, "Live Safepoint 스냅샷 백업", 8, "레지스트리 스냅샷", "[Handover Safepoint] 소거 전 레지스트리 세이프포인트 스냅샷 생성 중...");
-                    await LiveSafepointService.CreateSnapshotDetailedAsync("WinPurify Pro Fresh Handover Pre-Purge");
+                    var spRes = await LiveSafepointService.CreateSnapshotDetailedAsync("WinPurify Pro Fresh Handover Pre-Purge");
+                    EmitProgress(
+                        1,
+                        "Live Safepoint 스냅샷 백업",
+                        12,
+                        "스냅샷 결과 확인",
+                        spRes.Success
+                            ? $"[Handover Safepoint 완료] {spRes.Message} ({spRes.ElapsedMs}ms)"
+                            : $"[Handover Safepoint 경고] {spRes.Message} ({spRes.ElapsedMs}ms) - 로컬 JSON 백업 유지 후 소거 진행");
                 }
 
                 // 1. 잠금 프로세스 선행 종료

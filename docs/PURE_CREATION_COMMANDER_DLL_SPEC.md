@@ -1,8 +1,8 @@
 # 🛰️ WinPurify Pro - 커맨더 순수 창작 DLL 동작 원리 및 세부 기술 명세서
 # (Pure Creation Native DLL Architecture & Commander Remote Engine Spec)
 
-> **문서 버전**: v4.52.0  
-> **작성 일자**: 2026-10-06  
+> **문서 버전**: v4.71.3  
+> **갱신 일자**: 2026-11-29  
 > **모듈 라이브러리**: `PurifyEngineCore.dll` (Pure Native C++ 64-bit DLL)  
 > **대상 시스템**: Windows 10 / 11 / Server 2016-2025 (x64)
 
@@ -96,7 +96,7 @@ WinPurify Pro의 **Central Commander(중앙 관제 플릿 관리 시스템)**는
 | **2. 원격 시스템 전원 제어 권한** | 다중 PC 일괄 재부팅/종료 시 OS 토큰 권한 부족으로 간헐적 권한 거부 오류 가능성. | `InitializeEngine()`에 `EnablePrivilege(L"SeShutdownPrivilege")` 추가로 Windows 서비스 및 콘솔 모드에서 완벽한 권한 획득 보장. |
 | **3. 디렉터리 스캔 재귀 호출 위험** | 대규모 볼륨(수십만 개 파일) 스캔 시 C++ 호출 스택 오버플로(Stack Overflow) 가능성. | 이전 단계에서 재귀 호출 구조를 벡터 기반 **반복형 스택 큐(`std::vector<std::wstring> dirStack`)**로 전환 완료하여 무결성 유지. |
 | **4. 레지스트리 하이브 백업 권한** | HKLM 시스템 키 백업 시 관리자 권한 외에 OS 보안 정책에 따른 SeBackupPrivilege 요구. | `BackupRegistryHiveNative` 진입 시 `SeBackupPrivilege` 및 `SeRestorePrivilege` 자동 부여 로직 완전 정착. |
-| **5. 문자열 버퍼 오버런 방지** | P/Invoke C# 문자열 전달 시 널 종단 누락 및 버퍼 길이 초과 위험. | 모든 문자열 처리 함수에 `sprintf_s`, `wcsncpy_s`, `strlen` 경계 검증 및 널 문자 강제 삽입 적용. |
+| **5. 문자열 버퍼·입력 경계 보호 (`v4.71.3`)** | P/Invoke C# 문자열 전달 시 널 종단 누락, 64자 미만 Hex 서명 대역 외 읽기, 잘못된 WOL IP/포트 전달 위험. | `VerifyCommanderPayloadNative`에 `strnlen(expectedSignatureHex, 65) != 64` + `(unsigned char)` 캐스팅 적용, `SendMagicPacketNative`에 `port` (`1..65535`) 및 `inet_pton == 1` 검증 추가, C# 폴백 `CryptographicOperations.FixedTimeEquals` 통일. |
 
 ---
 
@@ -147,7 +147,7 @@ namespace WinPurifyPro.Services
 
 ---
 
-## 🎯 6. 결론 및 향후 로드맵
+## 🎯 6. 결론 및 향후 로드맵 (`v4.71.3`)
 
-WinPurify Pro는 이번 순수 창작 DLL 확장을 통해 **총 14개의 C++ 네이티브 고성능 엔진**을 완비하였습니다.
+WinPurify Pro는 이번 순수 창작 DLL 확장을 통해 **총 14개의 C++ 네이티브 고성능 엔진**을 완비하였으며, `v4.71.3`에서 입력 경계·네트워크 파라미터 검증 및 C# 폴백 정합성까지 보강하였습니다.
 외부 툴 의존도를 0%로 유지하면서도 기업 환경 및 대규모 네트워크 플릿 환경에서 최고의 응답성과 보안 무결성을 보장합니다.

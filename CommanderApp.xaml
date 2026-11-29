@@ -22,5 +22,8 @@
         <conv:BooleanToVisibilityConverter x:Key="BoolToVis" />
         <conv:BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
         <conv:EqualityToBooleanConverter x:Key="EqToBool" />
+
+        <!-- Global DropShadowEffect (Parity with App.xaml for CommanderMainWindow) -->
+        <DropShadowEffect x:Key="WindowDropShadow" Color="#000000" BlurRadius="24" ShadowDepth="0" Opacity="0.45" />
     </Application.Resources>
 </Application>

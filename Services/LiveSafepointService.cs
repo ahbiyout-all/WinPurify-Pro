@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -29,6 +30,11 @@ namespace WinPurifyPro.Services
 
         static LiveSafepointService()
         {
+            try
+            {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            }
+            catch { }
             try
             {
                 if (!Directory.Exists(BackupDir))
@@ -97,10 +103,11 @@ namespace WinPurifyPro.Services
                         var psi = new ProcessStartInfo
                         {
                             FileName = "reg.exe",
-                            Arguments = $"import \"{regFile}\"",
                             UseShellExecute = false,
                             CreateNoWindow = true
                         };
+                        psi.ArgumentList.Add("import");
+                        psi.ArgumentList.Add(regFile);
                         using var proc = Process.Start(psi);
                         proc?.WaitForExit(3000);
                         if (proc?.ExitCode != 0) allSuccess = false;
@@ -141,10 +148,13 @@ namespace WinPurifyPro.Services
                 var psi = new ProcessStartInfo
                 {
                     FileName = "reg.exe",
-                    Arguments = $"export \"{keyPath}\" \"{targetFile}\" /y",
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
+                psi.ArgumentList.Add("export");
+                psi.ArgumentList.Add(keyPath);
+                psi.ArgumentList.Add(targetFile);
+                psi.ArgumentList.Add("/y");
                 using var proc = Process.Start(psi);
                 proc?.WaitForExit(3000);
                 return proc?.ExitCode == 0;
@@ -201,7 +211,12 @@ namespace WinPurifyPro.Services
                     // 4) Checkpoint-Computer 실행, 실패 시 WMI SystemRestore 클래스로 폴백
                     // 5) Get-ComputerRestorePoint를 통한 실제 생성 검증
                     string script = $@"
+$ProgressPreference = 'SilentlyContinue'
 $ErrorActionPreference = 'Continue'
+try {{
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    $OutputEncoding = [System.Text.Encoding]::UTF8
+}} catch {{}}
 $log = @()
 
 # 1. 시스템 복원 레지스트리 정책 및 24시간 빈도 제한 해제
@@ -225,14 +240,22 @@ try {{
     $log += ('RegErr:' + $_.Exception.Message)
 }}
 
-# 2. 필수 서비스 (VSS, swprv, srservice) 활성화 및 가동
+# 2. 필수 서비스 (VSS, swprv, srservice) 비블로킹 활성화 및 가동 (하위 콘솔 핸들 상속 차단)
 try {{
-    Start-Process -FilePath 'sc.exe' -ArgumentList 'config vss start= demand' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
-    Start-Process -FilePath 'net.exe' -ArgumentList 'start vss' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
-    Start-Process -FilePath 'sc.exe' -ArgumentList 'config swprv start= demand' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
-    Start-Process -FilePath 'net.exe' -ArgumentList 'start swprv' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
-    Start-Process -FilePath 'sc.exe' -ArgumentList 'config srservice start= demand' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
-    Start-Process -FilePath 'net.exe' -ArgumentList 'start srservice' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
+    foreach ($svcName in @('vss', 'swprv', 'srservice')) {{
+        try {{
+            $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
+            if ($svc) {{
+                if ($svc.StartType -eq 'Disabled') {{
+                    Set-Service -Name $svcName -StartupType Manual -ErrorAction SilentlyContinue
+                }}
+                if ($svc.Status -ne 'Running') {{
+                    $svc.Start()
+                    $svc.WaitForStatus('Running', [TimeSpan]::FromSeconds(4))
+                }}
+            }}
+        }} catch {{}}
+    }}
     $log += 'ServicesStarted'
 }} catch {{
     $log += ('SvcErr:' + $_.Exception.Message)
@@ -248,7 +271,10 @@ try {{
     # 이미 활성화되어 있거나 WMI 폴백
     $log += ('ProtectionInfo:' + $_.Exception.Message)
     try {{
-        Start-Process -FilePath 'vssadmin.exe' -ArgumentList 'resize shadowstorage /for=C: /on=C: /maxsize=5%' -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue
+        $vssProc = Start-Process -FilePath 'vssadmin.exe' -ArgumentList 'resize shadowstorage /for=C: /on=C: /maxsize=5%' -WindowStyle Hidden -PassThru -ErrorAction SilentlyContinue
+        if ($vssProc -and -not $vssProc.WaitForExit(8000)) {{
+            try {{ $vssProc.Kill() }} catch {{}}
+        }}
     }} catch {{}}
 }}
 
@@ -298,11 +324,13 @@ if ($created -or ($latest -ne $null)) {{
                     var psi = new ProcessStartInfo
                     {
                         FileName = "powershell.exe",
-                        Arguments = $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {encodedScript}",
+                        Arguments = $"-NoProfile -NonInteractive -OutputFormat Text -ExecutionPolicy Bypass -EncodedCommand {encodedScript}",
                         UseShellExecute = false,
                         CreateNoWindow = true,
                         RedirectStandardOutput = true,
-                        RedirectStandardError = true
+                        RedirectStandardError = true,
+                        StandardOutputEncoding = Encoding.UTF8,
+                        StandardErrorEncoding = Encoding.UTF8
                     };
 
                     using var proc = Process.Start(psi);
@@ -311,10 +339,20 @@ if ($created -or ($latest -ne $null)) {{
                         return (false, "PowerShell 프로세스를 시작할 수 없습니다.");
                     }
 
-                    // 복원 지점 VSS 스냅샷 생성을 위해 최대 60초 대기
-                    string stdOut = proc.StandardOutput.ReadToEnd();
-                    string stdErr = proc.StandardError.ReadToEnd();
-                    proc.WaitForExit(60000);
+                    // 파이프 버퍼 데드락 방지: StdOut/StdErr를 먼저 비동기 드레인 시작 후 엄격한 프로세스 트리 타임아웃(35초) 적용
+                    var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                    var stderrTask = proc.StandardError.ReadToEndAsync();
+
+                    if (!proc.WaitForExit(35000))
+                    {
+                        try { proc.Kill(entireProcessTree: true); } catch { }
+                        return (false, "시스템 복원 지점 생성 제한시간(35초) 초과 - 로컬 JSON 백업은 정상 저장되었습니다.");
+                    }
+
+                    // 자식 프로세스 핸들 상속 잔류 시에도 최대 2초 이내 반환 보장
+                    Task.WhenAny(Task.WhenAll(stdoutTask, stderrTask), Task.Delay(2000)).GetAwaiter().GetResult();
+                    string stdOut = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
+                    string stdErr = stderrTask.IsCompletedSuccessfully ? stderrTask.Result : string.Empty;
 
                     if (stdOut.Contains("RESULT_SUCCESS"))
                     {

@@ -1,4 +1,4 @@
-# Native Performance Extensions Technical Specification (v4.53.0)
+# Native Performance Extensions Technical Specification (v4.71.3)
 
 ## Overview
 This document details the new native C++ performance extensions integrated into `PurifyEngineCore.dll` to optimize file scanning and memory management for the WinPurify Pro application.
@@ -18,6 +18,7 @@ This document details the new native C++ performance extensions integrated into 
   - `FastScanDirectoryNative(const wchar_t* rootPath, ...)`
 - **세부사항**: 커널 레벨에서 파일 정보를 캐싱하여 관리하므로, 전체 스캔 속도가 비약적으로 향상됩니다.
 
-## 3. 안정성 및 검증
+## 3. 안정성 및 검증 (`v4.71.3`)
 - 모든 네이티브 함수는 CDecl 호출 규약을 따릅니다.
 - `main.cpp`에서 스레드 안전성 보장을 위해 `g_IsEngineInitialized` 원자적 플래그를 사용하여 엔진 초기화를 제어합니다.
+- `NativeEngineService.cs` 폴백 경로는 `IPAddress.TryParse`, 포트 경계(`1..65535`), `CryptographicOperations.FixedTimeEquals` 및 `AccountCredentialPurgeService`의 `try/finally` `CredFree` 핸들 해제를 통해 네이티브 DLL과 동일한 메모리·암호 안전성을 유지합니다.

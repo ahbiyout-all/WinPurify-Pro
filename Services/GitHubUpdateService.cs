@@ -50,7 +50,7 @@ namespace WinPurifyPro.Services
                 Timeout = TimeSpan.FromSeconds(15)
             };
             // GitHub REST API requires a User-Agent header
-            _httpClient.DefaultRequestHeaders.Add("User-Agent", "WinPurifyPro-AutoUpdater/4.53.0 (AhBiYout-all)");
+            _httpClient.DefaultRequestHeaders.Add("User-Agent", $"WinPurifyPro-AutoUpdater/{AppEnvironment.AppVersion} (AhBiYout-all)");
             _httpClient.DefaultRequestHeaders.Add("Accept", "application/vnd.github.v3+json");
         }
 
@@ -124,15 +124,29 @@ namespace WinPurifyPro.Services
         /// </summary>
         public async Task<bool> DownloadAndInstallUpdateAsync(string downloadUrl, string latestVersion, IProgress<int>? progress = null)
         {
-            if (string.IsNullOrEmpty(downloadUrl)) return false;
+            if (string.IsNullOrWhiteSpace(downloadUrl)) return false;
+
+            if (!Uri.TryCreate(downloadUrl.Trim(), UriKind.Absolute, out var dlUri) ||
+                dlUri.Scheme != Uri.UriSchemeHttps ||
+                (!dlUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
+                 !dlUri.Host.Equals("objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase) &&
+                 !dlUri.Host.Equals("release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase) &&
+                 !dlUri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)))
+            {
+                LoggerService.Instance.LogMain($"[GitHub Update 차단] 신뢰되지 않은 업데이트 URL 거부: {downloadUrl}");
+                return false;
+            }
+
+            string safeVersion = new string((latestVersion ?? string.Empty).Where(c => char.IsLetterOrDigit(c) || c == '.' || c == '-').ToArray());
+            if (string.IsNullOrWhiteSpace(safeVersion)) safeVersion = "latest";
 
             try
             {
                 string tempDir = Path.Combine(Path.GetTempPath(), "WinPurifyPro_Updates");
                 Directory.CreateDirectory(tempDir);
-                string installerPath = Path.Combine(tempDir, $"WinPurifyPro-v{latestVersion}-Setup.exe");
+                string installerPath = Path.Combine(tempDir, $"WinPurifyPro-v{safeVersion}-Setup.exe");
 
-                using (var response = await _httpClient.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead))
+                using (var response = await _httpClient.GetAsync(dlUri, HttpCompletionOption.ResponseHeadersRead))
                 {
                     response.EnsureSuccessStatusCode();
 

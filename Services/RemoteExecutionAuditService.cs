@@ -36,13 +36,19 @@ namespace WinPurifyPro.Services
         {
             try
             {
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                _logFilePath = Path.Combine(baseDir, "remote_execution_history.json");
+                string dataDir = AppEnvironment.IsPortable
+                    ? AppDomain.CurrentDomain.BaseDirectory
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinPurifyPro");
+                if (!Directory.Exists(dataDir))
+                {
+                    Directory.CreateDirectory(dataDir);
+                }
+                _logFilePath = Path.Combine(dataDir, "remote_execution_history.json");
                 LoadRecords();
             }
             catch
             {
-                _logFilePath = "remote_execution_history.json";
+                _logFilePath = Path.Combine(Path.GetTempPath(), "winpurify_remote_execution_history.json");
             }
         }
 

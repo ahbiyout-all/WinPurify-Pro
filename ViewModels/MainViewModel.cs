@@ -1071,13 +1071,32 @@ namespace WinPurifyPro.ViewModels
                 LoggerService.Instance.LogMain(msg);
             }
 
-            // 2. UI 실시간 콘솔 갱신
-            System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+            // 2. UI 실시간 콘솔 갱신 (워커 스레드 데드락 및 앱 종료 시 예외 방지)
+            try
             {
-                string timestamp = DateTime.Now.ToString("HH:mm:ss");
-                LogConsole.Insert(0, $"[{timestamp}] {msg}");
-                if (LogConsole.Count > 120) LogConsole.RemoveAt(LogConsole.Count - 1);
-            });
+                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                {
+                    return;
+                }
+
+                void AppendUiLog()
+                {
+                    string timestamp = DateTime.Now.ToString("HH:mm:ss");
+                    LogConsole.Insert(0, $"[{timestamp}] {msg}");
+                    if (LogConsole.Count > 120) LogConsole.RemoveAt(LogConsole.Count - 1);
+                }
+
+                if (dispatcher.CheckAccess())
+                {
+                    AppendUiLog();
+                }
+                else
+                {
+                    dispatcher.BeginInvoke((Action)AppendUiLog);
+                }
+            }
+            catch { }
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

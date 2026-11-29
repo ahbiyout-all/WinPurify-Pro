@@ -10,7 +10,7 @@
 
 IMPORTANT: PLEASE READ THIS SOFTWARE LICENSE AGREEMENT CAREFULLY BEFORE DOWNLOADING, INSTALLING, OR USING WINPURIFY PRO.
 
-This End User License Agreement ("EULA") is a legal agreement between you (either an individual or a single legal entity, hereinafter "User") and WinPurify Pro ("Licensor", developer of WinPurify Pro) regarding the use of **"WinPurify Pro"** (including the 133-module optimization suite, native C++ acceleration core `PurifyEngineCore.dll`, Central Commander multi-PC fleet management console, `WinPurifyAgentService` background Windows service, and associated documentation).
+This End User License Agreement ("EULA") is a legal agreement between you (either an individual or a single legal entity, hereinafter "User") and WinPurify Pro ("Licensor", developer of WinPurify Pro) regarding the use of **"WinPurify Pro"** (including the 144-module optimization suite, native C++ acceleration core `PurifyEngineCore.dll`, Central Commander multi-PC fleet management console, `WinPurifyAgentService` background Windows service, and associated documentation).
 
 BY INSTALLING, COPYING, OR USING THIS SOFTWARE, YOU AGREE TO BE BOUND BY ALL THE TERMS OF THIS EULA. IF YOU DO NOT AGREE TO THESE TERMS, DO NOT INSTALL OR USE THE SOFTWARE, AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 
@@ -20,13 +20,13 @@ BY INSTALLING, COPYING, OR USING THIS SOFTWARE, YOU AGREE TO BE BOUND BY ALL THE
 
 1.1 Licensor grants you a revocable, non-exclusive, non-transferable, limited license to install and execute the Software on compatible Windows devices (Windows 10, Windows 11, and Windows Server 64-bit architectures) strictly in accordance with the terms of this Agreement.  
 1.2 You may deploy the Software in Unpacked Multi-File directory installation mode or Standalone Portable mode for personal, educational, corporate, and commercial system maintenance purposes.  
-1.3 All features including 133 optimization modules, real-time hardware telemetry, weekly automation scheduler, and Live Safepoint registry backup are authorized for operation under this license.
+1.3 All features including 144 optimization modules, real-time hardware telemetry, weekly automation scheduler, and Live Safepoint registry backup are authorized for operation under this license.
 
 ---
 
 ## 2. REMOTE MANAGEMENT & NETWORK PORT CONFIGURATION
 
-2.1 The Software includes Central Commander and WinPurifyAgentService capabilities operating over **TCP Port 9870 (REST command channel)** and **UDP Port 9871 (broadcast node discovery)**.  
+2.1 The Software includes Central Commander and WinPurifyAgentService capabilities operating over **TCP Port 9874 (TLS 1.2/1.3 encrypted command channel)**, **TCP Port 9870 (compatibility REST channel)**, and **UDP Port 9871 (broadcast node discovery)**.  
 2.2 During installation, users are presented with an explicit option to configure remote ports and Windows Firewall exceptions (`openremoteport`, enabled by default).  
 2.3 Network communication features are strictly intended for authorized local area network (LAN) or intranet administration. Deploying or executing remote control, system shutdown, or reboot commands against unauthorized third-party systems is strictly prohibited.
 

@@ -57,7 +57,7 @@ namespace WinPurifyPro.Services
         public int NativeActionType { get; set; }
 
         [JsonPropertyName("isSelected")]
-        public bool IsSelected { get; set; } = true;
+        public bool IsSelected { get; set; } = false;
 
         [JsonPropertyName("estimatedKb")]
         public long EstimatedKb { get; set; }

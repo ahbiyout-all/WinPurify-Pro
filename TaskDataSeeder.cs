@@ -54,7 +54,7 @@ namespace WinPurifyPro
                     PowerShellCommand = @"Remove-Item ""$env:TEMP\*"" -Recurse -Force -ErrorAction SilentlyContinue",
                     NativeActionType = 3,
                     TimeoutSeconds = 30,
-                    IsSelected = true
+                    IsSelected = false
                 },
                 new OptimizationTask
                 {
@@ -67,7 +67,7 @@ namespace WinPurifyPro
                     PowerShellCommand = @"Clear-DnsClientCache",
                     NativeActionType = 2,
                     TimeoutSeconds = 15,
-                    IsSelected = true
+                    IsSelected = false
                 }
             };
         }

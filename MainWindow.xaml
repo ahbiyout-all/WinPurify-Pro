@@ -1534,7 +1534,7 @@
                                 <TextBlock Text="트레이 아이콘 마우스 오버 시 실시간 최적화 진행률(%), 처리 모듈명 및 CPU/RAM 점유율 표시" Foreground="#CBD5E1" FontSize="11.5" />
                             </CheckBox>
                             <Border Background="#0F172A" CornerRadius="6" Padding="8,5" Margin="0,6,0,0">
-                                <TextBlock Text="💡 미리보기: WinPurify Pro - 최적화 진행 중 (42/115 - 36%) | CPU: 14% RAM: 42%" FontFamily="Consolas" FontSize="10" Foreground="#38BDF8" />
+                                <TextBlock Text="💡 미리보기: WinPurify Pro - 최적화 진행 중 (42/144 - 29%) | CPU: 14% RAM: 42%" FontFamily="Consolas" FontSize="10" Foreground="#38BDF8" />
                             </Border>
                         </StackPanel>
                     </Border>

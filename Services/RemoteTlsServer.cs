@@ -254,9 +254,9 @@ namespace WinPurifyPro.Services
             sb.Append("X-WinPurify-Tls: true\r\n");
             sb.Append($"X-WinPurify-Cert-Thumbprint: {_thumbprint}\r\n");
 
-            if (!string.IsNullOrEmpty(origin) && (origin.Contains("localhost") || origin.Contains("127.0.0.1")))
+            if (RemoteAuthValidator.IsAllowedLoopbackOrigin(origin))
             {
-                sb.Append($"Access-Control-Allow-Origin: {origin}\r\n");
+                sb.Append($"Access-Control-Allow-Origin: {origin!.Trim()}\r\n");
             }
             sb.Append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n");
             sb.Append("Access-Control-Allow-Headers: Content-Type, X-WinPurify-Signature, X-WinPurify-Timestamp, X-WinPurify-Nonce, X-WinPurify-Challenge-Nonce, X-WinPurify-Challenge-Signature\r\n");

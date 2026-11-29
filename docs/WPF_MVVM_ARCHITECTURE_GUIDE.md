@@ -1,6 +1,6 @@
-# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.71.1`)
+# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.71.3`)
 
-본 문서는 **WinPurify Pro (`v4.71.1` — Clean Handover & Fresh Environment Suite)**의 C# .NET 10.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`) 및 컴파일/패키징 방법을 상세히 설명합니다.
+본 문서는 **WinPurify Pro (`v4.71.3` — Clean Handover & Fresh Environment Suite)**의 C# .NET 10.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`) 및 컴파일/패키징 방법을 상세히 설명합니다.
 
 ---
 
@@ -46,7 +46,7 @@ WinPurifyPro/
 │   ├── RemoteAuthValidator.cs            # HMAC-SHA256, 1회용 Nonce, Challenge IP 바인딩, 평문 Secret 거부
 │   ├── HybridNodeDiscoveryService.cs     # 멀티 NIC UDP 브로드캐스트 + /24 서브넷 TCP 병렬 탐색
 │   ├── RemoteCommanderManager.cs         # Commander HTTPS(TOFU) / HTTP 클라이언트 관리자
-│   ├── RemoteExecutionAuditService.cs    # 원격 실행 감사 이력 영구 저장
+│   ├── RemoteExecutionAuditService.cs    # 원격 실행 감사 이력 (%LocalAppData%\WinPurifyPro 영구 저장)
 │   ├── FirewallService.cs                # Windows 방화벽 TCP 9874/9870 · UDP 9871 자동 규칙 구성
 │   ├── AutoSchedulerService.cs           # schtasks 기반 Startup/Interval/Daily/Weekly 무음 유지보수
 │   ├── SystemTrayService.cs              # Win32 Shell_NotifyIconW 트레이 아이콘 & 실시간 진행률 툴팁
@@ -77,6 +77,9 @@ WinPurifyPro/
    - 실제 삭제는 사용자의 1-Click 확인 모달 승인 후에만 진행되며, `Advapi32.dll` P/Invoke(`CredEnumerateW`/`CredDeleteW`) 및 `userenv.dll`(`DeleteProfileW`)를 직접 호출합니다. 또한 `IsReparsePointPath` 검사로 심볼릭 링크·정션을 따라 외부 폴더가 삭제되는 것을 차단하고, 사용 중인 항목은 **하위 파일 → 상위 디렉터리 순(Bottom-Up)**으로 `PendingFileRenameOperations`에 예약한 뒤 Step 4에서 **실제 디스크/자격증명 2차 검증 재스캔**을 수행합니다.
 3. **단일 진실 원천 (`modules.manifest.json`)**:
    - 144개 표준·특수 모듈 정의를 JSON 매니페스트로 통합하고 `CustomModuleService.cs`와 프론트엔드 TypeScript가 동일 소스를 참조합니다.
+4. **비동기 ViewModel 회복력 및 XAML 리소스 무결성 (`v4.71.3` 보완)**:
+   - `MainViewModel.AddLog`는 워커 스레드에서 `Dispatcher.BeginInvoke` + 종료 상태 검사를 통해 교착/종료 시 예외를 방지하며, `MainViewModel.Optimization.cs`, `MainViewModel.Diagnostics.cs` 및 `CommanderViewModel.cs`(17개 배치 작업) 모두 `try/catch/finally`로 `IsBusy`/`IsExecutingBatch` 영구 잠금을 차단합니다.
+   - `CommanderApp.xaml`에 `WindowDropShadow` 리소스를 포함하여 독립 커맨더 실행 시 리소스 참조 오류를 방지하며, 정식 설치 모드에서 `RemoteExecutionAuditService` 이력을 쓰기 가능한 `%LocalAppData%\WinPurifyPro` 경로에 저장합니다.
 
 ---
 

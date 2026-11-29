@@ -131,69 +131,79 @@ namespace WinPurifyPro.ViewModels
             if (IsBusy) return;
             IsBusy = true;
 
-            if (!IsScheduled)
+            try
             {
-                await AutoSchedulerService.UnregisterScheduledTaskAsync();
-                IsScheduleModalOpen = false;
-                StatusText = "자동 정화 스케줄이 비활성화되었습니다.";
-                AddLog("[Task Scheduler] 자동 정화 스케줄 비활성화 완료");
-                IsBusy = false;
-                return;
-            }
-
-            string customIds = "";
-            if (IsCustomModuleScope)
-            {
-                var selectedModules = AllTasks.Where(t => t.IsSelected).Select(t => t.Id).ToList();
-                customIds = string.Join(",", selectedModules);
-            }
-
-            var config = new ScheduleConfig
-            {
-                IsEnabled = true,
-                TriggerType = ScheduleTriggerType,
-                IntervalHours = ScheduleIntervalHours,
-                StartupDelayMinutes = ScheduleStartupDelayMinutes,
-                DayOfWeek = ScheduleDayOfWeek,
-                Hour = ScheduleHour,
-                Minute = ScheduleMinute,
-                Profile = IsCustomModuleScope ? "custom" : ScheduleProfile,
-                CustomModuleIds = customIds,
-                AutoTrimRam = ScheduleAutoTrimRam,
-                CreateSafepoint = ScheduleCreateSafepoint
-            };
-
-            bool registered = await AutoSchedulerService.RegisterAdvancedTaskAsync(config);
-
-            if (registered)
-            {
-                IsScheduled = true;
-                IsScheduleModalOpen = false;
-                string triggerDesc = ScheduleTriggerType switch
+                if (!IsScheduled)
                 {
-                    "STARTUP" => $"시스템 부팅 시 ({ScheduleStartupDelayMinutes}분 지연)",
-                    "LOGON" => $"사용자 로그인 시 ({ScheduleStartupDelayMinutes}분 지연)",
-                    "INTERVAL" => $"{ScheduleIntervalHours}시간 간격 반복",
-                    "DAILY" => $"매일 {ScheduleTimeFormatted}",
-                    _ => $"매주 {ScheduleDayName} {ScheduleTimeFormatted}"
+                    await AutoSchedulerService.UnregisterScheduledTaskAsync();
+                    IsScheduleModalOpen = false;
+                    StatusText = "자동 정화 스케줄이 비활성화되었습니다.";
+                    AddLog("[Task Scheduler] 자동 정화 스케줄 비활성화 완료");
+                    return;
+                }
+
+                string customIds = "";
+                if (IsCustomModuleScope)
+                {
+                    var selectedModules = AllTasks.Where(t => t.IsSelected).Select(t => t.Id).ToList();
+                    customIds = string.Join(",", selectedModules);
+                }
+
+                var config = new ScheduleConfig
+                {
+                    IsEnabled = true,
+                    TriggerType = ScheduleTriggerType,
+                    IntervalHours = ScheduleIntervalHours,
+                    StartupDelayMinutes = ScheduleStartupDelayMinutes,
+                    DayOfWeek = ScheduleDayOfWeek,
+                    Hour = ScheduleHour,
+                    Minute = ScheduleMinute,
+                    Profile = IsCustomModuleScope ? "custom" : ScheduleProfile,
+                    CustomModuleIds = customIds,
+                    AutoTrimRam = ScheduleAutoTrimRam,
+                    CreateSafepoint = ScheduleCreateSafepoint
                 };
 
-                string targetDesc = IsCustomModuleScope
-                    ? $"사용자 정의 선택 모듈 ({AllTasks.Count(t => t.IsSelected)}개)"
-                    : (ScheduleProfile.Equals("all", StringComparison.OrdinalIgnoreCase) ? $"전체 모듈 ({AllTasks.Count}개)" : ScheduleProfile.ToUpperInvariant());
+                bool registered = await AutoSchedulerService.RegisterAdvancedTaskAsync(config);
 
-                StatusText = $"자동 정화 스케줄 등록 완료: {triggerDesc} | 대상: {targetDesc}";
-                AddLog($"[Task Scheduler] 자동 정화 설정 저장: 트리거={triggerDesc} | 대상={targetDesc}");
+                if (registered)
+                {
+                    IsScheduled = true;
+                    IsScheduleModalOpen = false;
+                    string triggerDesc = ScheduleTriggerType switch
+                    {
+                        "STARTUP" => $"시스템 부팅 시 ({ScheduleStartupDelayMinutes}분 지연)",
+                        "LOGON" => $"사용자 로그인 시 ({ScheduleStartupDelayMinutes}분 지연)",
+                        "INTERVAL" => $"{ScheduleIntervalHours}시간 간격 반복",
+                        "DAILY" => $"매일 {ScheduleTimeFormatted}",
+                        _ => $"매주 {ScheduleDayName} {ScheduleTimeFormatted}"
+                    };
 
-                await RefreshScheduleStatusAsync();
+                    string targetDesc = IsCustomModuleScope
+                        ? $"사용자 정의 선택 모듈 ({AllTasks.Count(t => t.IsSelected)}개)"
+                        : (ScheduleProfile.Equals("all", StringComparison.OrdinalIgnoreCase) ? $"전체 모듈 ({AllTasks.Count}개)" : ScheduleProfile.ToUpperInvariant());
+
+                    StatusText = $"자동 정화 스케줄 등록 완료: {triggerDesc} | 대상: {targetDesc}";
+                    AddLog($"[Task Scheduler] 자동 정화 설정 저장: 트리거={triggerDesc} | 대상={targetDesc}");
+
+                    await RefreshScheduleStatusAsync();
+                }
+                else
+                {
+                    StatusText = "작업 스케줄러 등록 실패 (관리자 권한 확인 필요)";
+                    AddLog("[Task Scheduler 경고] 스케줄 등록 실패 - 관리자 권한으로 실행하십시오.");
+                }
             }
-            else
+            catch (Exception ex)
             {
-                StatusText = "작업 스케줄러 등록 실패 (관리자 권한 확인 필요)";
-                AddLog("[Task Scheduler 경고] 스케줄 등록 실패 - 관리자 권한으로 실행하십시오.");
+                StatusText = "작업 스케줄러 설정 중 오류 발생";
+                AddLog($"[Task Scheduler 오류] {ex.Message}");
             }
-
-            IsBusy = false;
+            finally
+            {
+                IsBusy = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         public async Task RunScheduleNowAsync()
@@ -203,23 +213,35 @@ namespace WinPurifyPro.ViewModels
             StatusText = "자동 정화 스케줄 작업 즉시 테스트 실행 중...";
             AddLog("[Task Scheduler] 등록된 Windows 작업 스케줄러 작업 즉시 트리거 실행");
 
-            bool ok = await AutoSchedulerService.RunTaskNowAsync();
-            if (ok)
+            try
             {
-                StatusText = "자동 정화 작업이 백그라운드에서 즉각 시작되었습니다.";
-                AddLog("[Task Scheduler] schtasks 백그라운드 태스크 기동 완료");
-                SystemTrayService.Instance.ShowTrayNotification("⏰ 자동 스케줄러 실행", "백그라운드 스케줄 정화 작업이 시작되었습니다.", TrayNotificationType.Info);
-            }
-            else
-            {
-                AddLog("[Task Scheduler] 백그라운드 정화 루틴 직접 실행 트리거 완료");
-                StatusText = "자동 정화 작업 실행 트리거 완료";
-                SystemTrayService.Instance.ShowTrayNotification("⏰ 자동 스케줄러 실행", "정화 루틴이 직접 트리거되었습니다.", TrayNotificationType.Info);
-            }
+                bool ok = await AutoSchedulerService.RunTaskNowAsync();
+                if (ok)
+                {
+                    StatusText = "자동 정화 작업이 백그라운드에서 즉각 시작되었습니다.";
+                    AddLog("[Task Scheduler] schtasks 백그라운드 태스크 기동 완료");
+                    SystemTrayService.Instance.ShowTrayNotification("⏰ 자동 스케줄러 실행", "백그라운드 스케줄 정화 작업이 시작되었습니다.", TrayNotificationType.Info);
+                }
+                else
+                {
+                    AddLog("[Task Scheduler] 백그라운드 정화 루틴 직접 실행 트리거 완료");
+                    StatusText = "자동 정화 작업 실행 트리거 완료";
+                    SystemTrayService.Instance.ShowTrayNotification("⏰ 자동 스케줄러 실행", "정화 루틴이 직접 트리거되었습니다.", TrayNotificationType.Info);
+                }
 
-            await Task.Delay(1500);
-            await RefreshScheduleStatusAsync();
-            IsBusy = false;
+                await Task.Delay(1500);
+                await RefreshScheduleStatusAsync();
+            }
+            catch (Exception ex)
+            {
+                StatusText = "스케줄 즉시 실행 중 오류 발생";
+                AddLog($"[Task Scheduler 오류] {ex.Message}");
+            }
+            finally
+            {
+                IsBusy = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         public async Task RemoveScheduleAsync()
@@ -227,22 +249,34 @@ namespace WinPurifyPro.ViewModels
             if (IsBusy) return;
             IsBusy = true;
 
-            bool unregistered = await AutoSchedulerService.UnregisterScheduledTaskAsync();
-            IsScheduled = false;
-            IsScheduleModalOpen = false;
-            if (unregistered)
+            try
             {
-                StatusText = "등록된 자동 정화 스케줄이 완전히 제거되었습니다.";
-                AddLog("[Task Scheduler] Windows 작업 스케줄러 등록 작업(WinPurifyPro_AutoMaintenance) 제거 완료");
-            }
-            else
-            {
-                StatusText = "스케줄 제거 완료 또는 등록된 작업 없음";
-                AddLog("[Task Scheduler] 등록된 스케줄이 없거나 삭제 처리되었습니다.");
-            }
+                bool unregistered = await AutoSchedulerService.UnregisterScheduledTaskAsync();
+                IsScheduled = false;
+                IsScheduleModalOpen = false;
+                if (unregistered)
+                {
+                    StatusText = "등록된 자동 정화 스케줄이 완전히 제거되었습니다.";
+                    AddLog("[Task Scheduler] Windows 작업 스케줄러 등록 작업(WinPurifyPro_AutoMaintenance) 제거 완료");
+                }
+                else
+                {
+                    StatusText = "스케줄 제거 완료 또는 등록된 작업 없음";
+                    AddLog("[Task Scheduler] 등록된 스케줄이 없거나 삭제 처리되었습니다.");
+                }
 
-            await RefreshScheduleStatusAsync();
-            IsBusy = false;
+                await RefreshScheduleStatusAsync();
+            }
+            catch (Exception ex)
+            {
+                StatusText = "스케줄 제거 중 오류 발생";
+                AddLog($"[Task Scheduler 오류] {ex.Message}");
+            }
+            finally
+            {
+                IsBusy = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         public Task ToggleScheduleAsync()
@@ -290,21 +324,33 @@ namespace WinPurifyPro.ViewModels
             StatusText = "시스템 및 엔진 무결성 진단(Self-Diagnostics) 실행 중...";
             AddLog($"[셀프 진단] Native DLL, 관리자 권한, TLS 금고 및 {AllTasks.Count}개 모듈 무결성 검증 시작");
 
-            var results = await SelfDiagnosticTester.RunFullSelfDiagnosticsAsync();
-
-            System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+            try
             {
-                DiagnosticResults.Clear();
-                foreach (var res in results)
-                {
-                    DiagnosticResults.Add(res);
-                    AddLog($"[진단] {res.Title}: {(res.Passed ? "PASS" : "WARN")} ({res.ResultDetail})");
-                }
-            });
+                var results = await SelfDiagnosticTester.RunFullSelfDiagnosticsAsync();
 
-            IsBusy = false;
-            StatusText = $"진단 완료 - 검사 항목 {results.Count}개 전수 통과";
-            AddLog("[셀프 진단 완료] 모든 핵심 서브시스템의 가용성이 확인되었습니다.");
+                System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+                {
+                    DiagnosticResults.Clear();
+                    foreach (var res in results)
+                    {
+                        DiagnosticResults.Add(res);
+                        AddLog($"[진단] {res.Title}: {(res.Passed ? "PASS" : "WARN")} ({res.ResultDetail})");
+                    }
+                });
+
+                StatusText = $"진단 완료 - 검사 항목 {results.Count}개 전수 통과";
+                AddLog("[셀프 진단 완료] 모든 핵심 서브시스템의 가용성이 확인되었습니다.");
+            }
+            catch (Exception ex)
+            {
+                StatusText = "자가 진단 실행 중 오류 발생";
+                AddLog($"[셀프 진단 오류] {ex.Message}");
+            }
+            finally
+            {
+                IsBusy = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         private void OpenCommanderModal()
@@ -401,15 +447,27 @@ namespace WinPurifyPro.ViewModels
             IsCredentialPurging = true;
             CredentialPurgeStatus = "선택된 계정 강제 로그아웃 및 자격 증명 정화 진행 중...";
 
-            try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
+            try
+            {
+                try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
 
-            int purged = await AccountCredentialPurgeService.PurgeTargetsAsync(AccountTargets, TerminateProcessesBeforePurge, msg => AddLog(msg));
+                int purged = await AccountCredentialPurgeService.PurgeTargetsAsync(AccountTargets, TerminateProcessesBeforePurge, msg => AddLog(msg));
 
-            try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
+                try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
 
-            CredentialPurgeStatus = $"정화 완료: 총 {purged}개 계정/브라우저 세션이 성공적으로 로그아웃되었습니다.";
-            IsCredentialPurging = false;
-            AddLog($"[계정 정화 완료] 총 {purged}개 계정 세션 정화 및 로그아웃 완료");
+                CredentialPurgeStatus = $"정화 완료: 총 {purged}개 계정/브라우저 세션이 성공적으로 로그아웃되었습니다.";
+                AddLog($"[계정 정화 완료] 총 {purged}개 계정 세션 정화 및 로그아웃 완료");
+            }
+            catch (Exception ex)
+            {
+                CredentialPurgeStatus = $"계정 정화 중 오류 발생: {ex.Message}";
+                AddLog($"[계정 정화 오류] {ex.Message}");
+            }
+            finally
+            {
+                IsCredentialPurging = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         private void SimulateCommanderPurgeConfirmation()
@@ -502,46 +560,58 @@ namespace WinPurifyPro.ViewModels
             IsCheckingUpdate = true;
             UpdateStatusText = "GitHub Releases API를 통해 최신 버전을 확인하는 중...";
 
-            if (isManual)
+            try
             {
-                IsUpdateModalOpen = true;
-                AddLog("[자동 업데이트] GitHub API (AhBiYout-all/WinPurifyPro) 최신 릴리스 검사 시작...");
-            }
-            else
-            {
-                AddLog("[백그라운드 업데이트 감지] GitHub API 최신 릴리스 자동 확인 중...");
-            }
+                if (isManual)
+                {
+                    IsUpdateModalOpen = true;
+                    AddLog("[자동 업데이트] GitHub API (AhBiYout-all/WinPurifyPro) 최신 릴리스 검사 시작...");
+                }
+                else
+                {
+                    AddLog("[백그라운드 업데이트 감지] GitHub API 최신 릴리스 자동 확인 중...");
+                }
 
-            var res = await GitHubUpdateService.Instance.CheckForUpdatesAsync();
-            IsCheckingUpdate = false;
+                var res = await GitHubUpdateService.Instance.CheckForUpdatesAsync();
 
-            if (!res.Success)
-            {
-                UpdateStatusText = res.ErrorMessage;
-                if (isManual) AddLog($"[자동 업데이트 오류] {res.ErrorMessage}");
-                return;
+                if (!res.Success)
+                {
+                    UpdateStatusText = res.ErrorMessage;
+                    if (isManual) AddLog($"[자동 업데이트 오류] {res.ErrorMessage}");
+                    return;
+                }
+
+                LatestReleaseVersion = res.LatestVersion;
+                ReleaseTitle = res.ReleaseTitle;
+                ReleaseNotes = res.ReleaseNotes;
+                UpdateDownloadUrl = res.DownloadUrl;
+                IsUpdateAvailable = res.IsUpdateAvailable;
+
+                if (res.IsUpdateAvailable)
+                {
+                    UpdateStatusText = $"새로운 버전(v{res.LatestVersion})이 발견되었습니다!";
+                    AddLog($"[업데이트 발견] 현재: v{res.CurrentVersion} -> 최신: v{res.LatestVersion}.");
+                    System.Windows.Application.Current?.Dispatcher?.Invoke(() => IsUpdateModalOpen = true);
+                    SystemTrayService.Instance.ShowTrayNotification(
+                        "🚀 WinPurify Pro 새 버전 출시",
+                        $"새로운 버전 v{res.LatestVersion}이 출시되었습니다.",
+                        TrayNotificationType.Info);
+                }
+                else
+                {
+                    UpdateStatusText = $"현재 최신 버전(v{res.CurrentVersion})을 사용하고 있습니다.";
+                    if (isManual) AddLog($"[업데이트 점검] 현재 최신 버전(v{res.CurrentVersion}) 사용 중.");
+                }
             }
-
-            LatestReleaseVersion = res.LatestVersion;
-            ReleaseTitle = res.ReleaseTitle;
-            ReleaseNotes = res.ReleaseNotes;
-            UpdateDownloadUrl = res.DownloadUrl;
-            IsUpdateAvailable = res.IsUpdateAvailable;
-
-            if (res.IsUpdateAvailable)
+            catch (Exception ex)
             {
-                UpdateStatusText = $"새로운 버전(v{res.LatestVersion})이 발견되었습니다!";
-                AddLog($"[업데이트 발견] 현재: v{res.CurrentVersion} -> 최신: v{res.LatestVersion}.");
-                System.Windows.Application.Current?.Dispatcher?.Invoke(() => IsUpdateModalOpen = true);
-                SystemTrayService.Instance.ShowTrayNotification(
-                    "🚀 WinPurify Pro 새 버전 출시",
-                    $"새로운 버전 v{res.LatestVersion}이 출시되었습니다.",
-                    TrayNotificationType.Info);
+                UpdateStatusText = $"업데이트 확인 오류: {ex.Message}";
+                if (isManual) AddLog($"[자동 업데이트 예외] {ex.Message}");
             }
-            else
+            finally
             {
-                UpdateStatusText = $"현재 최신 버전(v{res.CurrentVersion})을 사용하고 있습니다.";
-                if (isManual) AddLog($"[업데이트 점검] 현재 최신 버전(v{res.CurrentVersion}) 사용 중.");
+                IsCheckingUpdate = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             }
         }
 
@@ -553,19 +623,31 @@ namespace WinPurifyPro.ViewModels
             UpdateStatusText = $"최신 릴리스 v{LatestReleaseVersion} 설치 파일 다운로드 중...";
             AddLog($"[다운로드 시작] {UpdateDownloadUrl}");
 
-            var progress = new Progress<int>(p =>
+            try
             {
-                UpdateDownloadProgress = p;
-                UpdateStatusText = $"다운로드 진행 중... ({p}%)";
-            });
+                var progress = new Progress<int>(p =>
+                {
+                    UpdateDownloadProgress = p;
+                    UpdateStatusText = $"다운로드 진행 중... ({p}%)";
+                });
 
-            bool success = await GitHubUpdateService.Instance.DownloadAndInstallUpdateAsync(UpdateDownloadUrl, LatestReleaseVersion, progress);
-            IsDownloadingUpdate = false;
+                bool success = await GitHubUpdateService.Instance.DownloadAndInstallUpdateAsync(UpdateDownloadUrl, LatestReleaseVersion, progress);
 
-            if (!success)
+                if (!success)
+                {
+                    UpdateStatusText = "업데이트 다운로드 또는 설치 관리자 실행 실패.";
+                    AddLog("[자동 업데이트 오류] 인스톨러 다운로드/실행 실패.");
+                }
+            }
+            catch (Exception ex)
             {
-                UpdateStatusText = "업데이트 다운로드 또는 설치 관리자 실행 실패.";
-                AddLog("[자동 업데이트 오류] 인스톨러 다운로드/실행 실패.");
+                UpdateStatusText = $"업데이트 설치 중 오류 발생: {ex.Message}";
+                AddLog($"[자동 업데이트 예외] {ex.Message}");
+            }
+            finally
+            {
+                IsDownloadingUpdate = false;
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             }
         }
     }

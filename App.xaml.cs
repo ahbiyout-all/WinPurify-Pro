@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using WinPurifyPro.Services;
@@ -12,6 +13,12 @@ namespace WinPurifyPro
 
         public App()
         {
+            try
+            {
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            }
+            catch { }
+
             // 최상위 도메인 치명적 예외 핸들러 등록 및 파일 로깅
             AppDomain.CurrentDomain.UnhandledException += (s, args) =>
             {

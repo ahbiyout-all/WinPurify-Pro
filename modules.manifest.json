@@ -13,7 +13,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\ProgramData\\Microsoft\\Diagnosis\\DownloadedSettings\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\ProgramData\\Microsoft\\Diagnosis\\DownloadedSettings\\*\" -Recurse -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 17548,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -29,7 +29,7 @@
       "fastCliCommand": "del /f /q /s \"%AppData%\\Microsoft\\Windows\\Recent\\*\"",
       "powerShellCommand": "Remove-Item \"$env:APPDATA\\Microsoft\\Windows\\Recent\\*\" -Recurse -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 24892,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -45,7 +45,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search\\RecentSearches\" /f",
       "powerShellCommand": "Remove-ItemProperty -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Search\\RecentSearches\" -Name \"*\" -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 9076,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -61,7 +61,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\" /f & reg delete \"HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\BagMRU\" /f",
       "powerShellCommand": "Remove-Item -Path \"HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags\" -Recurse -Force; Remove-Item -Path \"HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\BagMRU\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 49728,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -77,7 +77,7 @@
       "fastCliCommand": "del /f /q /s \"%AppData%\\Microsoft\\Windows\\Recent\\AutomaticDestinations\\*\"",
       "powerShellCommand": "Remove-Item \"$env:APPDATA\\Microsoft\\Windows\\Recent\\AutomaticDestinations\\*\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 26650,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -93,7 +93,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU\" /f",
       "powerShellCommand": "Remove-ItemProperty -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU\" -Name \"*\" -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 29088,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -109,7 +109,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RecentDocs\" /f",
       "powerShellCommand": "Remove-Item -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RecentDocs\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 47523,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -125,7 +125,7 @@
       "fastCliCommand": "cmd /c \"echo off | clip\"",
       "powerShellCommand": "echo off | clip",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 1804,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -141,7 +141,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\TypedPaths\" /f",
       "powerShellCommand": "Remove-ItemProperty -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\TypedPaths\" -Name \"*\"",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 43238,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -157,7 +157,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\" /f",
       "powerShellCommand": "Get-ChildItem \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\" | Remove-Item -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 3072,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -173,7 +173,7 @@
       "fastCliCommand": "sc stop \"CDPSvc\" & del /f /q /s \"%LocalAppData%\\ConnectedDevicesPlatform\\*\" & sc start \"CDPSvc\"",
       "powerShellCommand": "Get-Service -Name \"CDPSvc\" | Stop-Service -Force; Remove-Item \"$env:LOCALAPPDATA\\ConnectedDevicesPlatform\\*\" -Recurse -Force; Start-Service \"CDPSvc\"",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 6582,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -189,7 +189,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-ChildItem \"HKCU:\\Software\\Microsoft\\Office\\*\\*\\User MRU\" | Remove-Item -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 47802,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -203,9 +203,9 @@
       "risk": "Safe",
       "scanTargetFolder": "",
       "fastCliCommand": "reg delete \"HKCU\\Software\\WinRAR\\ArcHistory\" /f",
-      "powerShellCommand": "Remove-Item -Path \"HKCU:\\Software\\WinRAR\\ArcHistory\" -Force",
+      "powerShellCommand": "if (Test-Path \"HKCU:\\Software\\WinRAR\\ArcHistory\") { Remove-Item -Path \"HKCU:\\Software\\WinRAR\\ArcHistory\" -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 30119,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -219,9 +219,9 @@
       "risk": "Safe",
       "scanTargetFolder": "",
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Paint\\Recent File List\" /f",
-      "powerShellCommand": "Remove-Item -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Paint\\Recent File List\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Paint\\Recent File List\") { Remove-Item -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Paint\\Recent File List\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 3448,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -235,9 +235,9 @@
       "risk": "Safe",
       "scanTargetFolder": "",
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Wordpad\\Recent File List\" /f",
-      "powerShellCommand": "Remove-Item -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Wordpad\\Recent File List\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Wordpad\\Recent File List\") { Remove-Item -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Applets\\Wordpad\\Recent File List\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 20565,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -253,7 +253,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Remove-ItemProperty -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Wallpapers\" -Name \"BackgroundHistoryPath*\"",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 31811,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -269,7 +269,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\TravelGroup\" /f & reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\WordWheelQuery\" /f",
       "powerShellCommand": "Remove-ItemProperty -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\TravelGroup\" -Name \"*\" -ErrorAction SilentlyContinue; Remove-ItemProperty -Path \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\WordWheelQuery\" -Name \"*\" -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 29791,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -301,7 +301,7 @@
       "fastCliCommand": "taskkill /F /IM explorer.exe & del /s /q /f /a s %LocalAppData%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db & start explorer.exe",
       "powerShellCommand": "taskkill /F /IM explorer.exe; del /s /q /f /a s %LocalAppData%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db; start explorer.exe",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 15419,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -317,7 +317,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-ChildItem \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\*MRU*\" | Remove-Item -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 12559,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -333,7 +333,7 @@
       "fastCliCommand": "cmdkey /list | for /f \"tokens=1,2 delims= \" %i in ('findstr Target') do cmdkey /delete:%j",
       "powerShellCommand": "cmdkey /list | Select-String \"Target: \" | ForEach-Object { $t = ($_ -replace \".*Target: \",\"\").Trim(); cmdkey /delete:$t }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 32401,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -349,7 +349,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Terminal Server Client\\Default\" /va /f & reg delete \"HKCU\\Software\\Microsoft\\Terminal Server Client\\Servers\" /f & del /f /q \"%USERPROFILE%\\Documents\\Default.rdp\"",
       "powerShellCommand": "Remove-ItemProperty -Path \"HKCU:\\Software\\Microsoft\\Terminal Server Client\\Default\" -Name \"*\" -ErrorAction SilentlyContinue; Remove-Item -Path \"HKCU:\\Software\\Microsoft\\Terminal Server Client\\Servers\" -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item \"$env:USERPROFILE\\Documents\\Default.rdp\" -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 16585,
       "timeoutSeconds": 60,
       "requiresAdmin": false
@@ -381,7 +381,7 @@
       "fastCliCommand": "reg delete \"HKLM\\SYSTEM\\CurrentControlSet\\Services\\bam\\State\\UserSettings\" /va /f & reg delete \"HKLM\\SYSTEM\\CurrentControlSet\\Services\\dam\\State\\UserSettings\" /va /f",
       "powerShellCommand": "Get-ChildItem \"HKLM:\\SYSTEM\\CurrentControlSet\\Services\\bam\\State\\UserSettings\" -ErrorAction SilentlyContinue | Remove-ItemProperty -Name \"*\" -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 42252,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -397,7 +397,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\OpenSavePidlMRU\" /f & reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\LastVisitedPidlMRU\" /f",
       "powerShellCommand": "Remove-Item \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\OpenSavePidlMRU\\*\" -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item \"HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ComDlg32\\LastVisitedPidlMRU\\*\" -Recurse -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 11028,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -429,7 +429,7 @@
       "fastCliCommand": "del /f /q \"%AppData%\\Microsoft\\Windows\\PowerShell\\PSReadLine\\ConsoleHost_history.txt\"",
       "powerShellCommand": "Remove-Item \"$env:APPDATA\\Microsoft\\Windows\\PowerShell\\PSReadLine\\ConsoleHost_history.txt\" -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 42697,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -445,7 +445,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Microsoft\\Edge\\User Data\\Default\\Cache\\*\"",
       "powerShellCommand": "Get-ChildItem \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Cache\\*\" -Recurse | Remove-Item -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 33913,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -461,7 +461,7 @@
       "fastCliCommand": "del /f /q \"%LocalAppData%\\Microsoft\\Edge\\User Data\\Default\\History\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\History\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 10062,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -493,7 +493,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Google\\Chrome\\User Data\\Default\\Cache\\*\"",
       "powerShellCommand": "Get-ChildItem \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Cache\\*\" -Recurse | Remove-Item -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 35266,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -509,7 +509,7 @@
       "fastCliCommand": "del /f /q \"%LocalAppData%\\Google\\Chrome\\User Data\\Default\\History\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\History\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 29974,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -541,7 +541,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Microsoft\\Edge\\User Data\\Default\\Sessions\\*\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Sessions\\*\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 24515,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -557,7 +557,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Google\\Chrome\\User Data\\Default\\GPUCache\\*\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\GPUCache\\*\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 40123,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -571,9 +571,9 @@
       "risk": "Safe",
       "scanTargetFolder": "$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Media Cache",
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Microsoft\\Edge\\User Data\\Default\\Media Cache\\*\"",
-      "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Media Cache\\*\" -Force",
+      "powerShellCommand": "if (Test-Path \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Media Cache\") { Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Media Cache\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 50358,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -589,7 +589,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Google\\Chrome\\User Data\\Default\\Download Service\\*\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Download Service\\*\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 4654,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -605,7 +605,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Google\\Chrome\\User Data\\ShaderCache\\*\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\ShaderCache\\*\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 36913,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -637,7 +637,7 @@
       "fastCliCommand": "RunDll32.exe InetCpl.cpl,ClearMyTracksByProcess 8",
       "powerShellCommand": "RunDll32.exe InetCpl.cpl,ClearMyTracksByProcess 8",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 33414,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -653,7 +653,7 @@
       "fastCliCommand": "RunDll32.exe InetCpl.cpl,ClearMyTracksByProcess 1",
       "powerShellCommand": "RunDll32.exe InetCpl.cpl,ClearMyTracksByProcess 1",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 44333,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -669,7 +669,7 @@
       "fastCliCommand": "RunDll32.exe InetCpl.cpl,ClearMyTracksByProcess 16",
       "powerShellCommand": "RunDll32.exe InetCpl.cpl,ClearMyTracksByProcess 16",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 49001,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -685,7 +685,7 @@
       "fastCliCommand": "del /f /q \"%LocalAppData%\\Google\\Chrome\\User Data\\Default\\Web Data*\" & del /f /q \"%LocalAppData%\\Microsoft\\Edge\\User Data\\Default\\Web Data*\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Web Data*\" -Force -ErrorAction SilentlyContinue; Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Web Data*\" -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 45277,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -701,7 +701,7 @@
       "fastCliCommand": "del /f /q \"%LocalAppData%\\Google\\Chrome\\User Data\\Default\\Login Data*\" & del /f /q \"%LocalAppData%\\Microsoft\\Edge\\User Data\\Default\\Login Data*\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Default\\Login Data*\" -Force -ErrorAction SilentlyContinue; Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Edge\\User Data\\Default\\Login Data*\" -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 40535,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -717,7 +717,7 @@
       "fastCliCommand": "del /f /q /s \"%AppData%\\Kakao\\KakaoTalk\\users\\*\" & del /f /q /s \"%LocalAppData%\\Kakao\\KakaoTalk\\tmp\\*\"",
       "powerShellCommand": "Remove-Item \"$env:APPDATA\\Kakao\\KakaoTalk\\users\\*\" -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item \"$env:LOCALAPPDATA\\Kakao\\KakaoTalk\\tmp\\*\" -Recurse -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 34020,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -733,7 +733,7 @@
       "fastCliCommand": "del /f /q /s \"%AppData%\\discord\\Local Storage\\leveldb\\*\" & del /f /q /s \"%AppData%\\discord\\Session Storage\\*\"",
       "powerShellCommand": "Remove-Item \"$env:APPDATA\\discord\\Local Storage\\leveldb\\*\" -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item \"$env:APPDATA\\discord\\Session Storage\\*\" -Recurse -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 49623,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -749,7 +749,7 @@
       "fastCliCommand": "del /f /q /s \"%AppData%\\Slack\\Local Storage\\leveldb\\*\" & del /f /q /s \"%AppData%\\Microsoft\\Teams\\Local Storage\\*\"",
       "powerShellCommand": "Remove-Item \"$env:APPDATA\\Slack\\Local Storage\\leveldb\\*\" -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item \"$env:APPDATA\\Microsoft\\Teams\\Local Storage\\*\" -Recurse -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 50125,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -765,7 +765,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Microsoft\\OneDrive\\logs\\*\" & del /f /q /s \"%LocalAppData%\\Google\\DriveFS\\Logs\\*\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\OneDrive\\logs\\*\" -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item \"$env:LOCALAPPDATA\\Google\\DriveFS\\Logs\\*\" -Recurse -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 44320,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -781,7 +781,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\ProgramData\\Microsoft\\Windows Defender\\Scans\\History\\Results\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\ProgramData\\Microsoft\\Windows Defender\\Scans\\History\\Results\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 2680,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -811,9 +811,9 @@
       "risk": "Safe",
       "scanTargetFolder": "C:\\Windows\\System32\\LogFiles\\Firewall",
       "fastCliCommand": "del /f /q \"C:\\Windows\\System32\\LogFiles\\Firewall\\*\"",
-      "powerShellCommand": "Remove-Item \"C:\\Windows\\System32\\LogFiles\\Firewall\\*\" -Force",
+      "powerShellCommand": "if (Test-Path \"C:\\Windows\\System32\\LogFiles\\Firewall\") { Remove-Item \"C:\\Windows\\System32\\LogFiles\\Firewall\\*\" -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 26260,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -827,9 +827,9 @@
       "risk": "Safe",
       "scanTargetFolder": "$env:LOCALAPPDATA\\Microsoft\\Windows\\SecurityHealth",
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Microsoft\\Windows\\SecurityHealth\\*\"",
-      "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Windows\\SecurityHealth\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"$env:LOCALAPPDATA\\Microsoft\\Windows\\SecurityHealth\") { Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Windows\\SecurityHealth\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 21710,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -845,7 +845,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\ProgramData\\Microsoft\\Windows Defender\\Support\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\ProgramData\\Microsoft\\Windows Defender\\Support\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 48918,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -877,7 +877,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\ProgramData\\Microsoft\\Windows Defender\\Definition Updates\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\ProgramData\\Microsoft\\Windows Defender\\Definition Updates\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 38184,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -907,9 +907,9 @@
       "risk": "Safe",
       "scanTargetFolder": "C:\\ProgramData\\Microsoft\\Windows Defender\\Reporting",
       "fastCliCommand": "del /f /q /s \"C:\\ProgramData\\Microsoft\\Windows Defender\\Reporting\\*\"",
-      "powerShellCommand": "Remove-Item \"C:\\ProgramData\\Microsoft\\Windows Defender\\Reporting\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"C:\\ProgramData\\Microsoft\\Windows Defender\\Reporting\") { Remove-Item \"C:\\ProgramData\\Microsoft\\Windows Defender\\Reporting\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 5197,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -923,9 +923,9 @@
       "risk": "Safe",
       "scanTargetFolder": "$env:LOCALAPPDATA\\Microsoft\\Windows\\SmartScreen",
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Microsoft\\Windows\\SmartScreen\\*\"",
-      "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Windows\\SmartScreen\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"$env:LOCALAPPDATA\\Microsoft\\Windows\\SmartScreen\") { Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Windows\\SmartScreen\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 4056,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1128,7 +1128,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-ChildItem \"HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\MuiCache\" | ForEach-Object { Remove-ItemProperty -Path $_.PSPath -Name \"*\" }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 2203,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1144,7 +1144,7 @@
       "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers\" /f",
       "powerShellCommand": "Remove-Item \"HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 12833,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1160,7 +1160,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-ChildItem \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved\" | ForEach-Object { if(-not (Test-Path $_.Name)) { Remove-ItemProperty -Path \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Shell Extensions\\Approved\" -Name $_.PSChildName } }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 41600,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1176,7 +1176,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-NetFirewallRule | Where-Object { $_.AppPath -and -not (Test-Path $_.AppPath) } | Remove-NetFirewallRule",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 41936,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1208,7 +1208,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-ChildItem \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\" | ForEach-Object { if(-not (Test-Path (Get-ItemProperty $_.PSPath).\"(default)\")) { Remove-Item $_.PSPath -Force } }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 1726,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1240,7 +1240,7 @@
       "fastCliCommand": "reg delete \"HKCU\\AppEvents\\Schemes\\Apps\\.Default\" /f",
       "powerShellCommand": "Remove-Item \"HKCU:\\AppEvents\\Schemes\\Apps\\.Default\" -Recurse -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 22318,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1256,7 +1256,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes\" | Get-Member -MemberType NoteProperty | ForEach-Object { if(-not $_.Name) { Remove-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\FontSubstitutes\" -Name $_.Name } }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 10200,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1272,7 +1272,7 @@
       "fastCliCommand": "reg delete \"HKLM\\SOFTWARE\\Microsoft\\Windows\\Help\" /f",
       "powerShellCommand": "Remove-Item \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\Help\" -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 45082,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1304,7 +1304,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-ChildItem \"HKCU:\\Software\\Classes\\CLSID\" | ForEach-Object { if(-not $_.HasSubKeys) { Remove-Item $_.PSPath -Force } }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 27308,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1320,7 +1320,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\" | Get-Member -MemberType NoteProperty | ForEach-Object { if(-not (Test-Path (Get-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\").$($_.Name))) { Remove-ItemProperty \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\" -Name $_.Name } }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 3233,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1336,7 +1336,7 @@
       "fastCliCommand": "",
       "powerShellCommand": "Get-ChildItem \"$env:ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\" -Recurse -Include *.lnk | ForEach-Object { if(-not (Test-Path $_.FullName)) { Remove-Item $_.FullName -Force } }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 6725,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1365,10 +1365,10 @@
       "category": "Update",
       "risk": "Safe",
       "scanTargetFolder": "C:\\Windows\\SoftwareDistribution\\Download",
-      "fastCliCommand": "sc stop wuauserv & del /f /q /s \"C:\\Windows\\SoftwareDistribution\\Download\\*\" & sc start wuauserv",
-      "powerShellCommand": "Stop-Service wuauserv -Force; Remove-Item \"C:\\Windows\\SoftwareDistribution\\Download\\*\" -Recurse -Force; Start-Service wuauserv",
+      "fastCliCommand": "net stop wuauserv /y >nul 2>&1 & del /f /q /s \"C:\\Windows\\SoftwareDistribution\\Download\\*\" & net start wuauserv >nul 2>&1",
+      "powerShellCommand": "Stop-Service wuauserv -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500; if (Test-Path \"C:\\Windows\\SoftwareDistribution\\Download\") { Get-ChildItem \"C:\\Windows\\SoftwareDistribution\\Download\" -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }; Start-Service wuauserv -ErrorAction SilentlyContinue; exit 0",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 45983,
       "timeoutSeconds": 60,
       "requiresAdmin": true
@@ -1397,10 +1397,10 @@
       "category": "Update",
       "risk": "Safe",
       "scanTargetFolder": "C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache",
-      "fastCliCommand": "sc stop DoSvc & del /f /q /s \"C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache\\*\" & sc start DoSvc",
-      "powerShellCommand": "Stop-Service DoSvc -Force; Remove-Item \"C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache\\*\" -Recurse -Force; Start-Service DoSvc",
+      "fastCliCommand": "net stop DoSvc /y >nul 2>&1 & del /f /q /s \"C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache\\*\" & net start DoSvc >nul 2>&1",
+      "powerShellCommand": "Stop-Service DoSvc -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300; if (Test-Path \"C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache\") { Get-ChildItem \"C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache\" -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }; Start-Service DoSvc -ErrorAction SilentlyContinue; exit 0",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 13461,
       "timeoutSeconds": 60,
       "requiresAdmin": true
@@ -1416,7 +1416,7 @@
       "fastCliCommand": "bitsadmin /reset /allusers",
       "powerShellCommand": "bitsadmin /reset /allusers",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 40812,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1448,7 +1448,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\System32\\DriverStore\\Temp\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\System32\\DriverStore\\Temp\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 34154,
       "timeoutSeconds": 60,
       "requiresAdmin": true
@@ -1464,7 +1464,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\Installer\\$PatchCache$\\$*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\Installer\\$PatchCache$\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 50042,
       "timeoutSeconds": 45,
       "requiresAdmin": true
@@ -1480,7 +1480,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\Logs\\CBS\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\Logs\\CBS\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 14694,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1496,7 +1496,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\SoftwareDistribution\\DataStore\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\SoftwareDistribution\\DataStore\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 44111,
       "timeoutSeconds": 60,
       "requiresAdmin": true
@@ -1510,9 +1510,9 @@
       "risk": "Safe",
       "scanTargetFolder": "",
       "fastCliCommand": "reg delete \"HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\" /v PendingFileRenameOperations /f",
-      "powerShellCommand": "Remove-ItemProperty -Path \"HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\" -Name \"PendingFileRenameOperations\"",
+      "powerShellCommand": "Remove-ItemProperty -Path \"HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\" -Name \"PendingFileRenameOperations\" -ErrorAction SilentlyContinue; exit 0",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 44573,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1526,9 +1526,9 @@
       "risk": "Safe",
       "scanTargetFolder": "C:\\Windows\\WinSxS\\ManifestCache",
       "fastCliCommand": "del /f /q \"C:\\Windows\\WinSxS\\ManifestCache\\*\"",
-      "powerShellCommand": "Remove-Item \"C:\\Windows\\WinSxS\\ManifestCache\\*\" -Force",
+      "powerShellCommand": "if (Test-Path \"C:\\Windows\\WinSxS\\ManifestCache\") { Remove-Item \"C:\\Windows\\WinSxS\\ManifestCache\\*\" -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 23112,
       "timeoutSeconds": 180,
       "requiresAdmin": true
@@ -1542,9 +1542,9 @@
       "risk": "Safe",
       "scanTargetFolder": "",
       "fastCliCommand": "reg delete \"HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired\" /f",
-      "powerShellCommand": "Remove-ItemProperty -Path \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired\" -Name \"*\"",
+      "powerShellCommand": "if (Test-Path \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired\") { Remove-ItemProperty -Path \"HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired\" -Name \"*\" -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 4090,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1558,9 +1558,9 @@
       "risk": "Safe",
       "scanTargetFolder": "",
       "fastCliCommand": "del /f /q \"C:\\Windows\\WindowsUpdate.log\"",
-      "powerShellCommand": "Remove-Item \"C:\\Windows\\WindowsUpdate.log\" -Force",
+      "powerShellCommand": "if (Test-Path \"C:\\Windows\\WindowsUpdate.log\") { Remove-Item \"C:\\Windows\\WindowsUpdate.log\" -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 44870,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1574,9 +1574,9 @@
       "risk": "Safe",
       "scanTargetFolder": "C:\\Windows\\Temp\\OfficeSetup",
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\Temp\\OfficeSetup\\*\"",
-      "powerShellCommand": "Remove-Item \"C:\\Windows\\Temp\\OfficeSetup\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"C:\\Windows\\Temp\\OfficeSetup\") { Remove-Item \"C:\\Windows\\Temp\\OfficeSetup\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 35840,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1590,9 +1590,9 @@
       "risk": "Safe",
       "scanTargetFolder": "C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\Microsoft\\Windows\\WSQM",
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\Microsoft\\Windows\\WSQM\\*\"",
-      "powerShellCommand": "Remove-Item \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\Microsoft\\Windows\\WSQM\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\Microsoft\\Windows\\WSQM\") { Remove-Item \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\Microsoft\\Windows\\WSQM\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 17656,
       "timeoutSeconds": 60,
       "requiresAdmin": true
@@ -1608,7 +1608,7 @@
       "fastCliCommand": "ipconfig /flushdns",
       "powerShellCommand": "ipconfig /flushdns",
       "nativeActionType": 2,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 40117,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1624,7 +1624,7 @@
       "fastCliCommand": "taskkill /F /IM explorer.exe & del /f /q \"%LocalAppData%\\Microsoft\\Windows\\Explorer\\iconcache_*.db\" & start explorer.exe",
       "powerShellCommand": "taskkill /F /IM explorer.exe; Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Windows\\Explorer\\iconcache_*.db\" -Force; start explorer.exe",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 1074,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1640,7 +1640,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\D3DSCache\\*\"",
       "powerShellCommand": "Get-ChildItem -Path \"$env:LOCALAPPDATA\\D3DSCache\\*\" -Recurse | Remove-Item -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 19734,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1653,13 +1653,13 @@
       "category": "System",
       "risk": "Safe",
       "scanTargetFolder": "",
-      "fastCliCommand": "netsh winsock reset & netsh int ip reset",
-      "powerShellCommand": "netsh winsock reset; netsh int ip reset",
+      "fastCliCommand": "netsh winsock reset & (netsh int ip reset >nul 2>&1 & exit /b 0)",
+      "powerShellCommand": "netsh winsock reset | Out-Null; $ws = $LASTEXITCODE; netsh int ip reset | Out-Null; if ($ws -eq 0) { exit 0 } else { exit $ws }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 11717,
       "timeoutSeconds": 15,
-      "requiresAdmin": false
+      "requiresAdmin": true
     },
     {
       "seq": 104,
@@ -1672,7 +1672,7 @@
       "fastCliCommand": "sc stop Spooler & del /f /q \"C:\\Windows\\System32\\spool\\PRINTERS\\*\" & sc start Spooler",
       "powerShellCommand": "Stop-Service Spooler; Remove-Item \"C:\\Windows\\System32\\spool\\PRINTERS\\*\" -Force; Start-Service Spooler",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 8149,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1688,7 +1688,7 @@
       "fastCliCommand": "wsreset.exe",
       "powerShellCommand": "wsreset.exe",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 39962,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1704,7 +1704,7 @@
       "fastCliCommand": "w32tm /resync",
       "powerShellCommand": "w32tm /resync",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 1657,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1736,7 +1736,7 @@
       "fastCliCommand": "netsh winhttp reset proxy",
       "powerShellCommand": "netsh winhttp reset proxy",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 21291,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1752,7 +1752,7 @@
       "fastCliCommand": "netsh interface ip delete arpcache",
       "powerShellCommand": "netsh interface ip delete arpcache",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 30974,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1768,7 +1768,7 @@
       "fastCliCommand": "lodctr /r",
       "powerShellCommand": "lodctr /r",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 49187,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1784,7 +1784,7 @@
       "fastCliCommand": "del /f /q \"C:\\Windows\\Registration\\*.clb\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\Registration\\*.clb\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 22839,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1800,7 +1800,7 @@
       "fastCliCommand": "netsh winsock reset",
       "powerShellCommand": "netsh winsock reset",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 29365,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1814,9 +1814,9 @@
       "risk": "Safe",
       "scanTargetFolder": "C:\\Windows\\System32\\Temp",
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\System32\\Temp\\*\"",
-      "powerShellCommand": "Remove-Item \"C:\\Windows\\System32\\Temp\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"C:\\Windows\\System32\\Temp\") { Remove-Item \"C:\\Windows\\System32\\Temp\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 26768,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1848,7 +1848,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\Temp\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\Temp\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 22058,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1864,7 +1864,7 @@
       "fastCliCommand": "del /f /q /s \"%TEMP%\\*\"",
       "powerShellCommand": "Remove-Item \"$env:TEMP\\*\" -Recurse -Force",
       "nativeActionType": 3,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 36507,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1880,7 +1880,7 @@
       "fastCliCommand": "cmd.exe /c \"rd /s /q %systemdrive%\\$Recycle.bin\"",
       "powerShellCommand": "Clear-RecycleBin -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 1,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 9950,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1896,7 +1896,7 @@
       "fastCliCommand": "del /f /q \"C:\\Windows\\memory.dmp\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\memory.dmp\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 13457,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1912,7 +1912,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\Prefetch\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\Prefetch\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 38613,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -1926,9 +1926,9 @@
       "risk": "Safe",
       "scanTargetFolder": "$env:LOCALAPPDATA\\Microsoft\\Windows\\WER",
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Microsoft\\Windows\\WER\\*\"",
-      "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Windows\\WER\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"$env:LOCALAPPDATA\\Microsoft\\Windows\\WER\") { Remove-Item \"$env:LOCALAPPDATA\\Microsoft\\Windows\\WER\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 46898,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1942,9 +1942,9 @@
       "risk": "Safe",
       "scanTargetFolder": "$env:LOCALAPPDATA\\CrashDumps",
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\CrashDumps\\*\"",
-      "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\CrashDumps\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"$env:LOCALAPPDATA\\CrashDumps\") { Remove-Item \"$env:LOCALAPPDATA\\CrashDumps\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 8492,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1960,7 +1960,7 @@
       "fastCliCommand": "sc stop FontCache & del /f /q \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\FontCache\\*\" & sc start FontCache",
       "powerShellCommand": "Stop-Service FontCache; Remove-Item \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\FontCache\\*\" -Force; Start-Service FontCache",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 48665,
       "timeoutSeconds": 60,
       "requiresAdmin": true
@@ -1974,9 +1974,9 @@
       "risk": "Safe",
       "scanTargetFolder": "C:\\inetpub\\logs\\LogFiles",
       "fastCliCommand": "del /f /q /s \"C:\\inetpub\\logs\\LogFiles\\*\"",
-      "powerShellCommand": "Remove-Item \"C:\\inetpub\\logs\\LogFiles\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"C:\\inetpub\\logs\\LogFiles\") { Remove-Item \"C:\\inetpub\\logs\\LogFiles\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 38868,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -1990,9 +1990,9 @@
       "risk": "Safe",
       "scanTargetFolder": "C:\\Windows\\System32\\catroot2",
       "fastCliCommand": "sc stop CryptSvc & del /f /q /s \"C:\\Windows\\System32\\catroot2\\*\" & sc start CryptSvc",
-      "powerShellCommand": "Stop-Service CryptSvc; Remove-Item \"C:\\Windows\\System32\\catroot2\\*\" -Recurse -Force; Start-Service CryptSvc",
+      "powerShellCommand": "Stop-Service CryptSvc -Force -ErrorAction SilentlyContinue; if (Test-Path \"C:\\Windows\\System32\\catroot2\") { Remove-Item \"C:\\Windows\\System32\\catroot2\\*\" -Recurse -Force -ErrorAction SilentlyContinue }; Start-Service CryptSvc -ErrorAction SilentlyContinue; exit 0",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 34292,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -2004,11 +2004,11 @@
       "description": "NVIDIA 그래픽 카드 드라이버 OpenGL/Vulkan 셰이더 캐시 소거",
       "category": "Storage",
       "risk": "Safe",
-      "scanTargetFolder": "$env:LOCALAPPDATA\\Local\\NVIDIA\\GLCache",
-      "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Local\\NVIDIA\\GLCache\\*\"",
-      "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Local\\NVIDIA\\GLCache\\*\" -Recurse -Force",
+      "scanTargetFolder": "$env:LOCALAPPDATA\\NVIDIA\\GLCache",
+      "fastCliCommand": "del /f /q /s \"%LocalAppData%\\NVIDIA\\GLCache\\*\"",
+      "powerShellCommand": "if (Test-Path \"$env:LOCALAPPDATA\\NVIDIA\\GLCache\") { Remove-Item \"$env:LOCALAPPDATA\\NVIDIA\\GLCache\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 49455,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -2024,7 +2024,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\D3DSCache\\*\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\D3DSCache\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 41251,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -2040,7 +2040,7 @@
       "fastCliCommand": "del /f /q \"C:\\Windows\\Minidump\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\Minidump\\*\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 29264,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -2056,7 +2056,7 @@
       "fastCliCommand": "del /f /q \"C:\\Windows\\inf\\setupapi.dev.log\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\inf\\setupapi.dev.log\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 40316,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -2072,7 +2072,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\ProgramData\\Microsoft\\Network\\Downloader\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\ProgramData\\Microsoft\\Network\\Downloader\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 30768,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -2104,7 +2104,7 @@
       "fastCliCommand": "del /f /q \"C:\\Windows\\inf\\setupapi.setup.log\" \"C:\\Windows\\inf\\setupapi.offline.log\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\inf\\setupapi.setup.log\", \"C:\\Windows\\inf\\setupapi.offline.log\" -Force -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 15862,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -2120,7 +2120,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\System32\\LogFiles\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\System32\\LogFiles\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 39961,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -2136,7 +2136,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\ProgramData\\Microsoft\\Windows\\AppRepository\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\ProgramData\\Microsoft\\Windows\\AppRepository\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 32929,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -2152,7 +2152,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\Logs\\DISM\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\Logs\\DISM\\*\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 32074,
       "timeoutSeconds": 180,
       "requiresAdmin": true
@@ -2168,7 +2168,7 @@
       "fastCliCommand": "del /f /q /s \"%LocalAppData%\\Temp\\*\"",
       "powerShellCommand": "Remove-Item \"$env:LOCALAPPDATA\\Temp\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 22436,
       "timeoutSeconds": 15,
       "requiresAdmin": false
@@ -2182,9 +2182,9 @@
       "risk": "Safe",
       "scanTargetFolder": "C:\\Windows\\System32\\LogFiles\\WAS",
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\System32\\LogFiles\\WAS\\*\"",
-      "powerShellCommand": "Remove-Item \"C:\\Windows\\System32\\LogFiles\\WAS\\*\" -Recurse -Force",
+      "powerShellCommand": "if (Test-Path \"C:\\Windows\\System32\\LogFiles\\WAS\") { Remove-Item \"C:\\Windows\\System32\\LogFiles\\WAS\\*\" -Recurse -Force -ErrorAction SilentlyContinue }",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 15906,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -2200,7 +2200,7 @@
       "fastCliCommand": "del /f /q \"C:\\Windows\\Installer\\*.tmp\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\Installer\\*.tmp\" -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 16293,
       "timeoutSeconds": 45,
       "requiresAdmin": true
@@ -2216,7 +2216,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\Temp\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\Temp\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 18008,
       "timeoutSeconds": 60,
       "requiresAdmin": true
@@ -2232,7 +2232,7 @@
       "fastCliCommand": "del /f /q /s \"C:\\ProgramData\\Microsoft\\Windows\\WER\\*\"",
       "powerShellCommand": "Remove-Item \"C:\\ProgramData\\Microsoft\\Windows\\WER\\*\" -Recurse -Force",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 46535,
       "timeoutSeconds": 15,
       "requiresAdmin": true
@@ -2248,7 +2248,7 @@
       "fastCliCommand": "powercfg -h off",
       "powerShellCommand": "powercfg -h off",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 39025,
       "timeoutSeconds": 60,
       "requiresAdmin": true
@@ -2264,7 +2264,7 @@
       "fastCliCommand": "DISM.exe /Online /Cleanup-Image /StartComponentCleanup /ResetBase",
       "powerShellCommand": "Start-Process -FilePath \"DISM.exe\" -ArgumentList \"/Online /Cleanup-Image /StartComponentCleanup /ResetBase\" -NoNewWindow -Wait",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 43537,
       "timeoutSeconds": 180,
       "requiresAdmin": true
@@ -2280,7 +2280,7 @@
       "fastCliCommand": "pnputil /enum-drivers",
       "powerShellCommand": "pnputil /enum-drivers",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 37804,
       "timeoutSeconds": 60,
       "requiresAdmin": false
@@ -2296,7 +2296,7 @@
       "fastCliCommand": "net stop wsearch & del /f /q \"C:\\ProgramData\\Microsoft\\Search\\Data\\Applications\\Windows\\Windows.edb\" & net start wsearch",
       "powerShellCommand": "Stop-Service -Name wsearch -Force -ErrorAction SilentlyContinue; Remove-Item \"C:\\ProgramData\\Microsoft\\Search\\Data\\Applications\\Windows\\Windows.edb\" -Force -ErrorAction SilentlyContinue; Start-Service -Name wsearch -ErrorAction SilentlyContinue",
       "nativeActionType": 0,
-      "isSelected": true,
+      "isSelected": false,
       "estimatedKb": 29769,
       "timeoutSeconds": 60,
       "requiresAdmin": true

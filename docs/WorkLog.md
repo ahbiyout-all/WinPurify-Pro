@@ -2,13 +2,25 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.71.2`  
+> **현재 공식 버전**: `v4.71.3`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-11-29] v4.71.3 전수 자아성찰 심층 감사 · 인스톨러/XAML/보안/ViewModel 수정 & 문서 최신화
+1. **인스톨러·빌드·XAML 안정화 (`installer.iss`, `build.bat`, `CommanderApp.xaml`, `MainWindow.xaml`)**:
+   - UAC 매니페스트 충돌(Error 740) 해소를 위해 `[Run]`/`/AUTORUN`을 `shellexec`/`ShellExec`로 전환하고 중복 `sc.exe create` 라인 제거 및 TCP 9874 TLS 방화벽 규칙 추가.
+   - `build.bat` Pre-build XAML 훅 오류 전파 교정, `CommanderApp.xaml` 누락 `WindowDropShadow` 복구, UI/EULA/에이전트 모듈 수(`144개`) 일원화.
+2. **보안 심층 감사 및 네이티브/서비스 하드닝 (`RemoteAuthValidator`, `RemoteTlsServer`, `RemoteAgentService`, `main.cpp`, `NativeEngineService`, `AccountCredentialPurgeService`, `GitHubUpdateService`, `LiveSafepointService`, `RemoteExecutionAuditService`)**:
+   - 본문 없는 Challenge 서명 후보 제거, 필수 `X-WinPurify-Nonce` + 본문 `Nonce`/`Timestamp` 일치 강제, Nonce TTL 360초 확장, 엄격한 루프백 CORS 검증 및 2MB HTTP 상한 적용.
+   - `main.cpp` `VerifyCommanderPayloadNative` 64자 `strnlen` OOB 가드, `SendMagicPacketNative` IP/포트 검증, `CreateNativeRestorePoint` PowerShell 문자열 살균 적용.
+   - `CredFree` `finally` 보호, GitHub HTTPS 도메인 화이트리스트, `ArgumentList` 무셸 레지스트리 백업/복원 및 `%LocalAppData%\WinPurifyPro` 감사 경로 이전.
+3. **ViewModel 비동기 상태 보호 & `/docs/` 현행화 (`MainViewModel*.cs`, `CommanderViewModel.cs`, `docs/*.md`, `README.md`)**:
+   - `AddLog` 비동기 디스패처 보완 및 `MainViewModel`/`CommanderViewModel` 전체 비동기 작업에 `try/catch/finally` 보호 적용, `ExecuteSingleNodeAsync` TLS 포트 전달 교정.
+   - 전체 문서의 x64 설치 경로(`C:\Program Files\WinPurify Pro`), TCP 9874 TLS, .NET 10, 144모듈 및 보안 점검 내역 최신화.
 
 ### [2026-11-28] v4.71.2 게이밍 부스트 모드 오류 수정 & Win32 관리 폴백·UI 프리셋 정합성 강화
 1. **게이밍 부스트·RAM 압축 예외 및 UI 잠금 해결 (`MainViewModel.Optimization.cs`, `NativeEngineService.cs`)**:

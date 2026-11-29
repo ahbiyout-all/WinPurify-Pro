@@ -1,4 +1,4 @@
-# WinPurify Pro Command-Line Interface (CLI) Guide (`v4.71.1`)
+# WinPurify Pro Command-Line Interface (CLI) Guide (`v4.71.3`)
 
 WinPurify Pro provides comprehensive command-line switches for **unattended Fresh Handover sanitization**, scheduled system maintenance, Windows Service management, and Central Commander execution.
 
@@ -25,17 +25,17 @@ WinPurify Pro provides comprehensive command-line switches for **unattended Fres
 
 ### 1. Standard PC Handover (Previous Users + All App/Browser Sessions & Credentials)
 ```cmd
-"C:\Program Files (x86)\WinPurify Pro\WinPurifyPro.exe" --handover-auto
+"C:\Program Files\WinPurify Pro\WinPurifyPro.exe" --handover-auto
 ```
 
 ### 2. Logout All Sessions & Credentials Only (Keep Accounts)
 ```cmd
-"C:\Program Files (x86)\WinPurify Pro\WinPurifyPro.exe" --handover-auto --sessions-only
+"C:\Program Files\WinPurify Pro\WinPurifyPro.exe" --handover-auto --sessions-only
 ```
 
 ### 3. Full Machine Transfer Reset (Including Current User's Personal Folders)
 ```cmd
-"C:\Program Files (x86)\WinPurify Pro\WinPurifyPro.exe" --zero-trace --full-reset
+"C:\Program Files\WinPurify Pro\WinPurifyPro.exe" --zero-trace --full-reset
 ```
 
 ---
@@ -45,5 +45,5 @@ WinPurify Pro provides comprehensive command-line switches for **unattended Fres
 Create a daily automated maintenance task via an elevated Command Prompt:
 
 ```cmd
-schtasks /create /tn "WinPurifyPro_AutoMaintenance" /tr "\"C:\Program Files (x86)\WinPurify Pro\WinPurifyPro.exe\" --schedule-run" /sc weekly /d SUN /st 03:00 /rl highest
+schtasks /create /tn "WinPurifyPro_AutoMaintenance" /tr "\"C:\Program Files\WinPurify Pro\WinPurifyPro.exe\" --schedule-run" /sc weekly /d SUN /st 03:00 /rl highest
 ```

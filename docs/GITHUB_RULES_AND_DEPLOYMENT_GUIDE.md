@@ -1,8 +1,8 @@
 # 🚀 WinPurify Pro - GitHub 공식 운영 규칙, 배포 파이프라인 및 자동 업데이트 명세서
 # (GitHub Rules, CI/CD Actions, Inno Setup Installer & Auto-Updater Specification)
 
-> **문서 버전**: v4.62.1  
-> **최종 갱신일**: 2026-11-01  
+> **문서 버전**: v4.71.3  
+> **최종 갱신일**: 2026-11-29  
 > **공식 개발자**: AhBiYout  
 > **GitHub 조직/사용자명**: `AhBiYout-all`  
 > **공식 저장소**: `https://github.com/AhBiYout-all/WinPurifyPro`  
@@ -51,9 +51,10 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
      - 메인 리포지토리 경로: `https://github.com/AhBiYout-all/WinPurifyPro`
      - 릴리스 배포 경로: `https://github.com/AhBiYout-all/WinPurifyPro/releases`
   3. **버전 정보**:
-     - 현재 설치된 버전 (예: `v4.53.0`)
-     - GitHub 최신 배포 버전 (예: `v4.54.0`)
+     - 현재 설치된 버전 (예: `v4.71.2`)
+     - GitHub 최신 배포 버전 (예: `v4.71.3`)
      - 출시 일자 및 마크다운 패치노트 요약
+     - `https://` GitHub 공식 도메인(`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `api.github.com`) 외 다운로드 URL 차단 검증 포함
 
 ---
 
@@ -68,8 +69,8 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
    - WinPurify Pro는 Windows NT 커널 API, 레지스트리 엔진, 볼륨 섀도우 복사본(VSS), MMCSS, C++ 네이티브 DLL(`PurifyEngineCore.dll`), Inno Setup 등을 기반으로 동작하는 전문 Windows 최적화 도구입니다.
    - 따라서 **이 시스템 구조가 존재하지 않고 동작하지 않는 모바일 APK(Android) 및 iOS 관련 빌드/자산은 전면 배제 및 제거**되었습니다.
 2. **Windows PC 공식 인스톨러 빌드**:
-   - .NET 8.0 SDK 및 Inno Setup 6 연동.
-   - 초경량 언팩 개별 어셈블리 빌드 후 `Output/WinPurifyPro-Setup.exe` 생성.
+   - `.NET 10.0 SDK` & `.NET 8.0 LTS` 멀티 타깃(`net8.0-windows;net10.0-windows`) 및 Inno Setup 6 연동.
+   - `build.bat` 사전 `validate-xaml.js` 정적 검증 게이트(오류 시 즉시 중단) 및 초경량 언팩 개별 어셈블리 빌드 후 `Output/WinPurifyPro-Setup.exe` 생성.
 3. **GitHub Release 배포 규칙 (인스톨 파일만 첨부)**:
    - **릴리스 자산에는 오직 공식 Windows 인스톨러 파일만 생성 및 첨부**:
      - `WinPurifyPro-Setup.exe` (Windows PC 공식 Inno Setup 정식 인스톨러)
@@ -93,12 +94,14 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
 - 기업 배포, SCCM/Intune 자동화 시 `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` 스위치를 지원합니다.
 - 무인 모드에서는 사용자 질의 팝업이 자동 통과되어 즉시 무소음 설치가 완료됩니다.
 
-### 4) 방화벽(Windows Firewall) 사전 자동 등록
+### 4) 방화벽(Windows Firewall) 사전 자동 등록 및 UAC 실행 보정
 - 설치 프로그램 실행 시 별도 명령 프롬프트 창 없이 백그라운드(`runhidden`)에서 방화벽 규칙을 조용히 등록합니다:
+  - **원격 관제 포트 규칙**: **TCP 9874** (암호화 TLS 1.2/1.3 Inbound/Outbound), **TCP 9870** (호환 HTTP REST Inbound/Outbound), **UDP 9871** (자동 탐색 브로드캐스트 Inbound/Outbound)
   - **기본 이름 규칙**: `WinPurify Pro` (Inbound & Outbound)
   - **버전 표기 규칙**: `WinPurify Pro v{#MyAppVersion}` (Inbound & Outbound)
   - **Central Commander 기본/버전 규칙**: `WinPurify Central Commander` 및 `WinPurify Central Commander v{#MyAppVersion}`
-  - 언인스톨 시 등록된 모든 방화벽 규칙이 자동으로 일괄 삭제됩니다.
+  - **설치 직후 자동 실행(UAC Error 740 방지)**: 관리자 매니페스트(`requireAdministrator`)가 적용된 `WinPurifyPro.exe`를 `shellexec` 및 `ShellExec`로 안전 실행합니다.
+  - 언인스톨 시 등록된 모든 방화벽 규칙·포트 및 `WinPurifyAgentService`가 자동으로 일괄 삭제됩니다.
 
 ---
 
@@ -108,7 +111,7 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
 
 - **스크립트 파일**: `github_push.bat` (호출: `github_push.ps1`)
 - **수행 절차**:
-  1. `node sync-version.js`를 실행하여 15개 프로젝트 파일의 Semantic Version 일괄 검증.
+  1. `node sync-version.js`를 실행하여 18+개 프로젝트 파일의 Semantic Version 일괄 검증.
   2. 개인정보 스크리닝 (민감 이메일 검출 시 즉시 중단).
   3. Git remote origin을 `https://github.com/AhBiYout-all/WinPurifyPro.git`으로 자동 설정.
   4. 변경된 파일 일괄 스테이징 (`git add -A`).

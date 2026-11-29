@@ -523,7 +523,7 @@ namespace WinPurifyPro.ViewModels
                     AppliedRules = telemetry.AppliedRulesCount,
                     TotalRules = telemetry.TotalRulesCount,
                     LastSeen = IsPortableMode ? "포터블 로컬 (명령 수신 비활성화)" : "TLS 보안 실행 중",
-                    IsSelected = true
+                    IsSelected = false
                 });
 
                 if (IsPortableMode)
@@ -546,7 +546,7 @@ namespace WinPurifyPro.ViewModels
                     GroupName = "관리자 콘솔 PC",
                     IsOnline = true,
                     LastSeen = "로컬 실행 중",
-                    IsSelected = true
+                    IsSelected = false
                 });
                 AddCommanderLog($"[Commander 초기화 안내] 로컬 텔레메트리 기본값 적용 ({ex.Message})");
             }
@@ -662,18 +662,29 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC에 C++ Native RAM 일괄 정화 명령 전송 중...";
             AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 동시 물리 RAM 압축(Trim) 브로드캐스트 전송");
 
-            var results = await RemoteCommanderManager.Instance.BatchPurgeRamAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"일괄 RAM 정화 완료 (성공: {success}/{targets.Count}대)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchPurgeRamAsync(targets);
 
-            await RefreshAllTelemetryAsync();
-            IsExecutingBatch = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"일괄 RAM 정화 완료 (성공: {success}/{targets.Count}대)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
+                }
+
+                await RefreshAllTelemetryAsync();
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"일괄 RAM 정화 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 일괄 RAM 정화 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         public async Task ExecuteBatchRestorePointAsync()
@@ -685,18 +696,28 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC에 시스템 복원 지점 생성 및 보호 기능 활성화 명령 수행 중...";
             AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 Windows 시스템 복원 지점 생성 (시스템 보호 비활성화 시 자동 활성화)");
 
-            var results = await RemoteCommanderManager.Instance.BatchCreateRestorePointAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"일괄 복원지점 생성 완료 (성공: {success}/{targets.Count}대)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                string icon = res.Response.Success ? "✅" : "⚠️";
-                AddCommanderLog($"  └ {icon} [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchCreateRestorePointAsync(targets);
 
-            IsExecutingBatch = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"일괄 복원지점 생성 완료 (성공: {success}/{targets.Count}대)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    string icon = res.Response.Success ? "✅" : "⚠️";
+                    AddCommanderLog($"  └ {icon} [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
+                }
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"복원지점 생성 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 복원지점 생성 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         public async Task ExecuteBatchGameBoostAsync()
@@ -708,18 +729,29 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC에 게이밍 부스트 & 지연시간 단축 모드 배포 중...";
             AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 e스포츠 게이밍 가속(프로세스 우선순위 HIGH, RAM 압축) 전송");
 
-            var results = await RemoteCommanderManager.Instance.BatchGameBoostAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"게이밍 부스트 일괄 배포 완료 (성공: {success}/{targets.Count}대)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchGameBoostAsync(targets);
 
-            await RefreshAllTelemetryAsync();
-            IsExecutingBatch = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"게이밍 부스트 일괄 배포 완료 (성공: {success}/{targets.Count}대)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                await RefreshAllTelemetryAsync();
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"게이밍 부스트 배포 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 게이밍 부스트 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         public async Task ExecuteBatchQuickMaintenanceAsync()
@@ -731,18 +763,29 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC에 C++ 고속 유지보수(휴지통/DNS/Temp) 일괄 실행 중...";
             AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 통합 고속 하우스키핑 루틴 브로드캐스트 전송");
 
-            var results = await RemoteCommanderManager.Instance.BatchQuickMaintenanceAsync(targets, 0);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"고속 유지보수 일괄 완료 (성공: {success}/{targets.Count}대)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchQuickMaintenanceAsync(targets, 0);
 
-            await RefreshAllTelemetryAsync();
-            IsExecutingBatch = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"고속 유지보수 일괄 완료 (성공: {success}/{targets.Count}대)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
+                }
+
+                await RefreshAllTelemetryAsync();
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"고속 유지보수 실행 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 고속 유지보수 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         public async Task ExecuteBatchApplyPresetAsync()
@@ -755,18 +798,29 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC에 [{preset}] 프리셋 일괄 배포 중...";
             AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 [{preset}] 최적화 프로필 패키지 배포 명령 하달");
 
-            var results = await RemoteCommanderManager.Instance.BatchApplyPresetAsync(targets, preset);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"[{preset}] 프리셋 일괄 배포 완료 (성공: {success}/{targets.Count}대)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchApplyPresetAsync(targets, preset);
 
-            await RefreshAllTelemetryAsync();
-            IsExecutingBatch = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"[{preset}] 프리셋 일괄 배포 완료 (성공: {success}/{targets.Count}대)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
+                }
+
+                await RefreshAllTelemetryAsync();
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"프리셋 배포 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 프리셋 배포 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         public async Task ExecuteBatchFlushDnsAsync()
@@ -778,17 +832,27 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC에 DNS 캐시 플러시 & 네트워크 갱신 중...";
             AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 DNS 캐시 초기화 및 Winsock 소켓 갱신 전송");
 
-            var results = await RemoteCommanderManager.Instance.BatchFlushDnsAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"DNS 플러시 완료 (성공: {success}/{targets.Count}대)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchFlushDnsAsync(targets);
 
-            IsExecutingBatch = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"DNS 플러시 완료 (성공: {success}/{targets.Count}대)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"DNS 플러시 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] DNS 플러시 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         public async Task ExecuteBatchDiagnosticsAsync()
@@ -800,18 +864,29 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC 상태 및 무결성 자가진단 수행 중...";
             AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 헬스체크 및 144개 모듈 무결성 점검 요청");
 
-            var results = await RemoteCommanderManager.Instance.BatchRunDiagnosticsAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"원격 자가진단 완료 (성공: {success}/{targets.Count}대)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchRunDiagnosticsAsync(targets);
 
-            await RefreshAllTelemetryAsync();
-            IsExecutingBatch = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"원격 자가진단 완료 (성공: {success}/{targets.Count}대)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                await RefreshAllTelemetryAsync();
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"원격 자가진단 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 원격 자가진단 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         public async Task ExecuteBatchRebootAsync()
@@ -823,17 +898,27 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC에 원격 강제 재부팅 명령 전송 중...";
             AddCommanderLog($"[Batch Action 긴급] {targets.Count}대 노드에 4-Tier 시스템 강제 재부팅(/r /f /t 3) 명령 하달");
 
-            var results = await RemoteCommanderManager.Instance.BatchRebootAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"원격 강제 재부팅 명령 하달 완료 (전송: {success}/{targets.Count}대)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchRebootAsync(targets);
 
-            IsExecutingBatch = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"원격 강제 재부팅 명령 하달 완료 (전송: {success}/{targets.Count}대)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"원격 재부팅 전송 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 원격 재부팅 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         public async Task ExecuteBatchShutdownAsync()
@@ -845,17 +930,27 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC에 원격 강제 시스템 종료 명령 전송 중...";
             AddCommanderLog($"[Batch Action 긴급] {targets.Count}대 노드에 4-Tier 시스템 강제 종료(/s /f /t 3) 명령 하달");
 
-            var results = await RemoteCommanderManager.Instance.BatchShutdownAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"원격 강제 시스템 종료 명령 하달 완료 (전송: {success}/{targets.Count}대)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchShutdownAsync(targets);
 
-            IsExecutingBatch = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"원격 강제 시스템 종료 명령 하달 완료 (전송: {success}/{targets.Count}대)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"원격 종료 전송 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 원격 종료 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         private async Task ExecuteBatchRollbackAsync()
@@ -867,18 +962,29 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC 세이프포인트(백업 레지스트리) 원격 롤백 실행 중...";
             AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 최신 세이프포인트 1-Click 롤백 복원 하달");
 
-            var results = await RemoteCommanderManager.Instance.BatchRollbackSafepointAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"세이프포인트 롤백 완료 ({success}/{targets.Count}대 복원 성공)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchRollbackSafepointAsync(targets);
 
-            IsExecutingBatch = false;
-            await RefreshAllTelemetryAsync();
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"세이프포인트 롤백 완료 ({success}/{targets.Count}대 복원 성공)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                await RefreshAllTelemetryAsync();
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"세이프포인트 롤백 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 세이프포인트 롤백 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         private async Task ExecuteBatchZeroTraceResetAsync()
@@ -890,18 +996,29 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC Zero-Trace 안티포렌식 완전 초기화 배포 중...";
             AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 Zero-Trace 완전 초기화(흔적/자격증명/세션 영구 소거) 하달");
 
-            var results = await RemoteCommanderManager.Instance.BatchZeroTraceResetAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"Zero-Trace 완전 초기화 완료 ({success}/{targets.Count}대 적용 성공)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchZeroTraceResetAsync(targets);
 
-            IsExecutingBatch = false;
-            await RefreshAllTelemetryAsync();
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"Zero-Trace 완전 초기화 완료 ({success}/{targets.Count}대 적용 성공)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                await RefreshAllTelemetryAsync();
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"Zero-Trace 초기화 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] Zero-Trace 초기화 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         private async Task ExecuteBatchAccountPurgeAsync()
@@ -910,34 +1027,45 @@ namespace WinPurifyPro.ViewModels
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
-            string scenarioName = AccountPurgeScenario.ToLowerInvariant() switch
+            try
             {
-                "workplace" => "사무실/업무 PC 반납 (Workplace)",
-                "full" => "PC 양도 / 판매 (Zero-Trace 전체)",
-                "public" => "공용 PC / PC방 이용 후 정리 (Public)",
-                "developer" => "개발자 / 보안 점검 (Developer)",
-                _ => AccountPurgeScenario
-            };
+                string scenarioName = AccountPurgeScenario.ToLowerInvariant() switch
+                {
+                    "workplace" => "사무실/업무 PC 반납 (Workplace)",
+                    "full" => "PC 양도 / 판매 (Zero-Trace 전체)",
+                    "public" => "공용 PC / PC방 이용 후 정리 (Public)",
+                    "developer" => "개발자 / 보안 점검 (Developer)",
+                    _ => AccountPurgeScenario
+                };
 
-            CommanderStatus = $"선택된 {targets.Count}대 PC 통합 계정 & 세션 토큰 원격 정화 배포 중 ({scenarioName})...";
-            AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 계정·세션 정화 하달 (시나리오: {scenarioName}, 프로세스 사전종료: {(TerminateProcessesBeforePurge ? "ON" : "OFF")})");
+                CommanderStatus = $"선택된 {targets.Count}대 PC 통합 계정 & 세션 토큰 원격 정화 배포 중 ({scenarioName})...";
+                AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 계정·세션 정화 하달 (시나리오: {scenarioName}, 프로세스 사전종료: {(TerminateProcessesBeforePurge ? "ON" : "OFF")})");
 
-            var results = await RemoteCommanderManager.Instance.BatchPurgeAccountSessionsAsync(
-                targets,
-                AccountPurgeScenario,
-                TerminateProcessesBeforePurge);
+                var results = await RemoteCommanderManager.Instance.BatchPurgeAccountSessionsAsync(
+                    targets,
+                    AccountPurgeScenario,
+                    TerminateProcessesBeforePurge);
 
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"계정 & 세션 토큰 정화 완료 ({success}/{targets.Count}대 적용 성공)";
-            foreach (var res in results)
-            {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"계정 & 세션 토큰 정화 완료 ({success}/{targets.Count}대 적용 성공)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                IsAccountPurgeModalOpen = false;
+                await RefreshAllTelemetryAsync();
             }
-
-            IsExecutingBatch = false;
-            IsAccountPurgeModalOpen = false;
-            await RefreshAllTelemetryAsync();
+            catch (Exception ex)
+            {
+                CommanderStatus = $"계정 & 세션 정화 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 계정 정화 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         private async Task ExecuteBatchSyncDefaultProfileAsync()
@@ -949,19 +1077,30 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC에 Windows 기본 프로필(Default) 덮어쓰기 복제 배포 중...";
             AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 Windows 기본 프로필(Default) 복제 배포 하달 (기존 원본 백업: {(BackupDefaultProfile ? "ON" : "OFF")})");
 
-            var results = await RemoteCommanderManager.Instance.BatchSyncDefaultProfileAsync(targets, BackupDefaultProfile);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"기본 프로필 복제 완료 ({success}/{targets.Count}대 배포 성공)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchSyncDefaultProfileAsync(targets, BackupDefaultProfile);
 
-            IsExecutingBatch = false;
-            IsSpecialOpsModalOpen = false;
-            await RefreshAllTelemetryAsync();
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"기본 프로필 복제 완료 ({success}/{targets.Count}대 배포 성공)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                IsSpecialOpsModalOpen = false;
+                await RefreshAllTelemetryAsync();
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"기본 프로필 복제 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 기본 프로필 복제 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         private async Task ExecuteBatchBrowserFactoryResetAsync()
@@ -970,32 +1109,43 @@ namespace WinPurifyPro.ViewModels
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
-            string bTargetName = BrowserResetTarget.ToLowerInvariant() switch
+            try
             {
-                "all" => "전체 브라우저 (Chrome, Edge, Whale, Firefox)",
-                "chrome" => "Google Chrome",
-                "edge" => "Microsoft Edge",
-                "whale" => "Naver Whale",
-                "firefox" => "Mozilla Firefox",
-                _ => BrowserResetTarget
-            };
+                string bTargetName = BrowserResetTarget.ToLowerInvariant() switch
+                {
+                    "all" => "전체 브라우저 (Chrome, Edge, Whale, Firefox)",
+                    "chrome" => "Google Chrome",
+                    "edge" => "Microsoft Edge",
+                    "whale" => "Naver Whale",
+                    "firefox" => "Mozilla Firefox",
+                    _ => BrowserResetTarget
+                };
 
-            CommanderStatus = $"선택된 {targets.Count}대 PC에 브라우저 공장 초기화({bTargetName}) 배포 중...";
-            AddCommanderLog($"[Fleet Action 경고] {targets.Count}개 노드 대상 브라우저 공장 초기화 하달 ({bTargetName} 프로필 영구 소거)");
+                CommanderStatus = $"선택된 {targets.Count}대 PC에 브라우저 공장 초기화({bTargetName}) 배포 중...";
+                AddCommanderLog($"[Fleet Action 경고] {targets.Count}개 노드 대상 브라우저 공장 초기화 하달 ({bTargetName} 프로필 영구 소거)");
 
-            var results = await RemoteCommanderManager.Instance.BatchBrowserFactoryResetAsync(targets, BrowserResetTarget);
+                var results = await RemoteCommanderManager.Instance.BatchBrowserFactoryResetAsync(targets, BrowserResetTarget);
 
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"브라우저 공장 초기화 완료 ({success}/{targets.Count}대 초기화 성공)";
-            foreach (var res in results)
-            {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"브라우저 공장 초기화 완료 ({success}/{targets.Count}대 초기화 성공)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                IsSpecialOpsModalOpen = false;
+                await RefreshAllTelemetryAsync();
             }
-
-            IsExecutingBatch = false;
-            IsSpecialOpsModalOpen = false;
-            await RefreshAllTelemetryAsync();
+            catch (Exception ex)
+            {
+                CommanderStatus = $"브라우저 공장 초기화 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 브라우저 공장 초기화 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         private async Task ExecuteBatchForensicsWipeAsync()
@@ -1004,23 +1154,34 @@ namespace WinPurifyPro.ViewModels
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
-            string drive = string.IsNullOrWhiteSpace(ForensicsTargetDrive) ? "C:" : ForensicsTargetDrive.Trim();
-
-            CommanderStatus = $"선택된 {targets.Count}대 PC에 드라이브 {drive} 포렌식 난수 파쇄(cipher /w) 백그라운드 구동 중...";
-            AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 디스크 {drive} 포렌식 빈 공간 난수 덮어쓰기 하달 (Recuva 등 복원 차단)");
-
-            var results = await RemoteCommanderManager.Instance.BatchForensicsWipeAsync(targets, drive);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"포렌식 난수 파쇄 명령 접수 완료 ({success}/{targets.Count}대 백그라운드 시작됨)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                string drive = string.IsNullOrWhiteSpace(ForensicsTargetDrive) ? "C:" : ForensicsTargetDrive.Trim();
 
-            IsExecutingBatch = false;
-            IsSpecialOpsModalOpen = false;
+                CommanderStatus = $"선택된 {targets.Count}대 PC에 드라이브 {drive} 포렌식 난수 파쇄(cipher /w) 백그라운드 구동 중...";
+                AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 디스크 {drive} 포렌식 빈 공간 난수 덮어쓰기 하달 (Recuva 등 복원 차단)");
+
+                var results = await RemoteCommanderManager.Instance.BatchForensicsWipeAsync(targets, drive);
+
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"포렌식 난수 파쇄 명령 접수 완료 ({success}/{targets.Count}대 백그라운드 시작됨)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                IsSpecialOpsModalOpen = false;
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"포렌식 파쇄 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 포렌식 파쇄 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         private async Task ExecuteBatchDeployScheduleAsync()
@@ -1029,31 +1190,42 @@ namespace WinPurifyPro.ViewModels
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
-            string dayStr = ScheduleDay switch { 1 => "월요일", 2 => "화요일", 3 => "수요일", 4 => "목요일", 5 => "금요일", 6 => "토요일", _ => "일요일" };
-            string freqStr = ScheduleFrequency.Equals("DAILY", StringComparison.OrdinalIgnoreCase) ? "매일" : $"매주 {dayStr}";
-            
-            CommanderStatus = $"선택된 {targets.Count}대 PC에 주간 자동 스케줄러 일괄 배포 중...";
-            AddCommanderLog($"[Fleet Schedule] {targets.Count}대 노드 대상 자동 스케줄러 배포 하달 ({freqStr} {ScheduleHour:D2}:{ScheduleMinute:D2}, 프로필: {ScheduleProfile}, RAM압축: {(ScheduleAutoTrimRam ? "ON" : "OFF")})");
-
-            var results = await RemoteCommanderManager.Instance.BatchConfigureScheduleAsync(
-                targets,
-                ScheduleFrequency,
-                ScheduleDay,
-                ScheduleHour,
-                ScheduleMinute,
-                ScheduleProfile,
-                ScheduleAutoTrimRam);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"주간 스케줄러 일괄 배포 완료 ({success}/{targets.Count}대 등록 성공)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                string dayStr = ScheduleDay switch { 1 => "월요일", 2 => "화요일", 3 => "수요일", 4 => "목요일", 5 => "금요일", 6 => "토요일", _ => "일요일" };
+                string freqStr = ScheduleFrequency.Equals("DAILY", StringComparison.OrdinalIgnoreCase) ? "매일" : $"매주 {dayStr}";
+                
+                CommanderStatus = $"선택된 {targets.Count}대 PC에 주간 자동 스케줄러 일괄 배포 중...";
+                AddCommanderLog($"[Fleet Schedule] {targets.Count}대 노드 대상 자동 스케줄러 배포 하달 ({freqStr} {ScheduleHour:D2}:{ScheduleMinute:D2}, 프로필: {ScheduleProfile}, RAM압축: {(ScheduleAutoTrimRam ? "ON" : "OFF")})");
 
-            IsExecutingBatch = false;
-            IsScheduleModalOpen = false;
+                var results = await RemoteCommanderManager.Instance.BatchConfigureScheduleAsync(
+                    targets,
+                    ScheduleFrequency,
+                    ScheduleDay,
+                    ScheduleHour,
+                    ScheduleMinute,
+                    ScheduleProfile,
+                    ScheduleAutoTrimRam);
+
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"주간 스케줄러 일괄 배포 완료 ({success}/{targets.Count}대 등록 성공)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                IsScheduleModalOpen = false;
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"스케줄러 배포 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 스케줄러 배포 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         private async Task ExecuteBatchUnregisterScheduleAsync()
@@ -1065,18 +1237,29 @@ namespace WinPurifyPro.ViewModels
             CommanderStatus = $"선택된 {targets.Count}대 PC 자동 스케줄러 등록 일괄 해제 중...";
             AddCommanderLog($"[Fleet Schedule] {targets.Count}대 노드 대상 스케줄러 작업 일괄 삭제 하달");
 
-            var results = await RemoteCommanderManager.Instance.BatchUnregisterScheduleAsync(targets);
-
-            int success = results.Count(r => r.Response.Success);
-            CommanderStatus = $"스케줄러 일괄 등록 해제 완료 ({success}/{targets.Count}대 해제 성공)";
-            foreach (var res in results)
+            try
             {
-                UpdateNodeDiagnostics(res.Node, res.Response);
-                AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-            }
+                var results = await RemoteCommanderManager.Instance.BatchUnregisterScheduleAsync(targets);
 
-            IsExecutingBatch = false;
-            IsScheduleModalOpen = false;
+                int success = results.Count(r => r.Response.Success);
+                CommanderStatus = $"스케줄러 일괄 등록 해제 완료 ({success}/{targets.Count}대 해제 성공)";
+                foreach (var res in results)
+                {
+                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                }
+
+                IsScheduleModalOpen = false;
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"스케줄러 해제 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 스케줄러 해제 예외: {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+            }
         }
 
         public async Task ExecuteSingleNodeAsync(
@@ -1117,8 +1300,8 @@ namespace WinPurifyPro.ViewModels
                 AddCommanderLog($"  └ [오류] [{node.Name}] {resp.Message}");
             }
 
-            // 개별 텔레메트리 갱신
-            var tel = await RemoteCommanderManager.Instance.FetchTelemetryAsync(node.IpAddress, node.Port);
+            // 개별 텔레메트리 갱신 (TLS 포트 전달)
+            var tel = await RemoteCommanderManager.Instance.FetchTelemetryAsync(node.IpAddress, node.Port, node.TlsPort);
             if (tel != null)
             {
                 node.CpuUsage = tel.CpuUsagePercent;
@@ -1174,7 +1357,7 @@ namespace WinPurifyPro.ViewModels
                 DiskText = "조회 대기",
                 OptimizationScore = 100,
                 LastSeen = "수동 추가됨",
-                IsSelected = true
+                IsSelected = false
             });
             AddCommanderLog($"[Node 추가] PC 노드 등록 완료 ({resolvedIp}:{port})");
             NotifyCounts();

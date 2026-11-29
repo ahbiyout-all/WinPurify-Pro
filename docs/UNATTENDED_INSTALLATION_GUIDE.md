@@ -8,15 +8,16 @@ This guide covers silent, non-interactive (unattended) deployment strategies for
 
 | Deployment Scenario | Command Line | Description |
 |---|---|---|
-| **Standard Silent Install (Recommended)** | `WinPurifyPro_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` | Installs completely in the background with zero UI or user prompts. Automatically registers and starts `WinPurifyAgentService`. |
-| **Progress-Bar Only Silent Install** | `WinPurifyPro_Setup.exe /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-` | Shows a minimal progress bar window without requiring user confirmation. |
-| **Custom Installation Directory** | `WinPurifyPro_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="D:\Apps\WinPurifyPro"` | Overrides the default install location (`C:\Program Files (x86)\WinPurify Pro`). |
-| **Silent Logged Installation** | `WinPurifyPro_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG="C:\Logs\WinPurify_Install.log"` | Emits a complete installation log file for deployment verification. |
-| **Clean Reinstall (Auto-Uninstall Previous)** | `WinPurifyPro_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLEAN=1` | Silently removes any existing legacy version prior to installing the current version. |
-| **Portable / No-Service Install** | `WinPurifyPro_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOSERVICE=1` | Bypasses background Windows Service registration for isolated or kiosk endpoints. |
-| **Auto-Launch Post-Install** | `WinPurifyPro_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /AUTORUN=1` | Automatically launches `WinPurifyPro.exe` immediately after installation. |
-| **No Desktop Icon** | `WinPurifyPro_Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=""` | Suppresses creation of the desktop shortcut icon. |
-| **Silent Uninstallation** | `"C:\Program Files (x86)\WinPurify Pro\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` | Removes the software and unregisters all services silently. |
+| **Standard Silent Install (Recommended)** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-` | Installs completely in the background with zero UI or user prompts. Automatically registers and starts `WinPurifyAgentService`. |
+| **Progress-Bar Only Silent Install** | `WinPurifyPro-Setup.exe /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-` | Shows a minimal progress bar window without requiring user confirmation. |
+| **Custom Installation Directory** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="D:\Apps\WinPurifyPro"` | Overrides the default install location (`C:\Program Files\WinPurify Pro`). |
+| **Silent Logged Installation** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG="C:\Logs\WinPurify_Install.log"` | Emits a complete installation log file for deployment verification. |
+| **Clean Reinstall (Auto-Uninstall Previous)** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLEAN=1` | Silently removes any existing legacy version prior to installing the current version. |
+| **Portable / No-Service Install** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOSERVICE=1` | Bypasses background Windows Service registration for isolated or kiosk endpoints. |
+| **No Remote Firewall Port Exceptions** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS="!openremoteport"` | Skips opening inbound TCP 9874/9870 and UDP 9871 Windows Firewall ports during install. |
+| **Auto-Launch Post-Install** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /AUTORUN=1` | Automatically launches `WinPurifyPro.exe` via elevated shell execution (`shellexec`) immediately after installation. |
+| **No Desktop Icon** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS="!desktopicon"` | Suppresses creation of the desktop shortcut icon. |
+| **Silent Uninstallation** | `"C:\Program Files\WinPurify Pro\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` | Removes the software and unregisters all services and firewall rules silently. |
 
 ---
 
@@ -31,8 +32,8 @@ This guide covers silent, non-interactive (unattended) deployment strategies for
     Installs WinPurify Pro silently, verifies Windows Service registration, and opens necessary firewall ports.
 #>
 param (
-    [string]$SetupPath = ".\WinPurifyPro_Setup.exe",
-    [string]$InstallDir = "$env:ProgramFiles (x86)\WinPurify Pro",
+    [string]$SetupPath = ".\WinPurifyPro-Setup.exe",
+    [string]$InstallDir = "$env:ProgramFiles\WinPurify Pro",
     [switch]$NoService,
     [switch]$Clean
 )
@@ -78,9 +79,9 @@ if (-not $NoService) {
 
 ## 🛡️ Firewall & Network Configuration for Central Commander
 
-WinPurify Pro automatically provisions inbound Windows Firewall rules via `FirewallService.cs` during service startup. For corporate network administrators configuring hardware firewalls or domain GPOs:
+WinPurify Pro automatically provisions inbound Windows Firewall rules via `installer.iss` (`openremoteport` task) and `FirewallService.cs` during service startup. For corporate network administrators configuring hardware firewalls or domain GPOs:
 
 - **TCP Port 9874**: Primary TLS 1.2/1.3 HTTPS API, Telemetry & 6-Digit PIN Pairing (Inbound on Client PC)
 - **TCP Port 9870**: Legacy HTTP Discovery / Challenge Compatibility Channel
 - **UDP Port 9871**: LAN Auto-Discovery Broadcast & Beacon (complemented by `/24` TCP discovery)
-- **Security**: ECDSA P-256 TLS + TOFU Pinning, Win32 DPAPI Key Vault, HMAC-SHA256 + 1-Time Nonce & Challenge IP Binding
+- **Security**: ECDSA P-256 TLS + TOFU Pinning, Win32 DPAPI Key Vault, HMAC-SHA256 + Mandatory 1-Time Nonce, Timestamp Match & Challenge IP Binding

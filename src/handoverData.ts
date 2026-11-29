@@ -218,7 +218,7 @@ export const DEFAULT_DISCOVERED_PROFILES: DetectedUserProfile[] = [
     isCurrentSession: false,
     isSystemProtected: false,
     estimatedBytes: 4_820_000_000,
-    selected: true,
+    selected: false,
     statusText: '이전 사용자 데이터 및 AppData 잔여물 탐지'
   },
   {
@@ -230,7 +230,7 @@ export const DEFAULT_DISCOVERED_PROFILES: DetectedUserProfile[] = [
     isCurrentSession: false,
     isSystemProtected: false,
     estimatedBytes: 1_940_000_000,
-    selected: true,
+    selected: false,
     statusText: '레지스트리 분리 잔여 디렉터리 탐지'
   },
   {
@@ -276,7 +276,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 3,
     estimatedBytes: 428_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: '활성 로그인 쿠키·프로필 3건 탐지'
   },
   {
@@ -292,7 +292,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 2,
     estimatedBytes: 312_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: '활성 세션 2건 탐지'
   },
   {
@@ -311,7 +311,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 2,
     estimatedBytes: 185_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: '활성 프로필 2건 탐지'
   },
   {
@@ -331,7 +331,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 4,
     estimatedBytes: 164_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: 'WAM / Office 인증 토큰 4건 탐지'
   },
   {
@@ -351,7 +351,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 3,
     estimatedBytes: 294_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: '메신저 자동로그인 3개 앱 탐지'
   },
   {
@@ -372,7 +372,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 4,
     estimatedBytes: 218_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: '개발·AI 도구 인증 캐시 4건 탐지'
   },
   {
@@ -392,7 +392,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 3,
     estimatedBytes: 142_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: '작업·개발 자격 파일 3건 탐지'
   },
   {
@@ -408,7 +408,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 2,
     estimatedBytes: 68_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: '공동인증서 및 런처 세션 2건 탐지'
   },
   {
@@ -424,7 +424,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 5,
     estimatedBytes: 12_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: '저장된 자격 증명 5건 탐지'
   },
   {
@@ -443,7 +443,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     detectedCount: 42,
     estimatedBytes: 24_000_000,
     isProtected: false,
-    selected: true,
+    selected: false,
     statusText: '최근 사용 흔적 42건 탐지'
   },
   {
@@ -525,6 +525,41 @@ export function applyPresetToHandoverItems(
       selected = true;
     }
     return { ...a, isExcluded: false, exclusionReason: '', selected };
+  });
+
+  return { profiles: nextProfiles, artifacts: nextArtifacts };
+}
+
+export function normalizeHandoverExclusionsUnselected(
+  profiles: DetectedUserProfile[],
+  artifacts: DetectedSessionArtifact[],
+  exclusions: HandoverExclusionRule[] = [],
+  preserveManualSelection = false
+): { profiles: DetectedUserProfile[]; artifacts: DetectedSessionArtifact[] } {
+  const nextProfiles = profiles.map(p => ({
+    ...p,
+    selected: preserveManualSelection ? Boolean(p.selected && !p.isSystemProtected && !p.isCurrentSession) : false
+  }));
+
+  const nextArtifacts = artifacts.map(a => {
+    const matchedEx = isArtifactExcludedByRules(a, exclusions);
+    const isExcluded = Boolean(a.isExcluded || matchedEx);
+    const exclusionReason = a.exclusionReason || (matchedEx ? `보존 예외: ${matchedEx.label}` : '');
+    if (a.isProtected || isExcluded) {
+      return {
+        ...a,
+        isExcluded,
+        exclusionReason,
+        selected: false,
+        statusText: exclusionReason || a.statusText
+      };
+    }
+    return {
+      ...a,
+      isExcluded: false,
+      exclusionReason: '',
+      selected: preserveManualSelection ? Boolean(a.selected) : false
+    };
   });
 
   return { profiles: nextProfiles, artifacts: nextArtifacts };

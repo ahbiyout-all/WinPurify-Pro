@@ -204,11 +204,9 @@ namespace WinPurifyPro.Services
                 string cmdType = req.CommandType ?? string.Empty;
                 string candidate1 = RemoteAgentService.ComputeHmacSha256($"{challengeNonce}:{cmdType}:{rawBody}", clusterSecretKey);
                 string candidate2 = RemoteAgentService.ComputeHmacSha256($"{challengeNonce}:{rawBody}", clusterSecretKey);
-                string candidate3 = RemoteAgentService.ComputeHmacSha256(challengeNonce, clusterSecretKey);
 
                 if (FixedTimeEqualsHex(challengeSig, candidate1) ||
-                    FixedTimeEqualsHex(challengeSig, candidate2) ||
-                    FixedTimeEqualsHex(challengeSig, candidate3))
+                    FixedTimeEqualsHex(challengeSig, candidate2))
                 {
                     result.IsValid = true;
                     result.FailureCategory = "None";
@@ -227,30 +225,61 @@ namespace WinPurifyPro.Services
                 return result;
             }
 
-            // 2. Nonce Replay 공격 검증
+            // 2. Nonce Replay 공격 검증 (필수 헤더 강제 및 본문 Nonce 일치 확인)
             string? headerSig = headers["X-WinPurify-Signature"];
             string? headerTime = headers["X-WinPurify-Timestamp"];
             string? headerNonce = headers["X-WinPurify-Nonce"];
 
-            if (!string.IsNullOrEmpty(headerNonce) && headerNonce.Length >= 6)
+            if (string.IsNullOrWhiteSpace(headerNonce) || headerNonce.Trim().Length < 8)
             {
-                if (!_seenNonces.TryAdd(headerNonce, DateTime.UtcNow))
-                {
-                    result.IsValid = false;
-                    result.FailureCategory = "ReplayAttack";
-                    result.ErrorPoint = "nonce_replayed";
-                    result.FailureReason = $"Security Authentication Failed: Replay Attack Detected. Duplicate Nonce '{headerNonce}' was already processed.";
-                    result.ExecutionDetails = $"Nonce: {headerNonce} | Duplicate Replay Blocked";
-                    log?.Invoke($"[RemoteAgent 보안 401] [nonce_replayed] {clientIp} -> Nonce '{headerNonce}' 중복 감지");
-                    return result;
-                }
-                CleanupExpiredNonces();
+                result.IsValid = false;
+                result.FailureCategory = "ReplayAttackProtection";
+                result.ErrorPoint = "missing_nonce";
+                result.FailureReason = "Security Authentication Failed: Missing or invalid X-WinPurify-Nonce header (minimum 8 characters required).";
+                result.ExecutionDetails = "MissingNonce: Anti-replay header required.";
+                log?.Invoke($"[RemoteAgent 보안 401] [missing_nonce] {clientIp} -> 필수 Anti-Replay Nonce 누락");
+                return result;
             }
+
+            string normalizedHeaderNonce = headerNonce.Trim();
+            if (!string.IsNullOrEmpty(req.Nonce) && !string.Equals(req.Nonce.Trim(), normalizedHeaderNonce, StringComparison.Ordinal))
+            {
+                result.IsValid = false;
+                result.FailureCategory = "ReplayAttackProtection";
+                result.ErrorPoint = "nonce_mismatch";
+                result.FailureReason = "Security Authentication Failed: Header Nonce does not match signed request payload Nonce.";
+                result.ExecutionDetails = "NonceMismatch: Header vs JSON body binding check failed.";
+                log?.Invoke($"[RemoteAgent 보안 401] [nonce_mismatch] {clientIp} -> 헤더/본문 Nonce 불일치 차단");
+                return result;
+            }
+
+            if (!_seenNonces.TryAdd(normalizedHeaderNonce, DateTime.UtcNow))
+            {
+                result.IsValid = false;
+                result.FailureCategory = "ReplayAttack";
+                result.ErrorPoint = "nonce_replayed";
+                result.FailureReason = $"Security Authentication Failed: Replay Attack Detected. Duplicate Nonce '{normalizedHeaderNonce}' was already processed.";
+                result.ExecutionDetails = $"Nonce: {normalizedHeaderNonce} | Duplicate Replay Blocked";
+                log?.Invoke($"[RemoteAgent 보안 401] [nonce_replayed] {clientIp} -> Nonce '{normalizedHeaderNonce}' 중복 감지");
+                return result;
+            }
+            CleanupExpiredNonces();
 
             // 3. HMAC-SHA256 디지털 서명 및 시계 오차(Clock Skew) 검증 (평문 SecretKey 폴백 없음!)
             bool hasSignatureHeaders = !string.IsNullOrEmpty(headerSig) && !string.IsNullOrEmpty(headerTime);
             if (hasSignatureHeaders && long.TryParse(headerTime, out long senderTs))
             {
+                if (req.Timestamp > 0 && req.Timestamp != senderTs)
+                {
+                    result.IsValid = false;
+                    result.FailureCategory = "ReplayAttackProtection";
+                    result.ErrorPoint = "timestamp_mismatch";
+                    result.FailureReason = "Security Authentication Failed: Header Timestamp does not match signed request payload Timestamp.";
+                    result.ExecutionDetails = $"TimestampMismatch: Header={senderTs} | Body={req.Timestamp}";
+                    log?.Invoke($"[RemoteAgent 보안 401] [timestamp_mismatch] {clientIp} -> 헤더/본문 Timestamp 불일치 차단");
+                    return result;
+                }
+
                 result.SenderTimestamp = senderTs;
                 long rawOffset = currentTs - senderTs;
                 result.ClockOffsetSeconds = rawOffset;
@@ -316,6 +345,18 @@ namespace WinPurifyPro.Services
             return result;
         }
 
+        internal static bool IsAllowedLoopbackOrigin(string? origin)
+        {
+            if (string.IsNullOrWhiteSpace(origin)) return false;
+            if (origin.IndexOfAny(new[] { '\r', '\n' }) >= 0) return false;
+            if (!Uri.TryCreate(origin.Trim(), UriKind.Absolute, out var uri)) return false;
+            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return false;
+            return uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("127.0.0.1", StringComparison.Ordinal)
+                || uri.Host.Equals("::1", StringComparison.Ordinal)
+                || uri.Host.Equals("[::1]", StringComparison.Ordinal);
+        }
+
         private static bool FixedTimeEqualsHex(string? a, string? b)
         {
             if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
@@ -333,7 +374,7 @@ namespace WinPurifyPro.Services
                 if (DateTime.UtcNow - _lastNonceCleanup < TimeSpan.FromSeconds(30)) return;
                 _lastNonceCleanup = DateTime.UtcNow;
 
-                var expiredTime = DateTime.UtcNow.AddSeconds(-120);
+                var expiredTime = DateTime.UtcNow.AddSeconds(-360);
                 var expiredKeys = _seenNonces.Where(kvp => kvp.Value < expiredTime).Select(kvp => kvp.Key).ToList();
                 foreach (var k in expiredKeys) _seenNonces.TryRemove(k, out _);
             }

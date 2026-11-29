@@ -55,6 +55,15 @@ jobs:
           New-Item -ItemType Directory -Path "publish/Commander" -Force | Out-Null
           New-Item -ItemType Directory -Path "Output" -Force | Out-Null
 
+      - name: Compile C++ Native Engine (PurifyEngineCore.dll)
+        shell: cmd
+        run: |
+          call build_dll.bat nopause
+          if not exist "PurifyEngineCore.dll" (
+            echo [FATAL] PurifyEngineCore.dll build failed!
+            exit /b 1
+          )
+
       - name: Build Windows Application & Unpacked Assemblies
         shell: pwsh
         run: |
