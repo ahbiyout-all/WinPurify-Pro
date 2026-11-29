@@ -223,12 +223,25 @@ function syncVersion() {
     }
   }
 
+  // Ensure CRLF line endings on build_dll.bat and validate-xaml.ps1 for Windows cmd.exe/pwsh
+  for (const winScript of ['build_dll.bat', 'validate-xaml.ps1']) {
+    const scriptPath = path.resolve(__dirname, winScript);
+    if (fs.existsSync(scriptPath)) {
+      try {
+        const normalized = fs.readFileSync(scriptPath, 'utf8').replace(/\r?\n/g, '\r\n');
+        fs.writeFileSync(scriptPath, normalized, 'utf8');
+        console.log(`[Version Sync] Ensured CRLF line endings on ${winScript}`);
+      } catch(e) {}
+    }
+  }
+
   // 8. Sync installer.iss (Inno Setup 6 Script Version)
   const installerIssPath = path.resolve(__dirname, 'installer.iss');
   if (fs.existsSync(installerIssPath)) {
     try {
       let issContent = fs.readFileSync(installerIssPath, 'utf8');
       issContent = issContent.replace(/#define MyAppVersion "[^"]*"/g, `#define MyAppVersion "${semverStr}"`);
+      issContent = issContent.replace(/\r?\n/g, '\r\n');
       fs.writeFileSync(installerIssPath, issContent, 'utf8');
       console.log(`[Version Sync] Updated installer.iss -> MyAppVersion "${semverStr}"`);
     } catch(e) {

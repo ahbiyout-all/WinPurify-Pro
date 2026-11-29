@@ -6,12 +6,12 @@ cd /d "%~dp0"
 :: ---------------------------------------------------------------------
 :: 0. Detect Application Version from docs/PATCH_NOTES.md or sync-version.js
 :: ---------------------------------------------------------------------
-set "APP_VERSION=4.71.5"
+set "APP_VERSION=4.71.6"
 if exist "sync-version.js" (
     where node.exe >nul 2>&1
     if not errorlevel 1 (
         for /f "delims=" %%v in ('node sync-version.js') do (
-            if not "%%v"=="" set "APP_VERSION=4.71.5"
+            if not "%%v"=="" set "APP_VERSION=4.71.6"
         )
     )
 )
@@ -20,7 +20,7 @@ if not defined APP_VERSION (
     if exist "docs\PATCH_NOTES.md" (
         for /f "tokens=2 delims=[]" %%a in ('findstr /r /c:"\[v[0-9]" docs\PATCH_NOTES.md') do (
             set "RAW_VER=%%a"
-            set "APP_VERSION=4.71.5"
+            set "APP_VERSION=4.71.6"
             goto :FOUND_VER
         )
     )
@@ -183,10 +183,10 @@ if not exist "main.cpp" goto :SELECT_BUILD_PROFILE
 echo [+] Compiling main.cpp with MSVC (x64 Release /O2 /MT)...
 if exist "version.rc" rc.exe /nologo version.rc >nul 2>&1
 if exist "version.res" (
-    cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp version.res /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
+    cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp version.res /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib credui.lib bcrypt.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
     del /f /q "version.res" >nul 2>&1
 ) else (
-    cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
+    cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib credui.lib bcrypt.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
 )
 if exist "main.obj" del /f /q "main.obj" >nul 2>&1
 if exist "main.exp" del /f /q "main.exp" >nul 2>&1
@@ -205,10 +205,10 @@ if not exist "main.cpp" goto :SELECT_BUILD_PROFILE
 echo [+] Compiling main.cpp with MinGW GCC (x64 Release -O3)...
 if exist "version.rc" windres version.rc -O coff -o version.res >nul 2>&1
 if exist "version.res" (
-    g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp version.res -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -static -static-libgcc -static-libstdc++
+    g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp version.res -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt -static -static-libgcc -static-libstdc++
     del /f /q "version.res" >nul 2>&1
 ) else (
-    g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -static -static-libgcc -static-libstdc++
+    g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt -static -static-libgcc -static-libstdc++
 )
 if exist "PurifyEngineCore.dll" (
     echo [SUCCESS] PurifyEngineCore.dll compiled successfully with MinGW!

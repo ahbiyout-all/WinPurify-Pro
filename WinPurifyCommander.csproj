@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Version>4.71.5</Version>
-    <AssemblyVersion>4.71.5.0</AssemblyVersion>
-    <FileVersion>4.71.5.0</FileVersion>
-    <InformationalVersion>4.71.5 (AhBiYout)</InformationalVersion>
+    <Version>4.71.6</Version>
+    <AssemblyVersion>4.71.6.0</AssemblyVersion>
+    <FileVersion>4.71.6.0</FileVersion>
+    <InformationalVersion>4.71.6 (AhBiYout)</InformationalVersion>
     <OutputType>WinExe</OutputType>
     <!-- Multi-Targeting / .NET 10 SDK & .NET 8 LTS Multi-TFM Support (Default: net8.0-windows;net10.0-windows) -->
     <TargetFrameworks Condition="'$(TargetFramework)' == ''">net8.0-windows;net10.0-windows</TargetFrameworks>

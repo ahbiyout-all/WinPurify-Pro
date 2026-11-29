@@ -2,6 +2,18 @@
 
 ---
 
+## 📌 [v4.71.6] - 2026-11-29 (🛠️ CI `build_dll.bat` `cmd.exe` 파싱 오류 `in was unexpected at this time` / Exit Code 255 수정 및 CRLF 강제화)
+
+### 🛠️ 1. `build_dll.bat` Windows `cmd.exe` 배치 파서 오류(Exit Code 255) 근본 수정 (`build_dll.bat`, `build.bat`, `.gitattributes`, `sync-version.js`)
+- **LF 줄바꿈 + `chcp 65001` + 중첩 `for/if` 파싱 충돌 해결 (`build_dll.bat`, `.gitattributes`)**:
+  - `build_dll.bat`이 Unix LF(`\n`) 줄바꿈으로 저장되어 Windows `cmd.exe`가 `if (...)` / `for (...)` 블록 파싱 및 탐색 중 줄 경계를 오인해 `in was unexpected at this time.` (Exit Code 255)으로 즉시 중단되던 문제를 수정.
+  - `.bat` / `.cmd` / `.ps1` / `.iss` 스크립트에 대해 `.gitattributes`(`eol=crlf`)와 `sync-version.js` 자동 CRLF(`\r\n`) 정규화를 적용해 Windows 환경 체크아웃 시 항상 CRLF를 보장.
+  - `if (...)` 내부의 중첩 `for /f` 백틱 실행 및 `for %%D in ("%ProgramFiles(x86)%" ...)` 구문을 제거하고, `vswhere.exe` 임시 파일 파싱과 평탄화된 `:SCAN_VS_ROOT` 서브루틴·`cd /d "%~dp0"` 복원·비제로 종료 코드 전파(`exit /b %FINAL_EXIT%`)로 재구성.
+- **`build.bat` 네이티브 링크 라이브러리 동기화 (`build.bat`)**:
+  - `build.bat`의 MSVC/MinGW 컴파일 명령에도 `credui.lib` / `bcrypt.lib`(`-lcredui -lbcrypt`)을 추가해 로컬 일괄 빌드 시 네이티브 DLL 링크 누락을 방지.
+
+---
+
 ## 📌 [v4.71.5] - 2026-11-29 (☑️ 앱 시작 시 전체 체크박스/대상 항목 기본 전체 해제 상태로 통일)
 
 ### ☑️ 1. 앱 기동 시 모든 최적화·인수인계·계정정화·원격관제 체크박스 기본 전체 해제 (`modules.manifest.json`, `Services/`, `ViewModels/`, `index.tsx`)
