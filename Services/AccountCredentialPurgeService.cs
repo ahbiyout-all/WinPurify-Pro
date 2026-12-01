@@ -145,9 +145,9 @@ namespace WinPurifyPro.Services
                     Name = "Microsoft Edge 브라우저 로그인 세션",
                     Category = "웹 브라우저",
                     IconEmoji = "🌐",
-                    Description = "Edge 브라우저 프로필에 저장된 자동 로그인 쿠키, Login Data(저장된 비밀번호), Token Service 및 브라우징 세션을 초기화합니다.",
-                    TechnicalPaths = @"%LOCALAPPDATA%\Microsoft\Edge\User Data\Default (Cookies, Login Data, Token Service, Sessions)",
-                    AssociatedProcessNames = new[] { "msedge" },
+                    Description = "Edge 브라우저 프로필(Default, Profile *, Guest) 및 Local State에 저장된 자동 로그인 쿠키, Login Data, Token Service 및 브라우징 세션을 완전 초기화합니다.",
+                    TechnicalPaths = @"%LOCALAPPDATA%\Microsoft\Edge\User Data\[Default, Profile *, Local State]",
+                    AssociatedProcessNames = new[] { "msedge", "msedgewebview2", "MicrosoftEdgeUpdate", "elevation_service", "browser_broker", "crashpad_handler" },
                     IsSelected = false
                 },
                 new AccountSessionTarget
@@ -156,9 +156,9 @@ namespace WinPurifyPro.Services
                     Name = "Google Chrome 브라우저 로그인 세션",
                     Category = "웹 브라우저",
                     IconEmoji = "⚡",
-                    Description = "Chrome 브라우저의 구글 계정 동기화 세션, 자동 로그인 쿠키, Login Data, Account 토큰을 초기화하여 모든 웹사이트에서 로그아웃합니다.",
-                    TechnicalPaths = @"%LOCALAPPDATA%\Google\Chrome\User Data\Default (Cookies, Login Data, Accounts, Sessions)",
-                    AssociatedProcessNames = new[] { "chrome" },
+                    Description = "Chrome 브라우저의 구글 계정 동기화 프로필(Default, Profile *, Guest), Local State, 자동 로그인 쿠키 및 Login Data를 완전 초기화하여 모든 프로필을 정리합니다.",
+                    TechnicalPaths = @"%LOCALAPPDATA%\Google\Chrome\User Data\[Default, Profile *, Local State]",
+                    AssociatedProcessNames = new[] { "chrome", "GoogleUpdate", "GoogleCrashHandler", "GoogleCrashHandler64", "elevation_service", "software_reporter_tool", "updater", "crashpad_handler" },
                     IsSelected = false
                 },
                 new AccountSessionTarget
@@ -381,33 +381,35 @@ namespace WinPurifyPro.Services
                             break;
 
                         case "edge":
-                            var edgeProfiles = EnumerateChromiumProfiles(Path.Combine(localAppData, "Microsoft", "Edge", "User Data"));
-                            if (edgeProfiles.Count > 0)
+                            var edgeUserData = Path.Combine(localAppData, "Microsoft", "Edge", "User Data");
+                            var edgeProfiles = EnumerateChromiumProfiles(edgeUserData);
+                            if (edgeProfiles.Count > 0 || File.Exists(Path.Combine(edgeUserData, "Local State")))
                             {
-                                int edgeFiles = 0;
+                                int edgeFiles = edgeProfiles.Count;
                                 foreach (var profDir in edgeProfiles)
                                 {
                                     if (File.Exists(Path.Combine(profDir, "Login Data"))) edgeFiles++;
                                     if (File.Exists(Path.Combine(profDir, "Network", "Cookies"))) edgeFiles++;
                                     if (Directory.Exists(Path.Combine(profDir, "Sessions"))) edgeFiles++;
                                 }
-                                if (edgeFiles > 0) details.Add($"{edgeProfiles.Count}개 프로필 세션/쿠키/LoginData {edgeFiles}건");
+                                details.Add($"{edgeProfiles.Count}개 프로필/세션/Local State");
                                 detectedCount = edgeFiles;
                             }
                             break;
 
                         case "chrome":
-                            var chromeProfiles = EnumerateChromiumProfiles(Path.Combine(localAppData, "Google", "Chrome", "User Data"));
-                            if (chromeProfiles.Count > 0)
+                            var chromeUserData = Path.Combine(localAppData, "Google", "Chrome", "User Data");
+                            var chromeProfiles = EnumerateChromiumProfiles(chromeUserData);
+                            if (chromeProfiles.Count > 0 || File.Exists(Path.Combine(chromeUserData, "Local State")))
                             {
-                                int chromeFiles = 0;
+                                int chromeFiles = chromeProfiles.Count;
                                 foreach (var profDir in chromeProfiles)
                                 {
                                     if (File.Exists(Path.Combine(profDir, "Login Data"))) chromeFiles++;
                                     if (File.Exists(Path.Combine(profDir, "Network", "Cookies"))) chromeFiles++;
                                     if (Directory.Exists(Path.Combine(profDir, "Sessions"))) chromeFiles++;
                                 }
-                                if (chromeFiles > 0) details.Add($"{chromeProfiles.Count}개 프로필 세션/쿠키/LoginData {chromeFiles}건");
+                                details.Add($"{chromeProfiles.Count}개 프로필/세션/Local State");
                                 detectedCount = chromeFiles;
                             }
                             break;
@@ -549,17 +551,22 @@ namespace WinPurifyPro.Services
                                 var runningProcs = Process.GetProcessesByName(procName);
                                 foreach (var p in runningProcs)
                                 {
-                                    try
+                                    using (p)
                                     {
-                                        p.Kill();
-                                        p.WaitForExit(1000);
+                                        try
+                                        {
+                                            p.Kill(true);
+                                            p.WaitForExit(1500);
+                                        }
+                                        catch { }
                                     }
-                                    catch { }
                                 }
+                                SafeExecuteCli($@"taskkill.exe /F /T /IM ""{procName}.exe"" >nul 2>&1");
                             }
                             catch { }
                         }
                     }
+                    System.Threading.Thread.Sleep(200);
                     progressLogger?.Invoke("[+] [Pre-Termination] 관련 프로세스 종료 완료.");
                 }
 
@@ -616,35 +623,37 @@ namespace WinPurifyPro.Services
 
                             case "edge":
                                 NativeEngineService.TryPurifyAppSession(4);
-                                foreach (var edgeProf in EnumerateChromiumProfiles(Path.Combine(localAppData, "Microsoft", "Edge", "User Data")))
+                                var edgeRoot = Path.Combine(localAppData, "Microsoft", "Edge", "User Data");
+                                foreach (var edgeProf in EnumerateChromiumProfiles(edgeRoot))
                                 {
-                                    SafeDeleteFile(Path.Combine(edgeProf, "Network", "Cookies"));
-                                    SafeDeleteFile(Path.Combine(edgeProf, "Network", "Cookies-journal"));
-                                    SafeDeleteFile(Path.Combine(edgeProf, "Login Data"));
-                                    SafeDeleteFile(Path.Combine(edgeProf, "Login Data-journal"));
-                                    SafeDeleteFile(Path.Combine(edgeProf, "Login Data For Account"));
-                                    SafeDeleteFile(Path.Combine(edgeProf, "Web Data"));
-                                    SafeDeleteFile(Path.Combine(edgeProf, "Token Service"));
-                                    SafeDeleteDirectory(Path.Combine(edgeProf, "Sessions"));
-                                    SafeDeleteDirectory(Path.Combine(edgeProf, "Session Storage"));
+                                    SafeDeleteDirectory(edgeProf);
                                 }
+                                SafeDeleteFile(Path.Combine(edgeRoot, "Local State"));
+                                SafeDeleteFile(Path.Combine(edgeRoot, "First Run"));
+                                SafeDeleteDirectory(Path.Combine(edgeRoot, "Snapshots"));
+                                SafeDeleteDirectory(Path.Combine(edgeRoot, "Web Applications"));
+                                SafeDeleteDirectory(Path.Combine(appData, "Microsoft", "Edge"));
+                                SafeDeleteDirectory(Path.Combine(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Edge Apps"));
+                                SafeExecuteCli(@"reg delete ""HKCU\Software\Microsoft\Edge\PreferenceMACs"" /f");
+                                FreshHandoverService.RefreshShellIcons();
                                 totalPurged++;
                                 break;
 
                             case "chrome":
                                 NativeEngineService.TryPurifyAppSession(5);
-                                foreach (var chromeProf in EnumerateChromiumProfiles(Path.Combine(localAppData, "Google", "Chrome", "User Data")))
+                                var chromeRoot = Path.Combine(localAppData, "Google", "Chrome", "User Data");
+                                foreach (var chromeProf in EnumerateChromiumProfiles(chromeRoot))
                                 {
-                                    SafeDeleteFile(Path.Combine(chromeProf, "Network", "Cookies"));
-                                    SafeDeleteFile(Path.Combine(chromeProf, "Network", "Cookies-journal"));
-                                    SafeDeleteFile(Path.Combine(chromeProf, "Login Data"));
-                                    SafeDeleteFile(Path.Combine(chromeProf, "Login Data-journal"));
-                                    SafeDeleteFile(Path.Combine(chromeProf, "Login Data For Account"));
-                                    SafeDeleteFile(Path.Combine(chromeProf, "Web Data"));
-                                    SafeDeleteDirectory(Path.Combine(chromeProf, "Accounts"));
-                                    SafeDeleteDirectory(Path.Combine(chromeProf, "Sessions"));
-                                    SafeDeleteDirectory(Path.Combine(chromeProf, "Session Storage"));
+                                    SafeDeleteDirectory(chromeProf);
                                 }
+                                SafeDeleteFile(Path.Combine(chromeRoot, "Local State"));
+                                SafeDeleteFile(Path.Combine(chromeRoot, "First Run"));
+                                SafeDeleteDirectory(Path.Combine(chromeRoot, "Snapshots"));
+                                SafeDeleteDirectory(Path.Combine(chromeRoot, "Web Applications"));
+                                SafeDeleteDirectory(Path.Combine(appData, "Google", "Chrome"));
+                                SafeDeleteDirectory(Path.Combine(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Chrome Apps"));
+                                SafeExecuteCli(@"reg delete ""HKCU\Software\Google\Chrome\PreferenceMACs"" /f");
+                                FreshHandoverService.RefreshShellIcons();
                                 totalPurged++;
                                 break;
 
@@ -909,7 +918,7 @@ namespace WinPurifyPro.Services
             {
                 if (Directory.Exists(path))
                 {
-                    Directory.Delete(path, true);
+                    FreshHandoverService.ForceDeleteDirectory(path, terminateLockers: false);
                 }
             }
             catch { }
@@ -940,8 +949,14 @@ namespace WinPurifyPro.Services
                 {
                     list.Add(dir);
                 }
+                foreach (var dir in Directory.GetDirectories(userDataRoot, "Person *"))
+                {
+                    list.Add(dir);
+                }
                 string guest = Path.Combine(userDataRoot, "Guest Profile");
                 if (Directory.Exists(guest)) list.Add(guest);
+                string sys = Path.Combine(userDataRoot, "System Profile");
+                if (Directory.Exists(sys)) list.Add(sys);
             }
             catch { }
             return list;

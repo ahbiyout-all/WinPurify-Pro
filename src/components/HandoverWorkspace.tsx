@@ -40,6 +40,7 @@ interface HandoverWorkspaceProps {
   progressState: HandoverProgressState | null;
   verification: HandoverVerificationSummary | null;
   isConfirmModalOpen: boolean;
+  showDetailTooltips?: boolean;
   onRescan: () => void;
   onApplyPreset: (preset: HandoverPresetMode) => void;
   onToggleProfile: (sid: string) => void;
@@ -70,6 +71,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   progressState,
   verification,
   isConfirmModalOpen,
+  showDetailTooltips = false,
   onRescan,
   onApplyPreset,
   onToggleProfile,
@@ -96,6 +98,32 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   const [newExPath, setNewExPath] = useState('');
   const [newExLabel, setNewExLabel] = useState('');
   const [confirmRebootInline, setConfirmRebootInline] = useState(false);
+  const [hoveredCardTooltip, setHoveredCardTooltip] = useState<{
+    x: number;
+    y: number;
+    placement: 'top' | 'bottom';
+    title: string;
+    badge?: string;
+    description: string;
+    metaLeft?: string;
+    metaRight?: string;
+  } | null>(null);
+
+  const showRowTooltip = (
+    e: React.MouseEvent<HTMLElement>,
+    payload: { title: string; badge?: string; description: string; metaLeft?: string; metaRight?: string }
+  ) => {
+    if (!showDetailTooltips) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const placement: 'top' | 'bottom' = rect.top < 170 ? 'bottom' : 'top';
+    const x = Math.min(Math.max(rect.left + rect.width / 2, 176), (typeof window !== 'undefined' ? window.innerWidth : 1280) - 176);
+    const y = placement === 'top' ? rect.top - 8 : rect.bottom + 8;
+    setHoveredCardTooltip({ x, y, placement, ...payload });
+  };
+
+  const hideRowTooltip = () => {
+    setHoveredCardTooltip(null);
+  };
 
   const isLight = theme === 'white' || theme === 'beige';
 
@@ -282,7 +310,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               disabled={isBusy}
               onClick={() => setIsExclusionModalOpen(true)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap transition cursor-pointer disabled:opacity-50 ${tokens.btnSecondary}`}
-              title="초기화 대상에서 영구 보존할 앱 또는 폴더 경로 예외 규칙을 관리합니다."
+              title={showDetailTooltips ? '초기화 대상에서 영구 보존할 앱 또는 폴더 경로 예외 규칙을 관리합니다.' : undefined}
             >
               <Shield className="w-3.5 h-3.5 text-sky-500" />
               <span>예외 관리 ({exclusions.length})</span>
@@ -293,7 +321,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               disabled={isBusy}
               onClick={onDeployToLanFleet}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap transition cursor-pointer disabled:opacity-50 ${tokens.btnSecondary}`}
-              title="작업실 LAN PC 전체에 새 사용자 클린 초기화 명령을 배포하고 PC별 검증 결과를 확인합니다."
+              title={showDetailTooltips ? '작업실 LAN PC 전체에 새 사용자 클린 초기화 명령을 배포하고 PC별 검증 결과를 확인합니다.' : undefined}
             >
               <Radio className="w-3.5 h-3.5" />
               <span>LAN PC 일괄 배포</span>
@@ -313,19 +341,58 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
 
         {/* Minimal 3-Metric Operational Strip (Zero Pills, Tabular Nums) */}
         <div className={`grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4 pt-4 border-t ${tokens.rowBorder}`}>
-          <div className="flex items-baseline justify-between sm:block">
+          <div
+            className="flex items-baseline justify-between sm:block cursor-default"
+            title={showDetailTooltips ? '현재 PC의 ProfileList 및 C:\\Users에서 탐지된 이전 사용자 프로필 계정 현황입니다.' : undefined}
+            onMouseEnter={e =>
+              showRowTooltip(e, {
+                title: '탐지된 이전 사용자 프로필',
+                badge: `${previousProfilesCount} 계정`,
+                description: '현재 PC의 ProfileList 레지스트리 및 C:\\Users 경로에서 탐지된 이전 사용자 계정 프로필 현황입니다.',
+                metaLeft: '대상: C:\\Users\\*',
+                metaRight: `선택됨: ${selectedProfilesCount}개`
+              })
+            }
+            onMouseLeave={hideRowTooltip}
+          >
             <span className={`text-[12px] font-medium ${tokens.muted}`}>탐지된 이전 사용자 프로필</span>
             <div className={`text-[22px] font-semibold tabular-nums font-mono mt-0.5 ${previousProfilesCount > 0 ? tokens.accentRed : tokens.accentGreen}`}>
               {previousProfilesCount} <span className={`text-xs font-sans font-normal ${tokens.muted}`}>계정 (선택 {selectedProfilesCount})</span>
             </div>
           </div>
-          <div className="flex items-baseline justify-between sm:block">
+          <div
+            className="flex items-baseline justify-between sm:block cursor-default"
+            title={showDetailTooltips ? '브라우저, 메신저, 개발/AI 도구 및 OS 자격 증명 저장소에서 탐지된 로그인 흔적 영역입니다.' : undefined}
+            onMouseEnter={e =>
+              showRowTooltip(e, {
+                title: '탐지된 로그인·앱·OS 자격 흔적',
+                badge: `${activeArtifactsCount} 영역`,
+                description: '웹 브라우저 세션, 메신저·업무 앱, AI/개발 도구 토큰, Windows 자격 증명 관리자 등에서 탐지된 잔여 흔적입니다.',
+                metaLeft: `보존 예외: ${exclusions.length}건`,
+                metaRight: `선택됨: ${selectedArtifactsCount}건`
+              })
+            }
+            onMouseLeave={hideRowTooltip}
+          >
             <span className={`text-[12px] font-medium ${tokens.muted}`}>탐지된 로그인·앱·OS 자격 흔적</span>
             <div className={`text-[22px] font-semibold tabular-nums font-mono mt-0.5 ${activeArtifactsCount > 0 ? tokens.accentAmber : tokens.accentGreen}`}>
               {activeArtifactsCount} <span className={`text-xs font-sans font-normal ${tokens.muted}`}>영역 (선택 {selectedArtifactsCount} · 보존 예외 {exclusions.length})</span>
             </div>
           </div>
-          <div className="flex items-baseline justify-between sm:block">
+          <div
+            className="flex items-baseline justify-between sm:block cursor-default"
+            title={showDetailTooltips ? '선택된 프로필 및 세션 캐시를 모두 소거했을 때 확보되는 디스크 공간 합계입니다.' : undefined}
+            onMouseEnter={e =>
+              showRowTooltip(e, {
+                title: '회수 예정 공간 (선택 합계)',
+                badge: formatBytesReadable(selectedReclaimBytes),
+                description: '선택된 이전 사용자 프로필 폴더, 앱 캐시, 브라우저 데이터 및 개인 폴더를 정리할 때 즉시 확보되는 예상 디스크 용량입니다.',
+                metaLeft: `선택 프로필 ${selectedProfilesCount}개 · 영역 ${selectedArtifactsCount}건`,
+                metaRight: formatBytesReadable(selectedReclaimBytes)
+              })
+            }
+            onMouseLeave={hideRowTooltip}
+          >
             <span className={`text-[12px] font-medium ${tokens.muted}`}>회수 예정 공간 (선택 합계)</span>
             <div className={`text-[22px] font-semibold tabular-nums font-mono mt-0.5 ${tokens.accentGreen}`}>
               {formatBytesReadable(selectedReclaimBytes)}
@@ -510,9 +577,21 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              { id: 'PreviousUsersAndSessions', label: '이전 사용자 + 모든 로그인 (권장)' },
-              { id: 'SessionsOnly', label: '로그인·자격증명만 로그아웃' },
-              { id: 'FullMachineReset', label: '현재 계정 개인폴더 포함 전체' }
+              {
+                id: 'PreviousUsersAndSessions',
+                label: '이전 사용자 + 모든 로그인 (권장)',
+                desc: '이전 사용자 계정 전체와 Chrome/Edge/Whale/Firefox/메신저/오피스 로그인 세션 및 자격 증명을 모두 선택합니다.'
+              },
+              {
+                id: 'SessionsOnly',
+                label: '로그인·자격증명만 로그아웃',
+                desc: 'Windows 계정은 보존하고 모든 브라우저·앱 로그인 토큰 및 자격 증명만 일괄 로그아웃합니다.'
+              },
+              {
+                id: 'FullMachineReset',
+                label: '현재 계정 개인폴더 포함 전체',
+                desc: '현재 계정의 바탕화면·문서·다운로드 개인 폴더까지 포함해 새 PC 수준으로 완전 초기화합니다.'
+              }
             ] as const
           ).map(item => {
             const active = preset === item.id;
@@ -522,6 +601,17 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 type="button"
                 disabled={isBusy}
                 onClick={() => onApplyPreset(item.id)}
+                title={showDetailTooltips ? item.desc : undefined}
+                onMouseEnter={e =>
+                  showRowTooltip(e, {
+                    title: item.label,
+                    badge: active ? '적용됨' : '인수인계 정책',
+                    description: item.desc,
+                    metaLeft: `모드: ${item.id}`,
+                    metaRight: '클릭하여 일괄 선택'
+                  })
+                }
+                onMouseLeave={hideRowTooltip}
                 className={`px-3 py-1.5 rounded-md text-xs font-semibold border whitespace-nowrap transition cursor-pointer disabled:opacity-50 ${
                   active
                     ? isLight
@@ -560,7 +650,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
             <span className={`text-[11px] font-mono tabular-nums ${tokens.muted}`}>{profiles.length}건</span>
           </div>
 
-          <div className="max-h-[420px] overflow-y-auto">
+          <div className="max-h-[420px] overflow-y-auto" onScroll={hideRowTooltip}>
             {phase === 'scanning' ? (
               <div className="p-4 space-y-2.5">
                 {[1, 2, 3].map(idx => (
@@ -577,6 +667,17 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 return (
                   <div
                     key={p.sid}
+                    title={showDetailTooltips ? `${p.username} (${p.accountType}): ${p.statusText} | ${p.profilePath}` : undefined}
+                    onMouseEnter={e =>
+                      showRowTooltip(e, {
+                        title: p.username,
+                        badge: p.accountType,
+                        description: p.statusText,
+                        metaLeft: p.profilePath,
+                        metaRight: p.isSystemProtected ? '보호됨' : formatBytesReadable(p.estimatedBytes)
+                      })
+                    }
+                    onMouseLeave={hideRowTooltip}
                     onClick={() => !locked && !isBusy && onToggleProfile(p.sid)}
                     className={`px-4 py-2.5 flex items-center gap-3 border-b last:border-b-0 ${tokens.rowBorder} ${
                       locked ? 'opacity-65 cursor-not-allowed' : `cursor-pointer ${tokens.rowHover}`
@@ -601,7 +702,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                         <span className="font-mono tabular-nums shrink-0">{p.lastUsedTimeText}</span>
                       </div>
                       <div className={`text-[11px] mt-0.5 ${p.isSystemProtected ? tokens.accentGreen : tokens.muted}`}>
-                        {p.accountType} · {p.statusText}
+                        {p.accountType}
                       </div>
                     </div>
                   </div>
@@ -668,7 +769,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="max-h-[420px] overflow-y-auto">
+          <div className="max-h-[420px] overflow-y-auto" onScroll={hideRowTooltip}>
             {phase === 'scanning' ? (
               <div className="p-4 space-y-2">
                 {[1, 2, 3, 4, 5].map(idx => (
@@ -699,6 +800,17 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                     return (
                       <tr
                         key={item.artifactId}
+                        title={showDetailTooltips ? `${item.title}: ${item.description}` : undefined}
+                        onMouseEnter={e =>
+                          showRowTooltip(e, {
+                            title: item.title,
+                            badge: item.categoryLabel,
+                            description: item.description,
+                            metaLeft: `${item.userScope} · ${item.targetPathsSummary}`,
+                            metaRight: formatBytesReadable(item.estimatedBytes)
+                          })
+                        }
+                        onMouseLeave={hideRowTooltip}
                         onClick={() => setInspectedArtifactId(isInspected ? null : item.artifactId)}
                         className={`border-b last:border-b-0 ${tokens.rowBorder} ${
                           isInspected
@@ -745,7 +857,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                               setInspectedArtifactId(isInspected ? null : item.artifactId);
                             }}
                             className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] whitespace-nowrap cursor-pointer ${tokens.btnSecondary}`}
-                            title="실제 파일 경로 및 잠금 프로세스 힌트 상세 보기"
+                            title={showDetailTooltips ? '실제 파일 경로 및 잠금 프로세스 힌트 상세 보기' : undefined}
                           >
                             <Eye className="w-3 h-3" />
                           </button>
@@ -767,7 +879,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
             <div>
               <div className="text-[13px] font-semibold">{inspectedArtifact.title}</div>
               <div className={`text-xs mt-0.5 ${tokens.muted}`}>
-                {inspectedArtifact.categoryLabel} · 범위: {inspectedArtifact.userScope} · {inspectedArtifact.description}
+                {inspectedArtifact.categoryLabel} · 범위: {inspectedArtifact.userScope}{showDetailTooltips && inspectedArtifact.description ? ` · ${inspectedArtifact.description}` : ''}
               </div>
             </div>
 
@@ -894,7 +1006,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               </label>
             </div>
 
-            <div className={`flex items-center justify-between pt-3 border-t ${tokens.rowBorder}`}>
+            <div className={`flex flex-wrap items-center justify-between gap-2 pt-3 border-t ${tokens.rowBorder}`}>
               <span className={`inline-flex items-center gap-1.5 text-[11px] ${tokens.muted}`}>
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
                 <span>비파괴 스캔 후 명시적 1-Click 승인</span>
@@ -902,7 +1014,23 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={onCloseConfirmModal}
+                  onClick={() => {
+                    setTerminateProcesses(true);
+                    setCreateSafepoint(true);
+                    setSchedulePendingReboot(true);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
+                >
+                  기본값 복원
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTerminateProcesses(true);
+                    setCreateSafepoint(true);
+                    setSchedulePendingReboot(true);
+                    onCloseConfirmModal();
+                  }}
                   className={`px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
                 >
                   취소
@@ -936,7 +1064,11 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setIsExclusionModalOpen(false)}
+                onClick={() => {
+                  setNewExPath('');
+                  setNewExLabel('');
+                  setIsExclusionModalOpen(false);
+                }}
                 className={`p-1.5 rounded border cursor-pointer ${tokens.btnSecondary}`}
               >
                 <X className="w-4 h-4" />
@@ -1004,16 +1136,63 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => setIsExclusionModalOpen(false)}
+                onClick={() => {
+                  setNewExPath('');
+                  setNewExLabel('');
+                  if (exclusions.length > 0) {
+                    onSaveExclusions([]);
+                  }
+                }}
+                className={`px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
+              >
+                기본값 복원 (예외 초기화)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewExPath('');
+                  setNewExLabel('');
+                  setIsExclusionModalOpen(false);
+                }}
                 className={`px-4 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
               >
                 닫기
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {showDetailTooltips && hoveredCardTooltip && (
+        <div
+          style={{
+            left: `${hoveredCardTooltip.x}px`,
+            top: `${hoveredCardTooltip.y}px`,
+            transform: hoveredCardTooltip.placement === 'top' ? 'translate(-50%, -100%)' : 'translate(-50%, 0)'
+          }}
+          className={`pointer-events-none fixed z-[9999] w-80 p-3 rounded-xl border shadow-2xl backdrop-blur-md ${
+            isLight
+              ? 'bg-white/95 border-sky-400/70 text-slate-900'
+              : 'bg-slate-950/95 border-sky-500/70 text-slate-100'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-700/40 mb-1.5">
+            <div className="font-bold text-xs truncate">{hoveredCardTooltip.title}</div>
+            {hoveredCardTooltip.badge && (
+              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded border border-sky-500/40 bg-sky-500/15 text-sky-400 shrink-0">
+                {hoveredCardTooltip.badge}
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] opacity-90 leading-relaxed mb-2 font-normal">{hoveredCardTooltip.description}</p>
+          {(hoveredCardTooltip.metaLeft || hoveredCardTooltip.metaRight) && (
+            <div className="flex items-center justify-between gap-2 text-[10px] opacity-80 pt-1.5 border-t border-slate-700/40">
+              <span className="truncate font-mono">{hoveredCardTooltip.metaLeft}</span>
+              <span className="font-bold shrink-0">{hoveredCardTooltip.metaRight}</span>
+            </div>
+          )}
         </div>
       )}
     </div>

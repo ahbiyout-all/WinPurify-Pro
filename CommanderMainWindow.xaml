@@ -7,7 +7,7 @@
         xmlns:vm="clr-namespace:WinPurifyPro.ViewModels"
         xmlns:conv="clr-namespace:WinPurifyPro.Converters"
         mc:Ignorable="d"
-        Title="WinPurify Pro Central Commander Console v4.71.6 (Fleet Management)"
+        Title="WinPurify Pro Central Commander Console v4.72.0 (Fleet Management)"
         Height="820" Width="1280"
         MinHeight="600" MinWidth="1050"
         WindowStartupLocation="CenterScreen"
@@ -117,6 +117,37 @@
                     <Setter Property="Background" Value="#3B82F6" />
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <Style x:Key="CommanderTooltipToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="#0F172A" />
+            <Setter Property="Foreground" Value="#94A3B8" />
+            <Setter Property="BorderBrush" Value="#334155" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="toggleBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="toggleBorder" Property="Background" Value="#082F49" />
+                                <Setter TargetName="toggleBorder" Property="BorderBrush" Value="#38BDF8" />
+                                <Setter Property="Foreground" Value="#38BDF8" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="0.9" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="BatchActionPurgeBtn" TargetType="Button" BasedOn="{StaticResource ActionPrimaryBtn}">
@@ -418,7 +449,7 @@
                         <TextBlock Text="Standalone Fleet Console" FontSize="10" FontWeight="Bold" Foreground="#93C5FD" />
                     </Border>
                     <Border Background="#4C1D95" CornerRadius="4" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="v4.71.6" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE" />
+                        <TextBlock Text="v4.72.0" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE" />
                     </Border>
                 </StackPanel>
 
@@ -455,7 +486,12 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal">
-                        <Button Content="{Binding AgentButtonText}" Style="{StaticResource ActionPrimaryBtn}" Background="{Binding AgentButtonBackground}" Command="{Binding ToggleAgentServerCommand}" Margin="0,0,8,0" ToolTip="로컬 에이전트 수신 포트(TCP:9870) 가동/중지 전환" />
+                        <ToggleButton Style="{StaticResource CommanderTooltipToggleStyle}"
+                                      IsChecked="{Binding IsDetailTooltipEnabled, Mode=TwoWay}"
+                                      Content="💬 상세 설명 툴팁"
+                                      Margin="0,0,8,0"
+                                      ToolTip="활성화 시 각 PC 노드 카드와 제어 버튼에 마우스를 올리면 상세 설명 툴팁이 표시됩니다." />
+                        <Button Content="{Binding AgentButtonText}" Style="{StaticResource ActionPrimaryBtn}" Background="{Binding AgentButtonBackground}" Command="{Binding ToggleAgentServerCommand}" Margin="0,0,8,0" ToolTip="로컬 에이전트 수신 포트(TCP:9870) 가동/중지 전환" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" />
                         <Button Content="🔍 UDP 노드 자동 탐색" Style="{StaticResource ActionPrimaryBtn}" Command="{Binding DiscoverNodesCommand}" Margin="0,0,8,0" />
                         <Button Content="🔄 텔레메트리 갱신" Height="36" Padding="12,0" Background="#1E293B" Foreground="#CBD5E1" FontWeight="Bold" FontSize="12" BorderThickness="0" Cursor="Hand" Command="{Binding RefreshTelemetryCommand}" />
                     </StackPanel>
@@ -468,7 +504,28 @@
                     <ItemsControl ItemsSource="{Binding RemoteNodes}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,10">
+                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,10"
+                                        ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                    <Border.ToolTip>
+                                        <ToolTip Background="#0F172A" BorderBrush="#38BDF8" BorderThickness="1" Padding="12,10" HasDropShadow="True">
+                                            <StackPanel MaxWidth="360">
+                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                    <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="#F8FAFC" FontSize="12.5" Margin="0,0,6,0" />
+                                                    <Border Background="#1E293B" CornerRadius="4" Padding="5,1">
+                                                        <TextBlock Text="{Binding GroupName}" FontSize="9.5" Foreground="#38BDF8" FontWeight="Bold" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" LineHeight="16" Margin="0,0,0,6">
+                                                    <Run Text="원격 엔드포인트 " /><Run Text="{Binding IpAddress, Mode=OneWay}" /><Run Text=" (" /><Run Text="{Binding SecurityBadge, Mode=OneWay}" /><Run Text=") — CPU " /><Run Text="{Binding CpuUsage, StringFormat='{}{0:F0}%', Mode=OneWay}" /><Run Text=", RAM " /><Run Text="{Binding RamText, Mode=OneWay}" /><Run Text=", 디스크 여유 " /><Run Text="{Binding DiskText, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <Separator Background="#334155" Margin="0,0,0,6" />
+                                                <TextBlock FontSize="10" Foreground="#F59E0B" FontWeight="Bold">
+                                                    <Run Text="최적화 점수: " /><Run Text="{Binding OptimizationScore, Mode=OneWay}" /><Run Text="점 · 상태: " /><Run Text="{Binding LastSeen, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </ToolTip>
+                                    </Border.ToolTip>
                                     <Border.ContextMenu>
                                         <ContextMenu Background="#0F172A" BorderBrush="#334155" BorderThickness="1">
                                             <MenuItem Header="📁 이 PC 기본 프로필(Default) 복제 배포" Command="{Binding DataContext.SingleNodeProfileSyncCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Foreground="#C084FC" FontWeight="Bold" />
@@ -532,21 +589,21 @@
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                            <Button Content="⚡ RAM" ToolTip="해당 PC 물리 RAM 압축" Height="26" Padding="6,0" Background="#0284C7" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
+                                            <Button Content="⚡ RAM" ToolTip="해당 PC 물리 RAM 압축" ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}" Height="26" Padding="6,0" Background="#0284C7" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
                                                     Command="{Binding DataContext.SingleNodeRamCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
-                                            <Button Content="🧹 퀵정화" ToolTip="해당 PC 고속 유지보수" Height="26" Padding="6,0" Background="#059669" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
+                                            <Button Content="🧹 퀵정화" ToolTip="해당 PC 고속 유지보수" ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}" Height="26" Padding="6,0" Background="#059669" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
                                                     Command="{Binding DataContext.SingleNodeQuickCleanCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
-                                            <Button Content="🔐 계정" ToolTip="해당 PC 통합 계정 &amp; 세션 토큰 정화 (Zero-Trace 강제 로그아웃)" Height="26" Padding="6,0" Background="#991B1B" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
+                                            <Button Content="🔐 계정" ToolTip="해당 PC 통합 계정 &amp; 세션 토큰 정화 (Zero-Trace 강제 로그아웃)" ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}" Height="26" Padding="6,0" Background="#991B1B" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
                                                     Command="{Binding DataContext.SingleNodeAccountPurgeCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
-                                            <Button Content="✨ 특수" ToolTip="원격 특수 기능 허브 (프로필 복제/브라우저 초기화/포렌식 파쇄)" Height="26" Padding="6,0" Background="#7E22CE" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
+                                            <Button Content="✨ 특수" ToolTip="원격 특수 기능 허브 (프로필 복제/브라우저 초기화/포렌식 파쇄)" ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}" Height="26" Padding="6,0" Background="#7E22CE" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
                                                     Command="{Binding DataContext.OpenSpecialOpsModalCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
-                                            <Button Content="🚀 부스트" ToolTip="게이밍 우선순위 최적화" Height="26" Padding="6,0" Background="#D97706" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
+                                            <Button Content="🚀 부스트" ToolTip="게이밍 우선순위 최적화" ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}" Height="26" Padding="6,0" Background="#D97706" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
                                                     Command="{Binding DataContext.SingleNodeGameBoostCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
-                                            <Button Content="↩ 롤백" ToolTip="해당 PC 세이프포인트(백업 레지스트리) 복원" Height="26" Padding="6,0" Background="#6D28D9" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
+                                            <Button Content="↩ 롤백" ToolTip="해당 PC 세이프포인트(백업 레지스트리) 복원" ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}" Height="26" Padding="6,0" Background="#6D28D9" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
                                                     Command="{Binding DataContext.SingleNodeRollbackCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
-                                            <Button Content="🔄" ToolTip="원격 안전 재부팅 (/r /f /t 3)" Height="26" Padding="6,0" Background="#334155" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
+                                            <Button Content="🔄" ToolTip="원격 안전 재부팅 (/r /f /t 3)" ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}" Height="26" Padding="6,0" Background="#334155" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,4,0"
                                                     Command="{Binding DataContext.SingleNodeRebootCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
-                                            <Button Content="🛑" ToolTip="원격 윈도우 강제 종료 (/s /f /t 3)" Height="26" Padding="6,0" Background="#7F1D1D" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,8,0"
+                                            <Button Content="🛑" ToolTip="원격 윈도우 강제 종료 (/s /f /t 3)" ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}" Height="26" Padding="6,0" Background="#7F1D1D" Foreground="White" FontSize="11" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand" Margin="0,0,8,0"
                                                     Command="{Binding DataContext.SingleNodeShutdownCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                             <Border Background="#064E3B" CornerRadius="4" Padding="6,3" VerticalAlignment="Center" Margin="0,0,6,0">
                                                 <StackPanel Orientation="Horizontal">
@@ -554,7 +611,7 @@
                                                     <TextBlock Text="ONLINE" FontSize="10" FontWeight="Bold" Foreground="#34D399" />
                                                 </StackPanel>
                                             </Border>
-                                            <Button Content="✕" ToolTip="관제 목록에서 제외" Height="22" Width="22" Background="#1E293B" Foreground="#94A3B8" FontSize="10" BorderThickness="0" Cursor="Hand"
+                                            <Button Content="✕" ToolTip="관제 목록에서 제외" ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}" Height="22" Width="22" Background="#1E293B" Foreground="#94A3B8" FontSize="10" BorderThickness="0" Cursor="Hand"
                                                     Command="{Binding DataContext.RemoveNodeCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                         </StackPanel>
                                     </Grid>
@@ -827,6 +884,8 @@
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
@@ -838,14 +897,21 @@
                                         </Style>
                                     </Button.Resources>
                                 </Button>
-                                <Button Grid.Column="2" Content="취소" Height="34" Padding="14,0" Background="#334155" Foreground="#E2E8F0" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding CloseScheduleModalCommand}" Margin="0,0,8,0">
+                                <Button Grid.Column="2" Content="🔄 기본값 복원" Height="34" Padding="12,0" Background="#1E293B" Foreground="#CBD5E1" FontWeight="SemiBold" FontSize="11" BorderBrush="#475569" BorderThickness="1" Cursor="Hand" Command="{Binding ResetScheduleDefaultsCommand}">
                                     <Button.Resources>
                                         <Style TargetType="Border">
                                             <Setter Property="CornerRadius" Value="6" />
                                         </Style>
                                     </Button.Resources>
                                 </Button>
-                                <Button Grid.Column="3" Content="🚀 선택 노드에 스케줄러 일괄 배포" Height="34" Padding="16,0" Background="#2563EB" Foreground="#FFFFFF" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding BatchDeployScheduleCommand}">
+                                <Button Grid.Column="4" Content="취소" Height="34" Padding="14,0" Background="#334155" Foreground="#E2E8F0" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding CloseScheduleModalCommand}" Margin="0,0,8,0">
+                                    <Button.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="CornerRadius" Value="6" />
+                                        </Style>
+                                    </Button.Resources>
+                                </Button>
+                                <Button Grid.Column="5" Content="🚀 선택 노드에 스케줄러 일괄 배포" Height="34" Padding="16,0" Background="#2563EB" Foreground="#FFFFFF" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding BatchDeployScheduleCommand}">
                                     <Button.Resources>
                                         <Style TargetType="Border">
                                             <Setter Property="CornerRadius" Value="6" />
@@ -896,33 +962,33 @@
                             <!-- Purge Scenario Presets -->
                             <TextBlock Text="원격 정화 시나리오 프리셋 선택" FontSize="12" FontWeight="Bold" Foreground="#E2E8F0" Margin="0,0,0,8" />
                             <StackPanel Margin="0,0,0,14">
-                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
-                                    <RadioButton Content="🏢 사무실 / 업무용 PC 반납 (Workplace)" GroupName="AccountPurgePreset" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" IsChecked="{Binding AccountPurgeScenario, Converter={StaticResource EqToBool}, ConverterParameter=workplace, Mode=TwoWay}">
-                                        <RadioButton.ToolTip>
-                                            <TextBlock Text="Teams, Slack, KakaoTalk, Outlook, MS 365, Notion, Zoom, 웹 브라우저 업무 세션 강제 로그아웃" />
-                                        </RadioButton.ToolTip>
-                                    </RadioButton>
+                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6"
+                                        ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                    <Border.ToolTip>
+                                        <TextBlock Text="Teams, Slack, KakaoTalk, Outlook, MS 365, Notion, Zoom, 웹 브라우저 업무 세션 강제 로그아웃" />
+                                    </Border.ToolTip>
+                                    <RadioButton Content="🏢 사무실 / 업무용 PC 반납 (Workplace)" GroupName="AccountPurgePreset" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" IsChecked="{Binding AccountPurgeScenario, Converter={StaticResource EqToBool}, ConverterParameter=workplace, Mode=TwoWay}" />
                                 </Border>
-                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
-                                    <RadioButton Content="💥 PC 양도 / 재배치 / 판매 (Zero-Trace Full)" GroupName="AccountPurgePreset" Foreground="#F43F5E" FontSize="11" FontWeight="Bold" IsChecked="{Binding AccountPurgeScenario, Converter={StaticResource EqToBool}, ConverterParameter=full, Mode=TwoWay}">
-                                        <RadioButton.ToolTip>
-                                            <TextBlock Text="15개 전체 타깃 영구 파쇄 (Windows 자격증명, 웹브라우저 세션/암호, 원격제어, 메신저, 클라우드, 개발자 토큰)" />
-                                        </RadioButton.ToolTip>
-                                    </RadioButton>
+                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6"
+                                        ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                    <Border.ToolTip>
+                                        <TextBlock Text="15개 전체 타깃 영구 파쇄 (Windows 자격증명, 웹브라우저 세션/암호, 원격제어, 메신저, 클라우드, 개발자 토큰)" />
+                                    </Border.ToolTip>
+                                    <RadioButton Content="💥 PC 양도 / 재배치 / 판매 (Zero-Trace Full)" GroupName="AccountPurgePreset" Foreground="#F43F5E" FontSize="11" FontWeight="Bold" IsChecked="{Binding AccountPurgeScenario, Converter={StaticResource EqToBool}, ConverterParameter=full, Mode=TwoWay}" />
                                 </Border>
-                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6">
-                                    <RadioButton Content="🌐 공용 PC / 교육장 / PC방 이용 후 정리 (Public)" GroupName="AccountPurgePreset" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" IsChecked="{Binding AccountPurgeScenario, Converter={StaticResource EqToBool}, ConverterParameter=public, Mode=TwoWay}">
-                                        <RadioButton.ToolTip>
-                                            <TextBlock Text="Chrome, Edge, Whale 등 모든 웹브라우저 세션/자동완성/암호, 메신저, 게임 런처 토큰 정리" />
-                                        </RadioButton.ToolTip>
-                                    </RadioButton>
+                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,6"
+                                        ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                    <Border.ToolTip>
+                                        <TextBlock Text="Chrome, Edge, Whale 등 모든 웹브라우저 세션/자동완성/암호, 메신저, 게임 런처 토큰 정리" />
+                                    </Border.ToolTip>
+                                    <RadioButton Content="🌐 공용 PC / 교육장 / PC방 이용 후 정리 (Public)" GroupName="AccountPurgePreset" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" IsChecked="{Binding AccountPurgeScenario, Converter={StaticResource EqToBool}, ConverterParameter=public, Mode=TwoWay}" />
                                 </Border>
-                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8">
-                                    <RadioButton Content="💻 개발자 / 보안 감사 점검 (Developer)" GroupName="AccountPurgePreset" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" IsChecked="{Binding AccountPurgeScenario, Converter={StaticResource EqToBool}, ConverterParameter=developer, Mode=TwoWay}">
-                                        <RadioButton.ToolTip>
-                                            <TextBlock Text="GitHub, SSH 키, AWS/GCP CLI, npm/NuGet 토큰, VS Code 설정 동기화 토큰 일괄 제거" />
-                                        </RadioButton.ToolTip>
-                                    </RadioButton>
+                                <Border Background="#131D31" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="12,8"
+                                        ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                    <Border.ToolTip>
+                                        <TextBlock Text="GitHub, SSH 키, AWS/GCP CLI, npm/NuGet 토큰, VS Code 설정 동기화 토큰 일괄 제거" />
+                                    </Border.ToolTip>
+                                    <RadioButton Content="💻 개발자 / 보안 감사 점검 (Developer)" GroupName="AccountPurgePreset" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" IsChecked="{Binding AccountPurgeScenario, Converter={StaticResource EqToBool}, ConverterParameter=developer, Mode=TwoWay}" />
                                 </Border>
                             </StackPanel>
 
@@ -937,18 +1003,26 @@
                             <!-- Action Buttons -->
                             <Grid>
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Button Grid.Column="1" Content="취소" Height="34" Padding="14,0" Background="#334155" Foreground="#E2E8F0" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding CloseAccountPurgeModalCommand}" Margin="0,0,8,0">
+                                <Button Grid.Column="0" Content="🔄 기본값 복원" Height="34" Padding="12,0" Background="#1E293B" Foreground="#CBD5E1" FontWeight="SemiBold" FontSize="11" BorderBrush="#475569" BorderThickness="1" Cursor="Hand" Command="{Binding ResetAccountPurgeDefaultsCommand}">
                                     <Button.Resources>
                                         <Style TargetType="Border">
                                             <Setter Property="CornerRadius" Value="6" />
                                         </Style>
                                     </Button.Resources>
                                 </Button>
-                                <Button Grid.Column="2" Content="⚡ 선택 노드 계정 &amp; 세션 일괄 정화 실행" Height="34" Padding="16,0" Background="#DC2626" Foreground="#FFFFFF" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding BatchAccountPurgeCommand}">
+                                <Button Grid.Column="2" Content="취소" Height="34" Padding="14,0" Background="#334155" Foreground="#E2E8F0" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding CloseAccountPurgeModalCommand}" Margin="0,0,8,0">
+                                    <Button.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="CornerRadius" Value="6" />
+                                        </Style>
+                                    </Button.Resources>
+                                </Button>
+                                <Button Grid.Column="3" Content="⚡ 선택 노드 계정 &amp; 세션 일괄 정화 실행" Height="34" Padding="16,0" Background="#DC2626" Foreground="#FFFFFF" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding BatchAccountPurgeCommand}">
                                     <Button.Resources>
                                         <Style TargetType="Border">
                                             <Setter Property="CornerRadius" Value="6" />
@@ -1155,6 +1229,8 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Border Grid.Column="0" Background="#1E1B4B" CornerRadius="6" Padding="10,6" HorizontalAlignment="Left">
                                     <StackPanel Orientation="Horizontal">
@@ -1162,7 +1238,14 @@
                                         <TextBlock Text="{Binding SelectedNodesCount, StringFormat=' 온라인 PC {0}대'}" FontSize="11" FontWeight="Bold" Foreground="#A78BFA" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Border>
-                                <Button Grid.Column="1" Content="닫기" Height="32" Padding="16,0" Background="#334155" Foreground="#E2E8F0" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding CloseSpecialOpsModalCommand}">
+                                <Button Grid.Column="1" Content="🔄 기본값 복원" Height="32" Padding="12,0" Background="#1E293B" Foreground="#CBD5E1" FontWeight="SemiBold" FontSize="11" BorderBrush="#475569" BorderThickness="1" Cursor="Hand" Command="{Binding ResetSpecialOpsDefaultsCommand}">
+                                    <Button.Resources>
+                                        <Style TargetType="Border">
+                                            <Setter Property="CornerRadius" Value="6" />
+                                        </Style>
+                                    </Button.Resources>
+                                </Button>
+                                <Button Grid.Column="3" Content="닫기" Height="32" Padding="16,0" Background="#334155" Foreground="#E2E8F0" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" Command="{Binding CloseSpecialOpsModalCommand}">
                                     <Button.Resources>
                                         <Style TargetType="Border">
                                             <Setter Property="CornerRadius" Value="6" />

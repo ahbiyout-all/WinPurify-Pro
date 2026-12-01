@@ -559,6 +559,51 @@ const App: React.FC = () => {
   const currentTheme = themeStyles[theme];
 
   const [activeWorkspace, setActiveWorkspace] = useState<'handover' | 'modules'>('handover');
+  const [showDetailTooltips, setShowDetailTooltips] = useState<boolean>(false);
+  const [hoveredCardTooltip, setHoveredCardTooltip] = useState<{
+    x: number;
+    y: number;
+    placement: 'top' | 'bottom';
+    title: string;
+    badge?: string;
+    badgeClass?: string;
+    description: string;
+    metaLeft?: string;
+    metaRight?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!showDetailTooltips) {
+      setHoveredCardTooltip(null);
+    }
+  }, [showDetailTooltips]);
+
+  const showCardTooltip = (
+    e: React.MouseEvent<HTMLElement>,
+    payload: {
+      title: string;
+      badge?: string;
+      badgeClass?: string;
+      description: string;
+      metaLeft?: string;
+      metaRight?: string;
+    }
+  ) => {
+    if (!showDetailTooltips) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const placement: 'top' | 'bottom' = rect.top < 175 ? 'bottom' : 'top';
+    const x = Math.min(
+      Math.max(rect.left + rect.width / 2, 176),
+      (typeof window !== 'undefined' ? window.innerWidth : 1280) - 176
+    );
+    const y = placement === 'top' ? rect.top - 8 : rect.bottom + 8;
+    setHoveredCardTooltip({ x, y, placement, ...payload });
+  };
+
+  const hideCardTooltip = () => {
+    setHoveredCardTooltip(null);
+  };
+
   const [handoverPhase, setHandoverPhase] = useState<HandoverScanPhase>('idle');
   const [hasAppliedHandoverPreset, setHasAppliedHandoverPreset] = useState<boolean>(false);
   const [handoverPreset, setHandoverPreset] = useState<HandoverPresetMode>('PreviousUsersAndSessions');
@@ -1106,6 +1151,20 @@ const App: React.FC = () => {
     );
   };
 
+  const handleResetHwVerifyDefaults = () => {
+    setBaselineSpec(DEFAULT_BASELINE_SPEC);
+    setCurrentSpec(DEFAULT_BASELINE_SPEC);
+    setHwDriftSimulated(false);
+    setRamGb({ used: 5.4, total: 16.0 });
+    setHwVerifyActiveTab('status');
+    setIsHwScanning(false);
+    setHwScanProgress(0);
+    setHwScanStep('');
+    const msg = '[HW-RESET] 하드웨어 스펙 기준치 및 시뮬레이션 상태가 순정 기본값(16GB DDR5 / 1TB NVMe)으로 복원되었습니다.';
+    setHwAuditLogs(prev => [msg, ...prev]);
+    addLog(msg);
+  };
+
   const generateHardwareVerificationReport = () => {
     const timestamp = new Date().toLocaleString('ko-KR');
     const hasDrift = isHwDriftDetected;
@@ -1181,7 +1240,7 @@ const App: React.FC = () => {
   const [isTrayHovered, setIsTrayHovered] = useState<boolean>(false);
   const [trayActiveTab, setTrayActiveTab] = useState<'policy' | 'notifications' | 'history'>('policy');
 
-  const [trayOptions, setTrayOptions] = useState({
+  const DEFAULT_TRAY_OPTIONS = {
     minimizeToTray: true,
     closeToTray: true,
     liveTooltipProgress: true,
@@ -1189,7 +1248,40 @@ const App: React.FC = () => {
     milestoneNotifications: true,
     nativeBrowserNotifications: false,
     soundAlerts: true
-  });
+  };
+
+  const [trayOptions, setTrayOptions] = useState(DEFAULT_TRAY_OPTIONS);
+  const traySnapshotRef = useRef<{
+    trayOptions: typeof DEFAULT_TRAY_OPTIONS;
+    showDetailTooltips: boolean;
+    trayActiveTab: 'policy' | 'notifications' | 'history';
+  } | null>(null);
+
+  useEffect(() => {
+    if (showTrayModal) {
+      traySnapshotRef.current = {
+        trayOptions: { ...trayOptions },
+        showDetailTooltips,
+        trayActiveTab
+      };
+    }
+  }, [showTrayModal]);
+
+  const handleCancelTrayModal = () => {
+    if (traySnapshotRef.current) {
+      setTrayOptions(traySnapshotRef.current.trayOptions);
+      setShowDetailTooltips(traySnapshotRef.current.showDetailTooltips);
+      setTrayActiveTab(traySnapshotRef.current.trayActiveTab);
+    }
+    setShowTrayModal(false);
+  };
+
+  const handleResetTrayDefaults = () => {
+    setTrayOptions({ ...DEFAULT_TRAY_OPTIONS });
+    setShowDetailTooltips(false);
+    setTrayActiveTab('policy');
+    addLog('[트레이 설정] 시스템 트레이 및 툴팁 설정이 기본값으로 복원되었습니다.');
+  };
 
   // GitHub Releases Live Auto-Update State
   const [showUpdateModal, setShowUpdateModal] = useState<boolean>(false);
@@ -2226,6 +2318,93 @@ const App: React.FC = () => {
     addLog(`[Game Boost] 게임 프로세스 우선순위 HIGH 격상, TCP/IP 저지연 네트워크 최적화, DNS 캐시 플러시 및 대기 메모리 정화 적용 완료.`);
   };
 
+  const scheduleSnapshotRef = useRef<{
+    isScheduled: boolean;
+    triggerType: 'startup' | 'interval' | 'daily' | 'weekly';
+    startupTrigger: 'onstart' | 'onlogon';
+    startupDelayMinutes: number;
+    intervalHours: number;
+    day: number;
+    hour: number;
+    minute: number;
+    profile: string;
+    moduleScope: 'profile' | 'custom';
+    customModuleIds: Set<string>;
+    autoTrimRam: boolean;
+    createSafepoint: boolean;
+    runOnlyOnAC: boolean;
+    wakeToRun: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (showScheduleModal) {
+      scheduleSnapshotRef.current = {
+        isScheduled,
+        triggerType: scheduleTriggerType,
+        startupTrigger: scheduleStartupTrigger,
+        startupDelayMinutes: scheduleStartupDelayMinutes,
+        intervalHours: scheduleIntervalHours,
+        day: scheduleDay,
+        hour: scheduleHour,
+        minute: scheduleMinute,
+        profile: scheduleProfile,
+        moduleScope: scheduleModuleScope,
+        customModuleIds: new Set(scheduleCustomModuleIds),
+        autoTrimRam: scheduleAutoTrimRam,
+        createSafepoint: scheduleCreateSafepoint,
+        runOnlyOnAC: scheduleRunOnlyOnAC,
+        wakeToRun: scheduleWakeToRun
+      };
+    }
+  }, [showScheduleModal]);
+
+  const handleCloseScheduleModal = () => {
+    const snap = scheduleSnapshotRef.current;
+    if (snap) {
+      setIsScheduled(snap.isScheduled);
+      setScheduleTriggerType(snap.triggerType);
+      setScheduleStartupTrigger(snap.startupTrigger);
+      setScheduleStartupDelayMinutes(snap.startupDelayMinutes);
+      setScheduleIntervalHours(snap.intervalHours);
+      setScheduleDay(snap.day);
+      setScheduleHour(snap.hour);
+      setScheduleMinute(snap.minute);
+      setScheduleProfile(snap.profile);
+      setScheduleModuleScope(snap.moduleScope);
+      setScheduleCustomModuleIds(new Set(snap.customModuleIds));
+      setScheduleAutoTrimRam(snap.autoTrimRam);
+      setScheduleCreateSafepoint(snap.createSafepoint);
+      setScheduleRunOnlyOnAC(snap.runOnlyOnAC);
+      setScheduleWakeToRun(snap.wakeToRun);
+    }
+    setScheduleModuleSearch('');
+    setScheduleModuleCategoryFilter('all');
+    setScheduleActiveTab('trigger');
+    setShowScheduleModal(false);
+  };
+
+  const handleResetScheduleDefaults = () => {
+    setIsScheduled(false);
+    setScheduleTriggerType('weekly');
+    setScheduleStartupTrigger('onstart');
+    setScheduleStartupDelayMinutes(1);
+    setScheduleIntervalHours(4);
+    setScheduleDay(0);
+    setScheduleHour(3);
+    setScheduleMinute(0);
+    setScheduleProfile('safe');
+    setScheduleModuleScope('profile');
+    setScheduleCustomModuleIds(new Set(INITIAL_MODULES.filter(m => m.risk === 'Safe').slice(0, 15).map(m => m.id)));
+    setScheduleAutoTrimRam(true);
+    setScheduleCreateSafepoint(true);
+    setScheduleRunOnlyOnAC(false);
+    setScheduleWakeToRun(false);
+    setScheduleActiveTab('trigger');
+    setScheduleModuleSearch('');
+    setScheduleModuleCategoryFilter('all');
+    addLog('[Task Scheduler] 자동 정화 스케줄러 설정이 기본값으로 복원되었습니다.');
+  };
+
   const handleToggleSchedule = () => {
     setShowScheduleModal(true);
   };
@@ -2580,6 +2759,8 @@ const App: React.FC = () => {
     let pendingRebootPaths: string[] = [];
     let remainingPrevProfiles = 0;
     let remainingActiveArtifacts = 0;
+    let rescanProfileSet: Set<string> | null = null;
+    let rescanArtifactMap: Map<string, any> | null = null;
 
     if (window.electronAPI?.executeHandoverPurge) {
       try {
@@ -2612,15 +2793,20 @@ const App: React.FC = () => {
         if (window.electronAPI?.scanHandover) {
           const postRes = await window.electronAPI.scanHandover();
           if (postRes?.success && Array.isArray(postRes.profiles)) {
+            rescanProfileSet = new Set(postRes.profiles.map((p: any) => String(p.profilePath || '').toLowerCase()));
             const selectedProfileSet = new Set(selectedProfs.map(p => p.profilePath.toLowerCase()));
             const selectedArtSet = new Set(selectedArts.map(a => a.artifactId));
             remainingPrevProfiles = postRes.profiles.filter((p: any) =>
               selectedProfileSet.has(String(p.profilePath || '').toLowerCase())
             ).length;
-            remainingActiveArtifacts = Array.isArray(postRes.artifacts)
-              ? postRes.artifacts.filter((a: any) => selectedArtSet.has(a.artifactId) && (Number(a.detectedCount) || 0) > 0 && !a.isExcluded)
-                  .length
-              : 0;
+            if (Array.isArray(postRes.artifacts)) {
+              rescanArtifactMap = new Map(postRes.artifacts.map((a: any) => [a.artifactId, a]));
+              remainingActiveArtifacts = postRes.artifacts.filter(
+                (a: any) => selectedArtSet.has(a.artifactId) && (Number(a.detectedCount) || 0) > 0 && !a.isExcluded
+              ).length;
+            } else {
+              remainingActiveArtifacts = 0;
+            }
           }
         }
       } catch (err: any) {
@@ -2658,21 +2844,37 @@ const App: React.FC = () => {
 
       setHandoverProfiles(prev =>
         prev
-          .filter(p => !p.selected || !cleanVerified)
+          .filter(p => {
+            if (!p.selected) return true;
+            if (rescanProfileSet) return rescanProfileSet.has(p.profilePath.toLowerCase());
+            return !cleanVerified;
+          })
           .map(p => (p.selected ? { ...p, selected: false, statusText: cleanVerified ? '제거 완료' : '재부팅 예약 또는 확인 필요' } : p))
       );
       setHandoverArtifacts(prev =>
-        prev.map(a =>
-          a.selected
-            ? {
-                ...a,
-                selected: false,
-                detectedCount: cleanVerified ? 0 : a.detectedCount,
-                estimatedBytes: cleanVerified ? 0 : a.estimatedBytes,
-                statusText: cleanVerified ? '초기화 및 재검증 완료 (잔여물 0)' : '재부팅 예약 또는 잠금 잔존 확인'
-              }
-            : a
-        )
+        prev.map(a => {
+          if (!a.selected) return a;
+          if (rescanArtifactMap) {
+            const rescanned = rescanArtifactMap.get(a.artifactId);
+            const remCount = rescanned ? Number(rescanned.detectedCount) || 0 : 0;
+            const remBytes = rescanned ? Number(rescanned.estimatedBytes) || 0 : 0;
+            return {
+              ...a,
+              selected: false,
+              targetPaths: rescanned?.targetPaths || [],
+              detectedCount: remCount,
+              estimatedBytes: remBytes,
+              statusText: remCount === 0 ? '초기화 및 재검증 완료 (잔여물 0)' : `잔여 ${remCount}건 (재부팅 예약/확인 필요)`
+            };
+          }
+          return {
+            ...a,
+            selected: false,
+            detectedCount: cleanVerified ? 0 : a.detectedCount,
+            estimatedBytes: cleanVerified ? 0 : a.estimatedBytes,
+            statusText: cleanVerified ? '초기화 및 재검증 완료 (잔여물 0)' : '재부팅 예약 또는 잠금 잔존 확인'
+          };
+        })
       );
 
       const snapshotItems = [
@@ -2807,6 +3009,29 @@ const App: React.FC = () => {
               </div>
             )}
           </div>
+
+          <button
+            id="detail-tooltip-toggle-btn"
+            type="button"
+            onClick={() => {
+              setShowDetailTooltips(prev => {
+                const next = !prev;
+                addLog(next
+                  ? '[UI 설정] 상세 설명 툴팁 기능이 활성화되었습니다 (항목 호버 시 상세 설명 표시).'
+                  : '[UI 설정] 상세 설명 툴팁 기능이 비활성화되었습니다.');
+                return next;
+              });
+            }}
+            title="항목에 마우스를 올렸을 때 상세 설명 툴팁을 표시할지 전환합니다."
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer ${
+              showDetailTooltips
+                ? 'border-sky-500/70 bg-sky-950/70 text-sky-300 shadow-sm shadow-sky-900/40'
+                : 'border-slate-700 bg-slate-900/90 hover:bg-slate-800 text-slate-300'
+            }`}
+          >
+            <span>💬</span>
+            <span>상세 설명 툴팁</span>
+          </button>
 
           <button
             id="ram-trim-btn"
@@ -2946,7 +3171,17 @@ const App: React.FC = () => {
                       setSelectedCategory(cat);
                       if (cat === 'Special') setSpecialSubCategory('All');
                     }}
-                    title={config.desc}
+                    title={showDetailTooltips ? config.desc : undefined}
+                    onMouseEnter={e =>
+                      showCardTooltip(e, {
+                        title: config.label,
+                        badge: `${dynamicCount}개 모듈`,
+                        description: config.desc,
+                        metaLeft: `카테고리: ${cat}`,
+                        metaRight: isSelected ? '선택됨' : '클릭하여 필터'
+                      })
+                    }
+                    onMouseLeave={hideCardTooltip}
                     className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition flex items-center justify-between border cursor-pointer ${
                       isSelected
                         ? `${config.activeBg} ${config.activeText} ${config.activeBorder}`
@@ -3060,7 +3295,20 @@ const App: React.FC = () => {
         <main id="main-content" className="lg:col-span-9 space-y-4">
           {/* Top Live Hardware Gauges */}
           <div id="hardware-gauges" className="grid grid-cols-3 gap-3">
-            <div className={`p-3 rounded-lg ${currentTheme.gaugeBg} border transition-colors duration-200`} title="실시간 CPU 사용률">
+            <div
+              className={`p-3 rounded-lg ${currentTheme.gaugeBg} border transition-colors duration-200 cursor-default`}
+              title={showDetailTooltips ? `실시간 CPU 사용률 (${cpuUsage}%)` : undefined}
+              onMouseEnter={e =>
+                showCardTooltip(e, {
+                  title: 'CPU 실시간 점유율',
+                  badge: `${cpuUsage}%`,
+                  description: '현재 프로세서 부하율과 정화 엔진 병렬 워커 스레드 여유도를 실시간 추적합니다.',
+                  metaLeft: '센서: CPU Load',
+                  metaRight: cpuUsage > 80 ? '고부하' : '안정'
+                })
+              }
+              onMouseLeave={hideCardTooltip}
+            >
               <div className="flex justify-between items-center text-xs mb-1.5">
                 <span className={currentTheme.statSub}>CPU 점유율</span>
                 <span className={`font-bold font-mono tabular-nums ${currentTheme.metricCpu}`}>{cpuUsage}%</span>
@@ -3069,7 +3317,20 @@ const App: React.FC = () => {
                 <div className="bg-sky-500 h-1.5 rounded-full transition-all duration-500" style={{ width: `${cpuUsage}%` }}></div>
               </div>
             </div>
-            <div className={`p-3 rounded-lg ${currentTheme.gaugeBg} border transition-colors duration-200`} title="실시간 물리 RAM 사용량 및 점유율">
+            <div
+              className={`p-3 rounded-lg ${currentTheme.gaugeBg} border transition-colors duration-200 cursor-default`}
+              title={showDetailTooltips ? `실시간 물리 RAM 사용량 및 점유율 (${ramGb.used.toFixed(1)} / ${ramGb.total} GB)` : undefined}
+              onMouseEnter={e =>
+                showCardTooltip(e, {
+                  title: '물리 RAM 메모리 사용량',
+                  badge: `${ramUsagePercent}%`,
+                  description: '시스템 물리 RAM 점유 현황이며, C++ Native Trim 명령 시 Standby List를 즉시 회수합니다.',
+                  metaLeft: `${ramGb.used.toFixed(1)} / ${ramGb.total} GB`,
+                  metaRight: `여유 ${(ramGb.total - ramGb.used).toFixed(1)} GB`
+                })
+              }
+              onMouseLeave={hideCardTooltip}
+            >
               <div className="flex justify-between items-center text-xs mb-1.5">
                 <span className={currentTheme.statSub}>RAM 사용량</span>
                 <span className={`font-bold font-mono tabular-nums ${currentTheme.metricRam}`}>{ramGb.used.toFixed(1)} / {ramGb.total} GB ({ramUsagePercent}%)</span>
@@ -3078,7 +3339,20 @@ const App: React.FC = () => {
                 <div className="bg-emerald-500 h-1.5 rounded-full transition-all duration-500" style={{ width: `${ramUsagePercent}%` }}></div>
               </div>
             </div>
-            <div className={`p-3 rounded-lg ${currentTheme.gaugeBg} border transition-colors duration-200`} title="시스템 드라이브 여유 공간">
+            <div
+              className={`p-3 rounded-lg ${currentTheme.gaugeBg} border transition-colors duration-200 cursor-default`}
+              title={showDetailTooltips ? '시스템 드라이브(C:) 여유 공간' : undefined}
+              onMouseEnter={e =>
+                showCardTooltip(e, {
+                  title: '시스템 드라이브 (C:) 용량',
+                  badge: '324 GB Free',
+                  description: 'Windows 부트 드라이브 사용 비율 및 잔여 여유 공간입니다. 이전 프로필·임시 캐시 정화 시 즉시 확장됩니다.',
+                  metaLeft: '볼륨: NTFS (C:)',
+                  metaRight: '사용률 35%'
+                })
+              }
+              onMouseLeave={hideCardTooltip}
+            >
               <div className="flex justify-between items-center text-xs mb-1.5">
                 <span className={currentTheme.statSub}>시스템 드라이브 (C:)</span>
                 <span className={`font-bold font-mono tabular-nums ${currentTheme.metricDisk}`}>324 GB Free</span>
@@ -3101,6 +3375,7 @@ const App: React.FC = () => {
               progressState={handoverProgress}
               verification={handoverVerification}
               isConfirmModalOpen={isHandoverConfirmOpen}
+              showDetailTooltips={showDetailTooltips}
               onRescan={() => void runHandoverDiscovery()}
               onApplyPreset={handleApplyHandoverPreset}
               onToggleProfile={(sid) =>
@@ -3146,7 +3421,7 @@ const App: React.FC = () => {
               <button 
                 id="profile-zerotrace-btn"
                 onClick={handleZeroTraceProfile}
-                title="PC 양도/퇴사/중고 판매 전 수준으로 모든 사용자 흔적, 로그인 세션, 비밀번호, 자격증명, 대용량 정크를 100% 일괄 선별합니다."
+                title={showDetailTooltips ? 'PC 양도/퇴사/중고 판매 전 수준으로 모든 사용자 흔적, 로그인 세션, 비밀번호, 자격증명, 대용량 정크를 100% 일괄 선별합니다.' : undefined}
                 className="px-2.5 py-1 rounded bg-rose-950 border border-rose-800/80 text-rose-300 font-semibold hover:bg-rose-900 transition flex items-center gap-1"
               >
                 <Zap className="w-3 h-3 text-rose-400" />
@@ -3155,7 +3430,7 @@ const App: React.FC = () => {
               <button 
                 id="profile-gaming-btn"
                 onClick={handleGamingProfile}
-                title="게이밍 프레임 드랍 방지 및 지연시간 단축을 위해 불필요한 시스템 서비스, 셰이더 캐시, 업데이트 캐시를 선별합니다."
+                title={showDetailTooltips ? '게이밍 프레임 드랍 방지 및 지연시간 단축을 위해 불필요한 시스템 서비스, 셰이더 캐시, 업데이트 캐시를 선별합니다.' : undefined}
                 className="px-2.5 py-1 rounded bg-sky-950 border border-sky-800/80 text-sky-300 font-semibold hover:bg-sky-900 transition flex items-center gap-1"
               >
                 <Gamepad2 className="w-3 h-3" />
@@ -3164,7 +3439,7 @@ const App: React.FC = () => {
               <button 
                 id="profile-privacy-btn"
                 onClick={handlePrivacyProfile}
-                title="윈도우 텔레메트리, 진단 로그, 브라우저 방문 기록 등 개인정보 유출 위험 항목을 전수 선별합니다."
+                title={showDetailTooltips ? '윈도우 텔레메트리, 진단 로그, 브라우저 방문 기록 등 개인정보 유출 위험 항목을 전수 선별합니다.' : undefined}
                 className="px-2.5 py-1 rounded bg-purple-950 border border-purple-800/80 text-purple-300 font-semibold hover:bg-purple-900 transition flex items-center gap-1"
               >
                 <Lock className="w-3 h-3" />
@@ -3173,7 +3448,7 @@ const App: React.FC = () => {
               <button 
                 id="preset-safe-btn"
                 onClick={() => handlePreset('Safe')}
-                title="시스템 동작에 전혀 영향을 주지 않는 100% 안전한 기본 정화 항목만 선별합니다."
+                title={showDetailTooltips ? '시스템 동작에 전혀 영향을 주지 않는 100% 안전한 기본 정화 항목만 선별합니다.' : undefined}
                 className="px-2.5 py-1 rounded bg-emerald-950 border border-emerald-800/80 text-emerald-300 font-semibold hover:bg-emerald-900 transition"
               >
                 Safe
@@ -3181,7 +3456,7 @@ const App: React.FC = () => {
               <button 
                 id="preset-deep-btn"
                 onClick={() => handlePreset('Deep')}
-                title="안전 항목뿐만 아니라 고립 CLSID, 격리소 파편 등 심층 정화 항목까지 모두 선별합니다."
+                title={showDetailTooltips ? '안전 항목뿐만 아니라 고립 CLSID, 격리소 파편 등 심층 정화 항목까지 모두 선별합니다.' : undefined}
                 className="px-2.5 py-1 rounded bg-amber-950 border border-amber-800/80 text-amber-300 font-semibold hover:bg-amber-900 transition"
               >
                 Deep
@@ -3190,7 +3465,7 @@ const App: React.FC = () => {
               <button 
                 id="select-all-btn"
                 onClick={() => handleSelectAll(true)}
-                title="현재 표시된 모든 모듈을 일괄 선택합니다."
+                title={showDetailTooltips ? '현재 표시된 모든 모듈을 일괄 선택합니다.' : undefined}
                 className={`px-2 py-1 rounded border text-xs font-medium transition ${currentTheme.selectBtn}`}
               >
                 전체
@@ -3198,7 +3473,7 @@ const App: React.FC = () => {
               <button 
                 id="deselect-all-btn"
                 onClick={() => handleSelectAll(false)}
-                title="선택된 모든 모듈을 일괄 해제합니다."
+                title={showDetailTooltips ? '선택된 모든 모듈을 일괄 해제합니다.' : undefined}
                 className={`px-2 py-1 rounded border text-xs font-medium transition ${currentTheme.selectBtn}`}
               >
                 해제
@@ -3214,8 +3489,8 @@ const App: React.FC = () => {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="모듈 이름, 설명 또는 키워드로 검색 (마우스 호버 시 상세 정보 표시)..."
-              title="모듈 이름, 설명 키워드를 입력하여 즉시 실시간 필터링합니다."
+              placeholder="모듈 이름, 설명 또는 키워드로 검색 (상세 설명 툴팁 활성화 시 호버 표시)..."
+              title={showDetailTooltips ? '모듈 이름, 설명 키워드를 입력하여 즉시 실시간 필터링합니다.' : undefined}
               className={`w-full pl-10 pr-4 py-2 rounded-xl border text-xs focus:outline-none transition ${currentTheme.input}`}
             />
           </div>
@@ -3359,7 +3634,7 @@ const App: React.FC = () => {
               <button
                 onClick={() => setShowCustomModuleModal(true)}
                 className="px-2 py-0.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-bold text-[10px] transition cursor-pointer"
-                title="작업실 전용 커스텀 정화 모듈(JSON Manifest)을 즉시 등록합니다."
+                title={showDetailTooltips ? '작업실 전용 커스텀 정화 모듈(JSON Manifest)을 즉시 등록합니다.' : undefined}
               >
                 ➕ 커스텀 모듈 등록
               </button>
@@ -3367,13 +3642,29 @@ const App: React.FC = () => {
             <span className="text-[11px] font-mono opacity-70">선택됨: <strong className="text-sky-400">{selectedCount}</strong>개</span>
           </div>
 
-          <div id="module-cards-container" className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-[460px] overflow-y-auto pr-1">
+          <div id="module-cards-container" onScroll={hideCardTooltip} className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-[460px] overflow-y-auto pr-1">
             {filteredModules.map(item => (
               <div 
                 key={item.id}
                 id={`module-card-${item.id}`}
                 onClick={() => handleToggle(item.id)}
-                title={`${item.name} [${item.risk} 등급 / ${item.category}]: ${item.description}`}
+                onMouseEnter={e =>
+                  showCardTooltip(e, {
+                    title: `#${String(item.seq).padStart(2, '0')} ${item.name}`,
+                    badge: `${item.risk} 등급`,
+                    badgeClass:
+                      item.risk === 'Safe'
+                        ? currentTheme.riskSafe
+                        : item.risk === 'Deep'
+                          ? currentTheme.riskDeep
+                          : currentTheme.riskRisky,
+                    description: item.description,
+                    metaLeft: `카테고리: ${item.category}`,
+                    metaRight: `예상 회수: ${formatSize(item.estimatedKb * 1024)}`
+                  })
+                }
+                onMouseLeave={hideCardTooltip}
+                title={showDetailTooltips ? `${item.name} [${item.risk} 등급 / ${item.category}]: ${item.description}` : undefined}
                 className={`group relative px-3 py-2 rounded-xl border transition-all duration-150 cursor-pointer flex items-center justify-between gap-2.5 select-none ${
                   item.selected 
                     ? currentTheme.moduleCardActive 
@@ -3404,7 +3695,10 @@ const App: React.FC = () => {
                     {item.category}
                   </span>
                   {item.requiresAdmin && (
-                    <span className="text-[9px] px-1.5 py-0.2 rounded border hidden sm:inline-block shrink-0 bg-amber-500/10 text-amber-300 border-amber-500/30" title="관리자 권한 필요 (Pre-flight UAC 점검)">
+                    <span
+                      className="text-[9px] px-1.5 py-0.2 rounded border hidden sm:inline-block shrink-0 bg-amber-500/10 text-amber-300 border-amber-500/30"
+                      title={showDetailTooltips ? '관리자 권한 필요 (Pre-flight UAC 점검)' : undefined}
+                    >
                       UAC
                     </span>
                   )}
@@ -3425,7 +3719,7 @@ const App: React.FC = () => {
                         addLog(`[커스텀 모듈 삭제] '${item.name}' 사용자 모듈이 제거되었습니다.`);
                       }}
                       className="text-[9px] px-1.5 py-0.2 rounded bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 border border-rose-500/40 cursor-pointer shrink-0"
-                      title="사용자 커스텀 모듈 삭제"
+                      title={showDetailTooltips ? '사용자 커스텀 모듈 삭제' : undefined}
                     >
                       삭제
                     </button>
@@ -3443,27 +3737,6 @@ const App: React.FC = () => {
                 {/* Right: Size */}
                 <div className="text-right shrink-0">
                   <span className={`text-xs ${currentTheme.sizeText}`}>{formatSize(item.estimatedKb * 1024)}</span>
-                </div>
-
-                {/* Rich Floating Tooltip (Shown on Mouse Hover) */}
-                <div className={`pointer-events-none absolute left-1/2 bottom-[calc(100%+6px)] -translate-x-1/2 w-80 p-3 rounded-xl border shadow-2xl backdrop-blur-md opacity-0 group-hover:opacity-100 transition-all duration-200 z-50 scale-95 group-hover:scale-100 origin-bottom ${currentTheme.modalBg}`}>
-                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-700/50 mb-1.5">
-                    <div className="font-bold text-xs truncate">#{String(item.seq).padStart(2, '0')} {item.name}</div>
-                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
-                      item.risk === 'Safe' ? currentTheme.riskSafe :
-                      item.risk === 'Deep' ? currentTheme.riskDeep :
-                      currentTheme.riskRisky
-                    }`}>
-                      {item.risk} 등급
-                    </span>
-                  </div>
-                  <p className="text-[11px] opacity-90 leading-relaxed mb-2 font-normal">
-                    {item.description}
-                  </p>
-                  <div className="flex items-center justify-between text-[10px] opacity-80 pt-1.5 border-t border-slate-700/50">
-                    <span>카테고리: <strong>{item.category}</strong></span>
-                    <span>예상 회수 공간: <strong>{formatSize(item.estimatedKb * 1024)}</strong></span>
-                  </div>
                 </div>
               </div>
             ))}
@@ -3552,7 +3825,7 @@ const App: React.FC = () => {
                 </div>
               </div>
               <button 
-                onClick={() => setShowScheduleModal(false)} 
+                onClick={handleCloseScheduleModal} 
                 className="text-slate-400 hover:text-slate-200 p-1.5 rounded-lg hover:bg-slate-800 transition"
               >
                 <X className="w-5 h-5" />
@@ -3994,7 +4267,7 @@ const App: React.FC = () => {
                       </div>
 
                       {/* Module Checkbox Grid */}
-                      <div className="h-56 overflow-y-auto space-y-1.5 pr-1 border border-slate-800/80 rounded-xl p-2 bg-slate-950/60">
+                      <div onScroll={hideCardTooltip} className="h-56 overflow-y-auto space-y-1.5 pr-1 border border-slate-800/80 rounded-xl p-2 bg-slate-950/60">
                         {INITIAL_MODULES
                           .filter(m => scheduleModuleCategoryFilter === 'all' || m.category === scheduleModuleCategoryFilter)
                           .filter(m => !scheduleModuleSearch || m.name.toLowerCase().includes(scheduleModuleSearch.toLowerCase()) || m.description.toLowerCase().includes(scheduleModuleSearch.toLowerCase()))
@@ -4003,6 +4276,17 @@ const App: React.FC = () => {
                             return (
                               <div
                                 key={m.id}
+                                title={showDetailTooltips ? `${m.name}: ${m.description}` : undefined}
+                                onMouseEnter={e =>
+                                  showCardTooltip(e, {
+                                    title: `#${String(m.seq).padStart(2, '0')} ${m.name}`,
+                                    badge: `${m.risk} 등급`,
+                                    description: m.description,
+                                    metaLeft: `카테고리: ${m.category}`,
+                                    metaRight: formatSize(m.estimatedKb * 1024)
+                                  })
+                                }
+                                onMouseLeave={hideCardTooltip}
                                 onClick={() => {
                                   const updated = new Set(scheduleCustomModuleIds);
                                   if (isChecked) updated.delete(m.id);
@@ -4024,7 +4308,6 @@ const App: React.FC = () => {
                                   />
                                   <div className="truncate">
                                     <div className="text-xs font-bold text-slate-200 truncate">{m.name}</div>
-                                    <div className="text-[10px] text-slate-400 truncate">{m.description}</div>
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0 ml-2">
@@ -4161,13 +4444,23 @@ const App: React.FC = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between gap-3">
-              <button 
-                onClick={() => setShowScheduleModal(false)}
-                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition"
-              >
-                닫기
-              </button>
+            <div className="px-6 py-4 border-t border-slate-800 bg-slate-950/80 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button 
+                  onClick={handleCloseScheduleModal}
+                  className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition"
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetScheduleDefaults}
+                  className="px-3.5 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>기본값 복원</span>
+                </button>
+              </div>
 
               <div className="flex items-center gap-2">
                 <button 
@@ -4247,6 +4540,19 @@ const App: React.FC = () => {
                   title="관제 콘솔을 완전히 종료하고 WinPurify Pro 로컬 엔진 잠금을 해제합니다."
                 >
                   콘솔 종료 (잠금 해제)
+                </button>
+                <button
+                  onClick={() => {
+                    setCommanderPreset('Safe (권장 기본)');
+                    setCommanderActiveTab('nodes');
+                    setAutoSaveCommanderLogs(true);
+                    addCommanderLog('[Central Commander] 관제 콘솔 설정이 기본값으로 복원되었습니다.');
+                  }}
+                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition flex items-center gap-1 cursor-pointer"
+                  title="관제 콘솔 프리셋·탭·로그 설정을 기본값으로 복원합니다."
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>기본값 복원</span>
                 </button>
                 <button 
                   onClick={() => setShowCommanderModal(false)}
@@ -4417,10 +4723,21 @@ const App: React.FC = () => {
             {commanderActiveTab === 'nodes' ? (
               <>
                 {/* Fleet Nodes Grid */}
-                <div className="p-6 overflow-y-auto flex-1 space-y-2.5">
+                <div onScroll={hideCardTooltip} className="p-6 overflow-y-auto flex-1 space-y-2.5">
                   {remoteNodes.map(node => (
                     <div 
                       key={node.id}
+                      title={showDetailTooltips ? `${node.name} (${node.group}) · IP ${node.ip}:9870 · CPU ${node.cpu}% · RAM ${node.ramText}` : undefined}
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: node.name,
+                          badge: node.group,
+                          description: `원격 엔드포인트 ${node.ip}:9870 — 현재 CPU 점유율 ${node.cpu}%, 물리 RAM 사용량 ${node.ramText} (${node.ramPercent}%) 상태입니다.`,
+                          metaLeft: `IP: ${node.ip}:9870`,
+                          metaRight: `최적화 점수: ${node.score}점`
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
                       className={`p-3.5 rounded-xl border transition flex items-center justify-between gap-4 ${
                         node.selected 
                           ? 'bg-slate-800/80 border-blue-500/50 shadow-sm' 
@@ -5168,10 +5485,21 @@ const App: React.FC = () => {
             </div>
 
             {/* Account Targets List */}
-            <div className="p-6 space-y-3 overflow-y-auto flex-1">
+            <div onScroll={hideCardTooltip} className="p-6 space-y-3 overflow-y-auto flex-1">
               {accountTargets.map(item => (
                 <div
                   key={item.id}
+                  title={showDetailTooltips ? `${item.serviceName}: ${item.description}` : undefined}
+                  onMouseEnter={e =>
+                    showCardTooltip(e, {
+                      title: `${item.icon} ${item.serviceName}`,
+                      badge: item.category,
+                      description: item.description,
+                      metaLeft: item.targetSummary,
+                      metaRight: item.detectedSummary
+                    })
+                  }
+                  onMouseLeave={hideCardTooltip}
                   onClick={() => setAccountTargets(prev => prev.map(t => t.id === item.id ? { ...t, selected: !t.selected } : t))}
                   className={`p-4 rounded-xl border transition cursor-pointer flex items-start gap-3.5 ${
                     item.selected
@@ -5193,7 +5521,6 @@ const App: React.FC = () => {
                         {item.category}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 mb-1.5 leading-relaxed">{item.description}</p>
                     <p className="text-[11px] font-mono text-slate-500 truncate">{item.targetSummary}</p>
                   </div>
                   <div className="shrink-0">
@@ -5216,6 +5543,20 @@ const App: React.FC = () => {
                 🔒 Windows DPAPI 및 CredDeleteW 네이티브 보안 API를 통해 완전 소거됩니다.
               </span>
               <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={isAccountPurging}
+                  onClick={() => {
+                    setTerminateProcessesBeforePurge(true);
+                    setAccountTargets(prev => prev.map(t => ({ ...t, selected: false })));
+                    setAccountPurgeStatus('스캔 완료: 선택된 계정을 안전하게 정화할 수 있습니다.');
+                    addLog('[계정 정화] 계정 정화 모달 옵션이 기본값(전체 해제 / 선행 종료 ON)으로 복원되었습니다.');
+                  }}
+                  className="px-3.5 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition flex items-center gap-1.5 disabled:opacity-40"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>기본값 복원</span>
+                </button>
                 <button
                   onClick={() => setShowAccountPurgeModal(false)}
                   className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition"
@@ -5426,7 +5767,11 @@ const App: React.FC = () => {
                 </div>
               </div>
               <button
-                onClick={() => setShowLicenseModal(false)}
+                onClick={() => {
+                  setLicenseLang('ko');
+                  setLicenseCopied(false);
+                  setShowLicenseModal(false);
+                }}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
                 title="닫기"
               >
@@ -5704,16 +6049,33 @@ const App: React.FC = () => {
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-slate-400">
                 Inno Setup 6 설치 마법사에서 한국어/영어 언어 선택에 따라 해당 라이선스 계약서가 자동 출력됩니다.
               </div>
-              <button
-                onClick={() => setShowLicenseModal(false)}
-                className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-600/30 transition cursor-pointer"
-              >
-                확인 완료 (Close)
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    setLicenseLang('ko');
+                    setLicenseCopied(false);
+                    setProLicenseKeyInput('PRO-TRIAL-90DAYS-2026');
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>기본값 복원</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setLicenseLang('ko');
+                    setLicenseCopied(false);
+                    setShowLicenseModal(false);
+                  }}
+                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-600/30 transition cursor-pointer"
+                >
+                  확인 완료 (Close)
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -5744,7 +6106,7 @@ const App: React.FC = () => {
                 </div>
               </div>
               <button
-                onClick={() => setShowTrayModal(false)}
+                onClick={handleCancelTrayModal}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
               >
                 <X className="w-5 h-5" />
@@ -5848,6 +6210,27 @@ const App: React.FC = () => {
               {trayActiveTab === 'notifications' && (
                 <div className="space-y-3">
                   <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+                    <label className="flex items-start gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showDetailTooltips}
+                        onChange={e => {
+                          const next = e.target.checked;
+                          setShowDetailTooltips(next);
+                          addLog(next
+                            ? '[UI 설정] 상세 설명 툴팁 기능이 활성화되었습니다 (항목 호버 시 상세 설명 표시).'
+                            : '[UI 설정] 상세 설명 툴팁 기능이 비활성화되었습니다.');
+                        }}
+                        className="mt-0.5 w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 bg-slate-900 border-slate-700 cursor-pointer"
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-slate-200">모듈 및 목록 항목 마우스 호버 시 상세 설명 툴팁 표시</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          활성화 시에만 최적화 모듈·인수인계·계정 정화·스캔 목록 항목에 마우스를 올릴 때 상세 설명 툴팁이 표시됩니다.
+                        </div>
+                      </div>
+                    </label>
+
                     <label className="flex items-start gap-3 cursor-pointer">
                       <input
                         type="checkbox"
@@ -5987,16 +6370,31 @@ const App: React.FC = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs text-slate-400">
                 트레이 아이콘을 더블 클릭하면 창이 다시 복원되며, 우클릭 시 빠른 메뉴가 열립니다.
               </div>
-              <button
-                onClick={() => setShowTrayModal(false)}
-                className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition cursor-pointer"
-              >
-                확인 완료 (Save)
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleResetTrayDefaults}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>기본값 복원</span>
+                </button>
+                <button
+                  onClick={handleCancelTrayModal}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition cursor-pointer"
+                >
+                  취소
+                </button>
+                <button
+                  onClick={() => setShowTrayModal(false)}
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition cursor-pointer"
+                >
+                  확인 완료 (Save)
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -6700,7 +7098,10 @@ const App: React.FC = () => {
                 </div>
               </div>
               <button
-                onClick={() => setShowHwVerifyModal(false)}
+                onClick={() => {
+                  setHwVerifyActiveTab('status');
+                  setShowHwVerifyModal(false);
+                }}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -6774,7 +7175,19 @@ const App: React.FC = () => {
                   {/* 4-Card Hardware Comparison Grid */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     {/* CPU Card */}
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: 'CPU 프로세서 토폴로지 (Rule 2)',
+                          badge: baselineSpec.cpuModel === currentSpec.cpuModel ? 'MATCH' : 'CHANGED',
+                          description: '물리 코어 수, 논리 스레드 수 및 하이브리드 토폴로지 변경 여부를 대조하여 PurifyEngineCore 병렬 워커 스레드를 동적 재계산합니다.',
+                          metaLeft: `${currentSpec.cpuCores}C / ${currentSpec.cpuThreads}T`,
+                          metaRight: currentSpec.cpuArchitecture
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
+                    >
                       <div className="flex items-center justify-between text-xs pb-1 border-b border-slate-850">
                         <span className="font-bold text-sky-400 flex items-center gap-1.5">
                           <Cpu className="w-4 h-4" />
@@ -6798,7 +7211,19 @@ const App: React.FC = () => {
                     </div>
 
                     {/* RAM Card */}
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: '물리 RAM 용량 및 대역폭 (Rule 3)',
+                          badge: baselineSpec.ramTotalGb === currentSpec.ramTotalGb ? 'MATCH' : `DRIFT (${currentSpec.ramTotalGb}GB)`,
+                          description: '물리 RAM 증설 또는 슬롯 이상(축소) 감지 시 Working Set 압축 주기와 디스크 I/O 버퍼 크기를 자동 재조율합니다.',
+                          metaLeft: currentSpec.ramChannel,
+                          metaRight: `기준: ${baselineSpec.ramTotalGb} GB`
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
+                    >
                       <div className="flex items-center justify-between text-xs pb-1 border-b border-slate-850">
                         <span className="font-bold text-emerald-400 flex items-center gap-1.5">
                           <Activity className="w-4 h-4" />
@@ -6820,7 +7245,19 @@ const App: React.FC = () => {
                     </div>
 
                     {/* Storage Card */}
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: '스토리지 미디어 티어 & TRIM (Rule 4)',
+                          badge: baselineSpec.storageModel === currentSpec.storageModel ? 'MATCH' : 'CHANGED',
+                          description: 'NVMe SSD / SATA SSD / HDD 장치를 자동 판별하여 TRIM 활성화 및 볼륨 섀도우 복사본(VSS) 안전 한도를 조정합니다.',
+                          metaLeft: `${currentSpec.storageType} (${currentSpec.storageCapacityGb} GB)`,
+                          metaRight: `여유 ${currentSpec.storageFreeGb} GB`
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
+                    >
                       <div className="flex items-center justify-between text-xs pb-1 border-b border-slate-850">
                         <span className="font-bold text-amber-400 flex items-center gap-1.5">
                           <HardDrive className="w-4 h-4" />
@@ -6844,7 +7281,19 @@ const App: React.FC = () => {
                     </div>
 
                     {/* GPU & Security Card */}
-                    <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: 'GPU 가속 & UEFI 무결성 (Rule 1 & 5)',
+                          badge: baselineSpec.gpuModel === currentSpec.gpuModel ? 'MATCH' : 'CHANGED',
+                          description: '디스플레이 어댑터 VRAM과 TPM/SecureBoot 무결성을 검증하며 GPU 교체 시 구형 셰이더 캐시를 자동 갱신합니다.',
+                          metaLeft: `${currentSpec.tpmVersion} · VRAM ${currentSpec.gpuVramGb} GB`,
+                          metaRight: `SecureBoot: ${currentSpec.secureBoot ? 'Active' : 'Disabled'}`
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
+                    >
                       <div className="flex items-center justify-between text-xs pb-1 border-b border-slate-850">
                         <span className="font-bold text-indigo-400 flex items-center gap-1.5">
                           <ShieldCheck className="w-4 h-4" />
@@ -6898,7 +7347,7 @@ const App: React.FC = () => {
                       <button
                         onClick={handleSimulateDrift}
                         className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
-                        title="물리 RAM 16GB -> 32GB 확장 및 2TB NVMe SSD 교체 시뮬레이션을 실행하여 드리프트 감지 엔진을 테스트합니다."
+                        title={showDetailTooltips ? '물리 RAM 16GB -> 32GB 확장 및 2TB NVMe SSD 교체 시뮬레이션을 실행하여 드리프트 감지 엔진을 테스트합니다.' : undefined}
                       >
                         <span>🧪</span>
                         <span>{hwDriftSimulated ? '순정 기준 스펙으로 원복' : '스펙 변경(32GB RAM/NVMe) 시뮬레이션'}</span>
@@ -6925,35 +7374,95 @@ const App: React.FC = () => {
                   </div>
 
                   <div className="space-y-3">
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: 'Rule 1: 기준 하드웨어 지문 및 무결성 해시',
+                          badge: 'WPP-RULE-1',
+                          description: 'CPUID, SMBIOS UUID, 메인보드 시리얼, 시스템 드라이브 시리얼을 결합해 SHA-256 지문을 생성하고 변조 여부를 0.5초 내 탐지합니다.',
+                          metaLeft: '레지스트리: HardwareBaseline',
+                          metaRight: '0.5s 실시간 검증'
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
+                    >
                       <div className="font-bold text-sky-400 text-sm mb-1">🏛️ Rule 1: 기준 하드웨어 지문 및 불변 무결성 해시 규칙</div>
                       <p className="text-slate-300">
                         CPUID, SMBIOS UUID, 메인보드 시리얼, 시스템 드라이브 시리얼을 결합하여 SHA-256 기반의 하드웨어 지문을 산출하고, 레지스트리 <code>HKLM\SOFTWARE\WinPurifyPro\HardwareBaseline</code>에 보존하여 런타임 변조 및 비인가 장치 이동을 0.5초 이내에 차단합니다.
                       </p>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: 'Rule 2: CPU 토폴로지 및 명령어 세트 검증',
+                          badge: 'WPP-RULE-2',
+                          description: '물리 코어·논리 스레드 및 P-Core/E-Core 하이브리드 비율을 검증하여 C++ Native 워커 스레드 풀과 E-Core 격리를 재조율합니다.',
+                          metaLeft: '대상: PurifyEngineCore',
+                          metaRight: '동적 스레드 풀'
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
+                    >
                       <div className="font-bold text-emerald-400 text-sm mb-1">🏛️ Rule 2: CPU 토폴로지 및 명령어 세트 변경 검증 규칙</div>
                       <p className="text-slate-300">
                         물리 코어 수, 논리 스레드 수, Intel/AMD 하이브리드(P-Core + E-Core) 비율 및 AVX-512/AVX2 가용성을 검증합니다. CPU 변경 감지 시 PurifyEngineCore 작업자 스레드 풀 크기를 동적 재계산하고 백그라운드 정화 작업을 E-Core로 안전하게 격리합니다.
                       </p>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: 'Rule 3: 물리 RAM 용량 및 Working Set 조율',
+                          badge: 'WPP-RULE-3',
+                          description: 'RAM 증설 시 디스크 I/O 버퍼를 64MB로 확장하고, 용량 축소 감지 시 메모리 트림 임계치를 75%로 자동 강화합니다.',
+                          metaLeft: 'API: GlobalMemoryStatusEx',
+                          metaRight: 'Working Set 조율'
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
+                    >
                       <div className="font-bold text-amber-400 text-sm mb-1">🏛️ Rule 3: 물리 RAM 용량 및 대역폭 검증 규칙 (Working Set 조율)</div>
                       <p className="text-slate-300">
                         물리 메모리 총용량(GlobalMemoryStatusEx) 및 듀얼채널 대역폭을 검증합니다. RAM 증설(16GB → 32GB 이상) 감지 시 불필요한 Working Set 압축 빈도를 완화하고 디스크 I/O 버퍼를 64MB로 확장하며, RAM 축소(슬롯 탈락 등) 감지 시 긴급 경고와 함께 메모리 트림 임계치를 75% 수준으로 강화합니다.
                       </p>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: 'Rule 4: 스토리지 티어 및 NVMe TRIM 검증',
+                          badge: 'WPP-RULE-4',
+                          description: 'SSD/NVMe 식별 시 디프래그를 배제하고 TRIM을 강제하며 볼륨 크기에 따라 VSS 섀도우 복사본 한도를 재조정합니다.',
+                          metaLeft: '쿼리: IOCTL_STORAGE',
+                          metaRight: 'TRIM / VSS 안전 제어'
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
+                    >
                       <div className="font-bold text-purple-400 text-sm mb-1">🏛️ Rule 4: 스토리지 미디어 티어 및 볼륨 구성 검증 규칙 (NVMe &amp; TRIM)</div>
                       <p className="text-slate-300">
                         IOCTL_STORAGE_QUERY_PROPERTY 커널 쿼리를 통해 NVMe PCIe Gen4/5, SATA SSD, HDD를 실시간 판별합니다. SSD/NVMe 장착 시 기계식 디프래그 스케줄을 전면 배제하고 TRIM(DisableDeleteNotify=0)을 강제하며, Volume Shadow Copy(VSS) 백업 한도를 신규 볼륨 크기의 5~10%로 자동 재조정합니다.
                       </p>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: 'Rule 5: GPU 어댑터 및 보안 가상화 검증',
+                          badge: 'WPP-RULE-5',
+                          description: 'GPU 교체 시 구형 셰이더 캐시를 소거하고 VM 환경(Hyper-V/VMware) 전이 시 가상화 안전 모드로 자동 전환합니다.',
+                          metaLeft: '대상: GPU VRAM · HAGS',
+                          metaRight: 'VM 안전 모드 전환'
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
+                    >
                       <div className="font-bold text-rose-400 text-sm mb-1">🏛️ Rule 5: GPU 디스플레이 어댑터 및 보안 가상화 검증 규칙</div>
                       <p className="text-slate-300">
                         주 디스플레이 어댑터 벤더 및 VRAM 용량, HAGS(하드웨어 가속 GPU 일정 예약) 상태를 검증합니다. GPU 교체 시 구형 셰이더 캐시를 일괄 소거하고 DWM 컴포지터 최적화를 재적용하며, 가상머신(Hyper-V/VMware) 환경 전이 시 네이티브 직접 제어를 가상화 안전 모드로 자동 전환합니다.
@@ -7012,12 +7521,24 @@ const App: React.FC = () => {
                 </button>
               </div>
 
-              <button
-                onClick={() => setShowHwVerifyModal(false)}
-                className="px-6 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer"
-              >
-                닫기
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleResetHwVerifyDefaults}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>순정 기본값 복원</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setHwVerifyActiveTab('status');
+                    setShowHwVerifyModal(false);
+                  }}
+                  className="px-6 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer"
+                >
+                  닫기
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -7368,7 +7889,20 @@ const App: React.FC = () => {
                         const catBytes = catMods.reduce((acc, m) => acc + m.estimatedKb * 1024, 0);
 
                         return (
-                          <div key={cat} className="p-2.5 rounded-xl bg-slate-950 border border-slate-850 space-y-1.5">
+                          <div
+                            key={cat}
+                            onMouseEnter={e =>
+                              showCardTooltip(e, {
+                                title: CATEGORY_CONFIG[cat]?.label || cat,
+                                badge: `${catPct}%`,
+                                description: CATEGORY_CONFIG[cat]?.desc || `${cat} 카테고리 스캔 진행 상태`,
+                                metaLeft: `${catDoneCount}/${catMods.length} 모듈 완료`,
+                                metaRight: `예상 ${formatSize(catBytes)}`
+                              })
+                            }
+                            onMouseLeave={hideCardTooltip}
+                            className="p-2.5 rounded-xl bg-slate-950 border border-slate-850 space-y-1.5"
+                          >
                             <div className="flex items-center justify-between text-[11px]">
                               <span className="font-bold text-slate-300 truncate">{CATEGORY_CONFIG[cat]?.label.split(' ')[1] || cat}</span>
                               <span className="font-mono text-[10px] text-sky-400 font-bold">{catPct}%</span>
@@ -7448,7 +7982,19 @@ const App: React.FC = () => {
                 <div className="space-y-4 animate-in fade-in duration-150">
                   {/* Top 4 KPI Summary Cards */}
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: '총 회수 가능 공간',
+                          badge: formatSize(modules.reduce((a, b) => a + b.estimatedKb * 1024, 0)),
+                          description: `${modules.length}개 전수 모듈 스캔에서 탐지된 임시 파일, 캐시, 메모리 덤프 및 잔여 흔적의 총 예상 회수 용량입니다.`,
+                          metaLeft: '집계: 전수 모듈',
+                          metaRight: `${modules.length}개 모듈`
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center"
+                    >
                       <div className="text-[11px] text-slate-400">총 회수 가능 공간</div>
                       <div className="text-xl font-extrabold text-emerald-400 mt-1">
                         {formatSize(modules.reduce((a, b) => a + b.estimatedKb * 1024, 0))}
@@ -7456,7 +8002,19 @@ const App: React.FC = () => {
                       <div className="text-[10px] text-emerald-500 font-semibold mt-0.5">144개 전수 모듈 집계</div>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: '발견된 정크/이력 항목',
+                          badge: `${scanItemsFoundCount > 0 ? scanItemsFoundCount.toLocaleString() : '2,148'}건`,
+                          description: '파일 시스템 임시 캐시, 웹 브라우저 세션 파편, 고립 레지스트리 키 등 정화 대상 세부 건수입니다.',
+                          metaLeft: '범위: 파일 · 캐시 · 레지스트리',
+                          metaRight: '즉시 정리 가능'
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center"
+                    >
                       <div className="text-[11px] text-slate-400">발견된 정크/이력 항목</div>
                       <div className="text-xl font-extrabold text-sky-400 mt-1">
                         {scanItemsFoundCount > 0 ? scanItemsFoundCount.toLocaleString() : '2,148'} <span className="text-xs text-slate-400">개</span>
@@ -7464,7 +8022,19 @@ const App: React.FC = () => {
                       <div className="text-[10px] text-sky-300 font-semibold mt-0.5">파일, 캐시, 고립 키</div>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: '현재 시스템 건강 점수',
+                          badge: '68 ➔ 99점',
+                          description: '발견된 잔여 정크 및 개인정보 노출 위험을 제거했을 때 예상되는 시스템 청결·성능 지수 개선치입니다.',
+                          metaLeft: '현재: 주의(68점)',
+                          metaRight: '정화 후: 최적(99점)'
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center"
+                    >
                       <div className="text-[11px] text-slate-400">현재 시스템 건강 점수</div>
                       <div className="text-xl font-extrabold text-amber-400 mt-1">
                         68 <span className="text-xs text-slate-400">➔</span> <span className="text-emerald-400">99점</span>
@@ -7472,7 +8042,19 @@ const App: React.FC = () => {
                       <div className="text-[10px] text-amber-400 font-semibold mt-0.5">주의 ➔ 정화 시 최적</div>
                     </div>
 
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                    <div
+                      onMouseEnter={e =>
+                        showCardTooltip(e, {
+                          title: '스캔 소요 시간',
+                          badge: scanDurationSec > 0 ? `${scanDurationSec}s` : '3.8s',
+                          description: 'Robocopy 가상 메타데이터 I/O 스트림(/L /BYTES)과 C++ Native 엔진을 결합해 고속 스캔을 완료했습니다.',
+                          metaLeft: '엔진: Robocopy I/O',
+                          metaRight: '고속 메타 스캔'
+                        })
+                      }
+                      onMouseLeave={hideCardTooltip}
+                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center"
+                    >
                       <div className="text-[11px] text-slate-400">스캔 소요 시간</div>
                       <div className="text-xl font-extrabold text-indigo-400 mt-1">
                         {scanDurationSec > 0 ? `${scanDurationSec}s` : '3.8s'}
@@ -7495,7 +8077,20 @@ const App: React.FC = () => {
                         const catItems = catMods.reduce((acc, m) => acc + Math.max(3, Math.round(m.estimatedKb / 14)), 0);
 
                         return (
-                          <div key={cat} className="p-2.5 rounded-lg bg-slate-900 border border-slate-850 flex items-center justify-between gap-3 text-xs">
+                          <div
+                            key={cat}
+                            onMouseEnter={e =>
+                              showCardTooltip(e, {
+                                title: CATEGORY_CONFIG[cat]?.label || cat,
+                                badge: `${catMods.length}개 모듈`,
+                                description: CATEGORY_CONFIG[cat]?.desc || `${cat} 카테고리 분석 결과입니다.`,
+                                metaLeft: `${catItems.toLocaleString()}개 잔여 항목`,
+                                metaRight: `회수 ${formatSize(catBytes)}`
+                              })
+                            }
+                            onMouseLeave={hideCardTooltip}
+                            className="p-2.5 rounded-lg bg-slate-900 border border-slate-850 flex items-center justify-between gap-3 text-xs"
+                          >
                             <div className="min-w-0">
                               <div className="font-bold text-slate-200 truncate">{CATEGORY_CONFIG[cat]?.label || cat}</div>
                               <div className="text-[10px] text-slate-400 mt-0.5">
@@ -7582,7 +8177,7 @@ const App: React.FC = () => {
                   </div>
 
                   {/* Modules Table List */}
-                  <div className="h-64 overflow-y-auto space-y-1.5 pr-1 border border-slate-800 rounded-xl p-2 bg-slate-950/60">
+                  <div onScroll={hideCardTooltip} className="h-64 overflow-y-auto space-y-1.5 pr-1 border border-slate-800 rounded-xl p-2 bg-slate-950/60">
                     {modules
                       .filter(m => scanCategoryFilter === 'All' || m.category === scanCategoryFilter)
                       .filter(m => !scanSearchQuery || m.name.toLowerCase().includes(scanSearchQuery.toLowerCase()) || m.description.toLowerCase().includes(scanSearchQuery.toLowerCase()))
@@ -7592,6 +8187,17 @@ const App: React.FC = () => {
                         return (
                           <div
                             key={m.id}
+                            title={showDetailTooltips ? `${m.name}: ${m.description}` : undefined}
+                            onMouseEnter={e =>
+                              showCardTooltip(e, {
+                                title: `#${String(m.seq).padStart(2, '0')} ${m.name}`,
+                                badge: `${m.risk} 등급`,
+                                description: m.description,
+                                metaLeft: statusObj.targetPath,
+                                metaRight: formatSize(m.estimatedKb * 1024)
+                              })
+                            }
+                            onMouseLeave={hideCardTooltip}
                             onClick={() => handleToggle(m.id)}
                             className={`p-2.5 rounded-lg border transition cursor-pointer flex items-center justify-between gap-3 ${
                               m.selected
@@ -7611,7 +8217,6 @@ const App: React.FC = () => {
                               </span>
                               <div className="min-w-0">
                                 <div className="text-xs font-bold text-slate-200 truncate">{m.name}</div>
-                                <div className="text-[10px] text-slate-400 truncate">{m.description}</div>
                               </div>
                             </div>
 
@@ -7869,6 +8474,40 @@ const App: React.FC = () => {
           addLog(`[커스텀 모듈 등록] '${newMod.name}' (${newMod.category}, Timeout: ${newMod.timeoutSeconds}s, 경로: ${targetPath || 'N/A'}) 추가 완료.`);
         }}
       />
+
+      {/* Global Viewport-Fixed Card Detail Tooltip (Visible ONLY when showDetailTooltips is enabled) */}
+      {showDetailTooltips && hoveredCardTooltip && (
+        <div
+          style={{
+            left: `${hoveredCardTooltip.x}px`,
+            top: `${hoveredCardTooltip.y}px`,
+            transform: hoveredCardTooltip.placement === 'top' ? 'translate(-50%, -100%)' : 'translate(-50%, 0)'
+          }}
+          className={`pointer-events-none fixed z-[9999] w-80 p-3 rounded-xl border shadow-2xl backdrop-blur-md ${currentTheme.modalBg}`}
+        >
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-700/50 mb-1.5">
+            <div className="font-bold text-xs truncate">{hoveredCardTooltip.title}</div>
+            {hoveredCardTooltip.badge && (
+              <span
+                className={`text-[9px] font-bold px-1.5 py-0.5 rounded border shrink-0 ${
+                  hoveredCardTooltip.badgeClass || 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                }`}
+              >
+                {hoveredCardTooltip.badge}
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] opacity-90 leading-relaxed mb-2 font-normal">
+            {hoveredCardTooltip.description}
+          </p>
+          {(hoveredCardTooltip.metaLeft || hoveredCardTooltip.metaRight) && (
+            <div className="flex items-center justify-between gap-2 text-[10px] opacity-80 pt-1.5 border-t border-slate-700/50">
+              <span className="truncate font-mono">{hoveredCardTooltip.metaLeft}</span>
+              <span className="font-bold shrink-0">{hoveredCardTooltip.metaRight}</span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

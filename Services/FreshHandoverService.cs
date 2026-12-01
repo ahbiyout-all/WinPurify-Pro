@@ -50,6 +50,20 @@ namespace WinPurifyPro.Services
         [DllImport("userenv.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool DeleteProfileW(string lpSidString, string? lpProfilePath, string? lpComputerName);
 
+        [DllImport("shell32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        private static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+
+        private const uint SHCNE_ASSOCCHANGED = 0x08000000;
+
+        public static void RefreshShellIcons()
+        {
+            try
+            {
+                SHChangeNotify(SHCNE_ASSOCCHANGED, 0x0000, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch { }
+        }
+
         private static readonly Regex StrictDomainSidRegex = new(@"^S-1-5-21-\d+(-\d+)+$", RegexOptions.Compiled);
 
         private static readonly HashSet<string> ProtectedSystemSids = new(StringComparer.OrdinalIgnoreCase)
@@ -318,43 +332,71 @@ namespace WinPurifyPro.Services
                     id: "browser-chrome",
                     title: "Google Chrome 전 프로필 (계정 동기화 · 쿠키 · 저장 암호)",
                     browserRelPath: Path.Combine("AppData", "Local", "Google", "Chrome", "User Data"),
-                    processNames: new[] { "chrome" },
-                    userRoots: scanProfileRoots
+                    processNames: new[] { "chrome", "GoogleUpdate", "GoogleCrashHandler", "GoogleCrashHandler64", "elevation_service", "software_reporter_tool", "updater", "crashpad_handler" },
+                    userRoots: scanProfileRoots,
+                    roamingRelPath: Path.Combine("AppData", "Roaming", "Google", "Chrome"),
+                    regDeleteCommands: new[]
+                    {
+                        @"reg delete ""HKCU\Software\Google\Chrome\PreferenceMACs"" /f",
+                        @"reg delete ""HKCU\Software\Google\Chrome\BLBeacon"" /f"
+                    }
                 ));
 
                 artifacts.Add(await ScanChromiumMultiProfileAsync(
                     id: "browser-edge",
                     title: "Microsoft Edge 전 프로필 (MS 계정 · 쿠키 · 암호 · 세션)",
                     browserRelPath: Path.Combine("AppData", "Local", "Microsoft", "Edge", "User Data"),
-                    processNames: new[] { "msedge" },
-                    userRoots: scanProfileRoots
+                    processNames: new[] { "msedge", "msedgewebview2", "MicrosoftEdgeUpdate", "elevation_service", "browser_broker", "crashpad_handler" },
+                    userRoots: scanProfileRoots,
+                    roamingRelPath: Path.Combine("AppData", "Roaming", "Microsoft", "Edge"),
+                    regDeleteCommands: new[]
+                    {
+                        @"reg delete ""HKCU\Software\Microsoft\Edge\PreferenceMACs"" /f",
+                        @"reg delete ""HKCU\Software\Microsoft\Edge\BLBeacon"" /f"
+                    }
                 ));
 
                 artifacts.Add(await ScanChromiumMultiProfileAsync(
                     id: "browser-whale",
                     title: "Naver Whale 전 프로필 (네이버 로그인 · 쿠키 · 인증 데이터)",
                     browserRelPath: Path.Combine("AppData", "Local", "Naver", "Naver Whale", "User Data"),
-                    processNames: new[] { "whale" },
-                    userRoots: scanProfileRoots
+                    processNames: new[] { "whale", "whale_updater", "crashpad_handler" },
+                    userRoots: scanProfileRoots,
+                    roamingRelPath: Path.Combine("AppData", "Roaming", "Naver", "Naver Whale"),
+                    regDeleteCommands: new[]
+                    {
+                        @"reg delete ""HKCU\Software\Naver\Naver Whale\PreferenceMACs"" /f"
+                    }
                 ));
 
                 artifacts.Add(await ScanChromiumMultiProfileAsync(
                     id: "browser-brave",
                     title: "Brave 브라우저 전 프로필 (세션 · 쿠키 · Web Data)",
                     browserRelPath: Path.Combine("AppData", "Local", "BraveSoftware", "Brave-Browser", "User Data"),
-                    processNames: new[] { "brave" },
-                    userRoots: scanProfileRoots
+                    processNames: new[] { "brave", "BraveUpdate", "BraveCrashHandler", "BraveCrashHandler64", "elevation_service", "crashpad_handler" },
+                    userRoots: scanProfileRoots,
+                    roamingRelPath: Path.Combine("AppData", "Roaming", "BraveSoftware", "Brave-Browser"),
+                    regDeleteCommands: new[]
+                    {
+                        @"reg delete ""HKCU\Software\BraveSoftware\Brave-Browser\PreferenceMACs"" /f"
+                    }
                 ));
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "browser-firefox",
-                    title: "Mozilla Firefox 전 프로필 (logins.json · cookies.sqlite)",
+                    title: "Mozilla Firefox 전 프로필 (logins.json · cookies.sqlite · profiles.ini)",
                     category: HandoverDomainCategory.BrowserSession,
                     categoryLabel: "브라우저 세션",
-                    description: "모든 사용자 계정의 Firefox Profiles 폴더 내 저장된 비밀번호(logins.json/key4.db) 및 쿠키를 소거합니다.",
-                    processNames: new[] { "firefox" },
+                    description: "모든 사용자 계정의 Firefox Profiles(Roaming/Local), profiles.ini 및 저장된 비밀번호(logins.json/key4.db)·쿠키를 완전 초기화합니다.",
+                    processNames: new[] { "firefox", "crashhelper", "maintenanceservice" },
                     userRoots: scanProfileRoots,
-                    relativePaths: new[] { Path.Combine("AppData", "Roaming", "Mozilla", "Firefox", "Profiles") }
+                    relativePaths: new[]
+                    {
+                        Path.Combine("AppData", "Roaming", "Mozilla", "Firefox", "Profiles"),
+                        Path.Combine("AppData", "Roaming", "Mozilla", "Firefox", "profiles.ini"),
+                        Path.Combine("AppData", "Roaming", "Mozilla", "Firefox", "installs.ini"),
+                        Path.Combine("AppData", "Local", "Mozilla", "Firefox", "Profiles")
+                    }
                 ));
 
                 // 2. OS / 오피스 / 메신저 / 클라우드 / 크리에이티브 / 개발자 앱 데이터 및 로그인 세션
@@ -491,6 +533,9 @@ namespace WinPurifyPro.Services
                 // 3. Windows OS 자격 증명, RDP/Wi-Fi/SMB 공유 및 셸 실행 이력
                 artifacts.Add(await ScanSystemCredentialAndHistoryAsync(scanProfileRoots, credNames));
 
+                // 3-1. 바탕화면·시작메뉴·작업표시줄 고립 바로가기 및 브라우저 PWA 웹앱 아이콘 (.lnk / .url)
+                artifacts.Add(await ScanLeftoverShortcutsAsync(scanProfileRoots));
+
                 // 4. 현재 사용자 개인 폴더 (바탕화면, 문서, 다운로드, 사진, 동영상) - FullMachineReset 시 선택
                 artifacts.Add(await ScanPersonalFoldersAsync(currentUserProfile));
 
@@ -561,7 +606,9 @@ namespace WinPurifyPro.Services
             string title,
             string browserRelPath,
             string[] processNames,
-            List<string> userRoots)
+            List<string> userRoots,
+            string? roamingRelPath = null,
+            string[]? regDeleteCommands = null)
         {
             var matchedPaths = new List<string>();
             int profileFoldersCount = 0;
@@ -570,59 +617,108 @@ namespace WinPurifyPro.Services
             foreach (var root in userRoots)
             {
                 string userDataDir = Path.Combine(root, browserRelPath);
-                if (!Directory.Exists(userDataDir)) continue;
-
-                try
+                if (Directory.Exists(userDataDir))
                 {
-                    var candidateProfiles = new List<string>();
-                    string defaultDir = Path.Combine(userDataDir, "Default");
-                    if (Directory.Exists(defaultDir)) candidateProfiles.Add(defaultDir);
-
-                    foreach (var sub in Directory.GetDirectories(userDataDir, "Profile *"))
+                    try
                     {
-                        candidateProfiles.Add(sub);
-                    }
-                    string guestDir = Path.Combine(userDataDir, "Guest Profile");
-                    if (Directory.Exists(guestDir)) candidateProfiles.Add(guestDir);
-
-                    foreach (var profDir in candidateProfiles)
-                    {
-                        bool hasSessionData = false;
-                        string[] sensitiveSubPaths =
+                        var candidateProfiles = new List<string>();
+                        void TryAddCandidate(string dirPath)
                         {
-                            Path.Combine(profDir, "Network", "Cookies"),
-                            Path.Combine(profDir, "Network", "Cookies-journal"),
-                            Path.Combine(profDir, "Cookies"),
-                            Path.Combine(profDir, "Login Data"),
-                            Path.Combine(profDir, "Login Data For Account"),
-                            Path.Combine(profDir, "Web Data"),
-                            Path.Combine(profDir, "Accounts"),
-                            Path.Combine(profDir, "Sessions"),
-                            Path.Combine(profDir, "Session Storage"),
-                            Path.Combine(profDir, "Local Storage")
-                        };
-
-                        foreach (var sp in sensitiveSubPaths)
-                        {
-                            if (File.Exists(sp))
+                            if (Directory.Exists(dirPath) && !IsReparsePointPath(dirPath) && !IsPathProtected(dirPath))
                             {
-                                matchedPaths.Add(sp);
-                                totalBytes += new FileInfo(sp).Length;
-                                hasSessionData = true;
-                            }
-                            else if (Directory.Exists(sp))
-                            {
-                                matchedPaths.Add(sp);
-                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(sp);
-                                hasSessionData = true;
+                                candidateProfiles.Add(dirPath);
                             }
                         }
 
-                        if (hasSessionData) profileFoldersCount++;
+                        TryAddCandidate(Path.Combine(userDataDir, "Default"));
+                        TryAddCandidate(Path.Combine(userDataDir, "Guest Profile"));
+                        TryAddCandidate(Path.Combine(userDataDir, "System Profile"));
+
+                        foreach (var sub in Directory.GetDirectories(userDataDir, "Profile *"))
+                        {
+                            TryAddCandidate(sub);
+                        }
+                        foreach (var sub in Directory.GetDirectories(userDataDir, "Person *"))
+                        {
+                            TryAddCandidate(sub);
+                        }
+
+                        foreach (var profDir in candidateProfiles.Distinct(StringComparer.OrdinalIgnoreCase))
+                        {
+                            string[] profileMarkers =
+                            {
+                                Path.Combine(profDir, "Preferences"),
+                                Path.Combine(profDir, "Secure Preferences"),
+                                Path.Combine(profDir, "Network", "Cookies"),
+                                Path.Combine(profDir, "Cookies"),
+                                Path.Combine(profDir, "Login Data"),
+                                Path.Combine(profDir, "Login Data For Account"),
+                                Path.Combine(profDir, "Web Data"),
+                                Path.Combine(profDir, "History"),
+                                Path.Combine(profDir, "Bookmarks"),
+                                Path.Combine(profDir, "Accounts"),
+                                Path.Combine(profDir, "Sessions"),
+                                Path.Combine(profDir, "Session Storage"),
+                                Path.Combine(profDir, "Local Storage"),
+                                Path.Combine(profDir, "Sync Data"),
+                                Path.Combine(profDir, "Extensions"),
+                                Path.Combine(profDir, "Web Applications")
+                            };
+
+                            bool hasAnyProfileData = profileMarkers.Any(p => File.Exists(p) || Directory.Exists(p));
+                            if (!hasAnyProfileData)
+                            {
+                                try { hasAnyProfileData = Directory.EnumerateFileSystemEntries(profDir).Any(); } catch { }
+                            }
+
+                            if (hasAnyProfileData)
+                            {
+                                // 프로필 디렉터리 자체를 포함시켜 프로필 카드·설정·확장프로그램까지 완전 소거
+                                matchedPaths.Add(profDir);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(profDir);
+                                profileFoldersCount++;
+                            }
+                        }
+
+                        // User Data 루트의 Local State(계정/프로필 매핑 인덱스), First Run, Snapshots, Web Applications 포함
+                        string[] userDataMetaFiles = { "Local State", "First Run", "Variations", "Last Version" };
+                        foreach (var mf in userDataMetaFiles)
+                        {
+                            string fp = Path.Combine(userDataDir, mf);
+                            if (File.Exists(fp) && !IsReparsePointPath(fp) && !IsPathProtected(fp))
+                            {
+                                matchedPaths.Add(fp);
+                                try { totalBytes += new FileInfo(fp).Length; } catch { }
+                            }
+                        }
+
+                        string[] userDataMetaDirs = { "Snapshots", "Web Applications", "Avatars", "AccountCapabilities" };
+                        foreach (var md in userDataMetaDirs)
+                        {
+                            string dp = Path.Combine(userDataDir, md);
+                            if (Directory.Exists(dp) && !IsReparsePointPath(dp) && !IsPathProtected(dp))
+                            {
+                                matchedPaths.Add(dp);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(dp);
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                if (!string.IsNullOrWhiteSpace(roamingRelPath))
+                {
+                    string roamingDir = Path.Combine(root, roamingRelPath);
+                    if (Directory.Exists(roamingDir) && !IsReparsePointPath(roamingDir) && !IsPathProtected(roamingDir))
+                    {
+                        matchedPaths.Add(roamingDir);
+                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(roamingDir);
                     }
                 }
-                catch { }
             }
+
+            matchedPaths = matchedPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            int detected = profileFoldersCount > 0 ? profileFoldersCount : matchedPaths.Count;
 
             return new DetectedSessionArtifact
             {
@@ -631,17 +727,256 @@ namespace WinPurifyPro.Services
                 DomainCategory = HandoverDomainCategory.BrowserSession,
                 CategoryLabel = "브라우저 다중 프로필",
                 UserScope = $"전체 사용자 ({userRoots.Count}개 프로필 스캔)",
-                TargetPathsSummary = $@"%USERPROFILE%\{browserRelPath}\[Default / Profile *] (Cookies, Login Data, Accounts, Sessions)",
-                Description = "모든 Windows 사용자 계정의 기본 및 보조 브라우저 프로필에 저장된 로그인 쿠키, 자동완성 비밀번호, 계정 토큰을 제거합니다.",
+                TargetPathsSummary = $@"%USERPROFILE%\{browserRelPath}\[Default / Profile * / Guest / Local State]",
+                Description = "모든 Windows 사용자 계정의 Chromium 프로필 폴더(Default, Profile *, Guest, Person *), Local State 계정 인덱스 및 쿠키·비밀번호·확장·웹앱 데이터를 완전 초기화합니다.",
                 AssociatedProcessNames = processNames,
                 MatchedPaths = matchedPaths,
-                DetectedCount = profileFoldersCount > 0 ? profileFoldersCount : matchedPaths.Count,
+                RegistryDeleteCommands = regDeleteCommands?.ToList() ?? new List<string>(),
+                DetectedCount = detected,
                 EstimatedBytes = totalBytes,
                 IsSelected = false,
                 StatusText = matchedPaths.Count > 0
-                    ? $"{profileFoldersCount}개 프로필 세션 감지"
-                    : "발견된 세션 없음"
+                    ? (profileFoldersCount > 0 ? $"{profileFoldersCount}개 프로필 + Local State 감지" : $"브라우저 설정 데이터 {matchedPaths.Count}건 감지")
+                    : "발견된 프로필 없음"
             };
+        }
+
+        private static async Task<DetectedSessionArtifact> ScanLeftoverShortcutsAsync(List<string> userRoots)
+        {
+            var matchedPaths = new List<string>();
+            long totalBytes = 0;
+
+            try
+            {
+                var found = await FindLeftoverShortcutPathsAsync(userRoots, browserFilterTokens: null, deletedProfileRoots: null);
+                foreach (var p in found)
+                {
+                    if (!IsPathProtected(p))
+                    {
+                        matchedPaths.Add(p);
+                        try
+                        {
+                            if (File.Exists(p)) totalBytes += new FileInfo(p).Length;
+                            else if (Directory.Exists(p)) totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(p);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+
+            matchedPaths = matchedPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            return new DetectedSessionArtifact
+            {
+                ArtifactId = "os-shortcuts-cleanup",
+                Title = "남은 바로가기 · 브라우저 PWA 웹앱 · 고립 링크 (.lnk / .url)",
+                DomainCategory = HandoverDomainCategory.CredentialAndNetwork,
+                CategoryLabel = "바로가기 & 링크",
+                UserScope = "바탕화면 · 공용 바탕화면 · 시작 메뉴 · 작업 표시줄",
+                TargetPathsSummary = @"Desktop, Public\Desktop, Start Menu\{Programs, Chrome/Edge/Whale/Brave Apps, Startup}, TaskBar Pins",
+                Description = "제거된 사용자 계정·브라우저 프로필·웹앱(PWA)을 가리키며 바탕화면·시작 메뉴·작업 표시줄에 남아 있는 고립 바로가기(.lnk)와 인터넷 단축 아이콘(.url)을 일괄 정리합니다.",
+                AssociatedProcessNames = Array.Empty<string>(),
+                MatchedPaths = matchedPaths,
+                DetectedCount = matchedPaths.Count,
+                EstimatedBytes = totalBytes,
+                IsSelected = false,
+                StatusText = matchedPaths.Count > 0
+                    ? $"잔여 바로가기/PWA 링크 {matchedPaths.Count}건 감지"
+                    : "남아 있는 고립 바로가기 없음"
+            };
+        }
+
+        private static async Task<List<string>> FindLeftoverShortcutPathsAsync(
+            IEnumerable<string> userRoots,
+            IEnumerable<string>? browserFilterTokens,
+            IEnumerable<string>? deletedProfileRoots)
+        {
+            var results = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var candidateLnkFiles = new List<string>();
+            var browserAppFolderNames = new[] { "Chrome Apps", "Edge Apps", "Brave Apps", "Whale Apps" };
+
+            var searchRoots = new List<string>();
+            foreach (var root in userRoots.Where(r => !string.IsNullOrWhiteSpace(r) && Directory.Exists(r)))
+            {
+                searchRoots.Add(Path.Combine(root, "Desktop"));
+                searchRoots.Add(Path.Combine(root, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs"));
+                searchRoots.Add(Path.Combine(root, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", "Startup"));
+                searchRoots.Add(Path.Combine(root, "AppData", "Roaming", "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"));
+                searchRoots.Add(Path.Combine(root, "AppData", "Roaming", "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "ImplicitAppShortcuts"));
+            }
+
+            string publicDesktop = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+            if (!string.IsNullOrWhiteSpace(publicDesktop) && Directory.Exists(publicDesktop)) searchRoots.Add(publicDesktop);
+            string commonPrograms = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
+            if (!string.IsNullOrWhiteSpace(commonPrograms) && Directory.Exists(commonPrograms)) searchRoots.Add(commonPrograms);
+
+            bool IsSelfWinPurifyPath(string filePath)
+            {
+                string name = Path.GetFileNameWithoutExtension(filePath);
+                return name.Contains("WinPurify", StringComparison.OrdinalIgnoreCase);
+            }
+
+            var browserFilterSet = browserFilterTokens?.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+
+            foreach (var dir in searchRoots.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!Directory.Exists(dir) || IsReparsePointPath(dir)) continue;
+
+                // 1) Start Menu Chrome Apps / Edge Apps / Brave Apps / Whale Apps 폴더 자체 수집
+                if (dir.EndsWith("Programs", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var pwaFolder in browserAppFolderNames)
+                    {
+                        if (browserFilterSet != null && browserFilterSet.Count > 0)
+                        {
+                            string tokenMatch = pwaFolder.Split(' ')[0];
+                            if (!browserFilterSet.Any(t => tokenMatch.Contains(t, StringComparison.OrdinalIgnoreCase) || t.Contains(tokenMatch, StringComparison.OrdinalIgnoreCase)))
+                                continue;
+                        }
+                        string pwaPath = Path.Combine(dir, pwaFolder);
+                        if (Directory.Exists(pwaPath) && !IsReparsePointPath(pwaPath) && !IsPathProtected(pwaPath))
+                        {
+                            results.Add(pwaPath);
+                        }
+                    }
+                }
+
+                // 2) 하위 2단계까지 .lnk / .url 수집
+                try
+                {
+                    var stack = new Stack<(string Dir, int Depth)>();
+                    stack.Push((dir, 0));
+                    while (stack.Count > 0)
+                    {
+                        var (curDir, depth) = stack.Pop();
+                        try
+                        {
+                            foreach (var f in Directory.GetFiles(curDir))
+                            {
+                                if (IsSelfWinPurifyPath(f) || IsPathProtected(f)) continue;
+                                string ext = Path.GetExtension(f).ToLowerInvariant();
+                                if (ext == ".url")
+                                {
+                                    if (browserFilterSet == null || browserFilterSet.Count == 0)
+                                    {
+                                        results.Add(f);
+                                    }
+                                }
+                                else if (ext == ".lnk")
+                                {
+                                    candidateLnkFiles.Add(f);
+                                }
+                            }
+                            if (depth < 2)
+                            {
+                                foreach (var sub in Directory.GetDirectories(curDir))
+                                {
+                                    if (!IsReparsePointPath(sub))
+                                    {
+                                        stack.Push((sub, depth + 1));
+                                    }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            }
+
+            // 3) PowerShell WScript.Shell 일괄 검사 (broken target, --profile-directory=, --app-id=, 삭제된 사용자 경로)
+            if (candidateLnkFiles.Count > 0)
+            {
+                string filterJoined = browserFilterSet != null && browserFilterSet.Count > 0 ? string.Join("|", browserFilterSet) : "";
+                string deletedRootsJoined = deletedProfileRoots != null ? string.Join("|", deletedProfileRoots) : "";
+                string tempListFile = Path.Combine(Path.GetTempPath(), $"wpp_lnk_{Guid.NewGuid():N}.txt");
+                try
+                {
+                    await File.WriteAllLinesAsync(tempListFile, candidateLnkFiles.Distinct(StringComparer.OrdinalIgnoreCase));
+
+                    string psScript = @"
+$ErrorActionPreference = 'SilentlyContinue'
+$listPath = $env:WPP_LNK_LIST
+$filterCsv = $env:WPP_BROWSER_TOKENS
+$delRootsCsv = $env:WPP_DELETED_ROOTS
+$tokens = @()
+if (-not [string]::IsNullOrWhiteSpace($filterCsv)) { $tokens = $filterCsv.Split('|') | Where-Object { $_ } }
+$delRoots = @()
+if (-not [string]::IsNullOrWhiteSpace($delRootsCsv)) { $delRoots = $delRootsCsv.Split('|') | Where-Object { $_ } }
+$sysHosts = @('cmd.exe','powershell.exe','pwsh.exe','explorer.exe','rundll32.exe','control.exe','mmc.exe','msiexec.exe','conhost.exe','wt.exe')
+$ws = New-Object -ComObject WScript.Shell
+foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
+  if ([string]::IsNullOrWhiteSpace($lnk) -or -not (Test-Path -LiteralPath $lnk)) { continue }
+  try {
+    $sc = $ws.CreateShortcut($lnk)
+    $tgt = [string]$sc.TargetPath
+    $scArgs = [string]$sc.Arguments
+    $wd = [string]$sc.WorkingDirectory
+    $combined = ($tgt + ' ' + $scArgs).ToLowerInvariant()
+    if ($combined -like '*winpurify*') { continue }
+    $isBrowserProfileArg = ($scArgs -match '--profile-directory=' -or $scArgs -match '--app-id=' -or $scArgs -match '--app=' -or $scArgs -match '--user-data-dir=')
+    if ($tokens.Count -gt 0) {
+      $matchesTok = $false
+      foreach ($t in $tokens) { if ($combined.Contains($t.ToLowerInvariant())) { $matchesTok = $true; break } }
+      if ($matchesTok -and $isBrowserProfileArg) { [Console]::Out.WriteLine($lnk) }
+      continue
+    }
+    if ($isBrowserProfileArg) { [Console]::Out.WriteLine($lnk); continue }
+    $pointsDeleted = $false
+    foreach ($dr in $delRoots) {
+      if ($tgt.StartsWith($dr, [System.StringComparison]::OrdinalIgnoreCase) -or $wd.StartsWith($dr, [System.StringComparison]::OrdinalIgnoreCase)) { $pointsDeleted = $true; break }
+    }
+    if ($pointsDeleted) { [Console]::Out.WriteLine($lnk); continue }
+    if (-not [string]::IsNullOrWhiteSpace($tgt) -and ($tgt -match '^[A-Za-z]:\\')) {
+      $exeName = [System.IO.Path]::GetFileName($tgt).ToLowerInvariant()
+      if ($tgt.StartsWith('C:\Users\', [System.StringComparison]::OrdinalIgnoreCase) -and -not (Test-Path -LiteralPath $tgt)) {
+        [Console]::Out.WriteLine($lnk); continue
+      }
+      if (-not ($sysHosts -contains $exeName) -and -not (Test-Path -LiteralPath $tgt)) {
+        [Console]::Out.WriteLine($lnk); continue
+      }
+    }
+  } catch {}
+}";
+                    var psi = new ProcessStartInfo("powershell.exe")
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardOutput = true,
+                        StandardOutputEncoding = System.Text.Encoding.UTF8
+                    };
+                    psi.ArgumentList.Add("-NoProfile");
+                    psi.ArgumentList.Add("-NonInteractive");
+                    psi.ArgumentList.Add("-Command");
+                    psi.ArgumentList.Add(psScript);
+                    psi.Environment["WPP_LNK_LIST"] = tempListFile;
+                    psi.Environment["WPP_BROWSER_TOKENS"] = filterJoined;
+                    psi.Environment["WPP_DELETED_ROOTS"] = deletedRootsJoined;
+
+                    using var proc = Process.Start(psi);
+                    if (proc != null)
+                    {
+                        string output = await proc.StandardOutput.ReadToEndAsync();
+                        proc.WaitForExit(15000);
+                        foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            string trimmed = line.Trim();
+                            if (!string.IsNullOrEmpty(trimmed) && File.Exists(trimmed) && !IsSelfWinPurifyPath(trimmed) && !IsPathProtected(trimmed))
+                            {
+                                results.Add(trimmed);
+                            }
+                        }
+                    }
+                }
+                catch { }
+                finally
+                {
+                    try { if (File.Exists(tempListFile)) File.Delete(tempListFile); } catch { }
+                }
+            }
+
+            return results.ToList();
         }
 
         private static async Task<DetectedSessionArtifact> ScanSimpleAppPathsAsync(
@@ -932,14 +1267,15 @@ namespace WinPurifyPro.Services
                             : $"[Handover Safepoint 경고] {spRes.Message} ({spRes.ElapsedMs}ms) - 로컬 JSON 백업 유지 후 소거 진행");
                 }
 
-                // 1. 잠금 프로세스 선행 종료
+                // 1. 잠금 프로세스 선행 종료 (트리 종료 + 백그라운드 웹뷰/업데이터 포함)
                 if (terminateProcessesBeforePurge)
                 {
-                    EmitProgress(1, "잠금 프로세스 안전 해제", 16, "브라우저·메신저·개발도구 종료", "[Handover Step 1/4] 파일·세션 잠금 해제를 위한 브라우저 및 앱 프로세스 안전 종료 중...");
+                    EmitProgress(1, "잠금 프로세스 안전 해제", 16, "브라우저·메신저·개발도구 종료", "[Handover Step 1/4] 파일·세션 잠금 해제를 위한 브라우저 및 백그라운드 프로세스 안전 종료 중...");
                     int currentPid = Process.GetCurrentProcess().Id;
                     var procNames = selectedArtifacts
                         .SelectMany(a => a.AssociatedProcessNames)
-                        .Distinct(StringComparer.OrdinalIgnoreCase);
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
 
                     foreach (string procName in procNames)
                     {
@@ -958,9 +1294,11 @@ namespace WinPurifyPro.Services
                                     catch { }
                                 }
                             }
+                            RunDirectProcess("taskkill.exe", new[] { "/F", "/T", "/IM", $"{procName}.exe" });
                         }
                         catch { }
                     }
+                    await Task.Delay(250);
                 }
                 else
                 {
@@ -1200,6 +1538,53 @@ namespace WinPurifyPro.Services
                         logger?.Invoke($"[Handover 경고] 프로필 '{profile.Username}' 제거 실패: {ex.Message}");
                     }
                 }
+
+                // 3-1. 제거된 브라우저/프로필 관련 고립 바로가기 및 PWA 웹앱 아이콘 후처리 정리 + 셸 아이콘 캐시 갱신
+                try
+                {
+                    bool purgedAnyBrowser = selectedArtifacts.Any(a => a.ArtifactId.StartsWith("browser-", StringComparison.OrdinalIgnoreCase));
+                    bool purgedShortcutsArt = selectedArtifacts.Any(a => a.ArtifactId.Equals("os-shortcuts-cleanup", StringComparison.OrdinalIgnoreCase));
+                    if (purgedAnyBrowser || selectedProfiles.Count > 0 || purgedShortcutsArt)
+                    {
+                        var browserTokens = new List<string>();
+                        if (selectedArtifacts.Any(a => a.ArtifactId == "browser-chrome")) browserTokens.Add("chrome");
+                        if (selectedArtifacts.Any(a => a.ArtifactId == "browser-edge")) browserTokens.Add("msedge");
+                        if (selectedArtifacts.Any(a => a.ArtifactId == "browser-edge")) browserTokens.Add("edge");
+                        if (selectedArtifacts.Any(a => a.ArtifactId == "browser-whale")) browserTokens.Add("whale");
+                        if (selectedArtifacts.Any(a => a.ArtifactId == "browser-brave")) browserTokens.Add("brave");
+
+                        var activeRoots = profiles
+                            .Where(p => !p.IsSystemProtected && Directory.Exists(p.ProfilePath))
+                            .Select(p => p.ProfilePath)
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .ToList();
+
+                        var orphanShortcuts = await FindLeftoverShortcutPathsAsync(
+                            activeRoots,
+                            browserTokens.Count > 0 && !purgedShortcutsArt ? browserTokens : null,
+                            selectedProfiles.Select(p => p.ProfilePath));
+
+                        int cleanedLnk = 0;
+                        foreach (var sp in orphanShortcuts)
+                        {
+                            if (IsPathProtected(sp) || HandoverPolicyService.IsPathExcluded(sp, exclusions, out _)) continue;
+                            if (File.Exists(sp))
+                            {
+                                if (NativeEngineService.TryUnlockAndDelete(sp, false)) cleanedLnk++;
+                            }
+                            else if (Directory.Exists(sp))
+                            {
+                                if (ForceDeleteDirectory(sp, false)) cleanedLnk++;
+                            }
+                        }
+                        if (cleanedLnk > 0)
+                        {
+                            logger?.Invoke($"[Handover 바로가기 정리] 제거된 프로필/웹앱 관련 고립 바로가기 {cleanedLnk}건 추가 정리 완료");
+                        }
+                        RefreshShellIcons();
+                    }
+                }
+                catch { }
 
                 // 4. 2차 무결성 검증 재스캔 (디스크 및 자격 증명 실제 재확인)
                 EmitProgress(4, "2차 무결성 검증 재스캔", 92, "잔여 흔적 교차 확인", "[Handover Step 4/4] 2차 무결성 검증 재스캔 실행 중...");
@@ -1495,8 +1880,21 @@ namespace WinPurifyPro.Services
                 }
             }
 
+            static void ClearReadOnlyAttributesSafe(string path, bool isDir)
+            {
+                try
+                {
+                    var attrs = File.GetAttributes(path);
+                    var cleaned = attrs & ~(FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System);
+                    if (cleaned != attrs) File.SetAttributes(path, isDir ? (cleaned | FileAttributes.Directory) : FileAttributes.Normal);
+                }
+                catch { }
+            }
+
             try
             {
+                ClearReadOnlyAttributesSafe(dirPath, isDir: true);
+
                 foreach (string file in Directory.GetFiles(dirPath))
                 {
                     if (IsReparsePointPath(file))
@@ -1504,9 +1902,15 @@ namespace WinPurifyPro.Services
                         try { File.Delete(file); } catch { }
                         continue;
                     }
+                    ClearReadOnlyAttributesSafe(file, isDir: false);
                     if (!NativeEngineService.TryUnlockAndDelete(file, terminateLockers) && File.Exists(file))
                     {
-                        lockedCollector?.Add(file);
+                        System.Threading.Thread.Sleep(60);
+                        ClearReadOnlyAttributesSafe(file, isDir: false);
+                        if (!NativeEngineService.TryUnlockAndDelete(file, terminateLockers) && File.Exists(file))
+                        {
+                            lockedCollector?.Add(file);
+                        }
                     }
                 }
 
@@ -1517,7 +1921,17 @@ namespace WinPurifyPro.Services
 
                 if (Directory.Exists(dirPath))
                 {
-                    Directory.Delete(dirPath, false);
+                    ClearReadOnlyAttributesSafe(dirPath, isDir: true);
+                    try
+                    {
+                        Directory.Delete(dirPath, false);
+                    }
+                    catch
+                    {
+                        System.Threading.Thread.Sleep(100);
+                        ClearReadOnlyAttributesSafe(dirPath, isDir: true);
+                        try { Directory.Delete(dirPath, false); } catch { }
+                    }
                 }
             }
             catch { }

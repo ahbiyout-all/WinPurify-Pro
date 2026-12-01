@@ -110,6 +110,23 @@ namespace WinPurifyPro.ViewModels
             set { if (_commanderStatus != value) { _commanderStatus = value; OnPropertyChanged(); } }
         }
 
+        private bool _isDetailTooltipEnabled = false;
+        public bool IsDetailTooltipEnabled
+        {
+            get => _isDetailTooltipEnabled;
+            set
+            {
+                if (_isDetailTooltipEnabled != value)
+                {
+                    _isDetailTooltipEnabled = value;
+                    OnPropertyChanged();
+                    AddCommanderLog(value
+                        ? "[툴팁 설정] 상세 설명 툴팁 기능이 활성화되었습니다. 각 노드 카드 및 버튼에 마우스를 올리면 상세 정보가 표시됩니다."
+                        : "[툴팁 설정] 상세 설명 툴팁 기능이 비활성화되었습니다.");
+                }
+            }
+        }
+
         public int OnlineNodesCount => RemoteNodes.Count(n => n.IsOnline);
         public int SelectedNodesCount => RemoteNodes.Count(n => n.IsSelected && n.IsOnline);
         public int TotalNodesCount => RemoteNodes.Count;
@@ -260,11 +277,17 @@ namespace WinPurifyPro.ViewModels
         public ICommand BatchDiagnosticsCommand { get; }
         public ICommand BatchRollbackCommand { get; }
         public ICommand BatchZeroTraceResetCommand { get; }
+        private (string Frequency, int Day, int Hour, int Minute, string Profile, bool AutoTrimRam)? _scheduleSnapshot;
+        private (string Scenario, bool TerminateProcesses)? _accountPurgeSnapshot;
+        private (string Category, string BrowserTarget, string ForensicsDrive, bool BackupDefaultProfile, string AccountScenario, bool TerminateProcesses)? _specialOpsSnapshot;
+
         public ICommand OpenAccountPurgeModalCommand { get; }
         public ICommand CloseAccountPurgeModalCommand { get; }
+        public ICommand ResetAccountPurgeDefaultsCommand { get; }
         public ICommand BatchAccountPurgeCommand { get; }
         public ICommand OpenSpecialOpsModalCommand { get; }
         public ICommand CloseSpecialOpsModalCommand { get; }
+        public ICommand ResetSpecialOpsDefaultsCommand { get; }
         public ICommand SetSpecialCategoryCommand { get; }
         public ICommand BatchSyncDefaultProfileCommand { get; }
         public ICommand BatchBrowserFactoryResetCommand { get; }
@@ -274,6 +297,7 @@ namespace WinPurifyPro.ViewModels
         public ICommand ToggleDiagnosticsCommand { get; }
         public ICommand OpenScheduleModalCommand { get; }
         public ICommand CloseScheduleModalCommand { get; }
+        public ICommand ResetScheduleDefaultsCommand { get; }
         public ICommand BatchDeployScheduleCommand { get; }
         public ICommand BatchUnregisterScheduleCommand { get; }
         public ICommand RefreshTelemetryCommand { get; }
@@ -336,19 +360,64 @@ namespace WinPurifyPro.ViewModels
             BatchDiagnosticsCommand = new RelayCommand(async _ => await ExecuteBatchDiagnosticsAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchRollbackCommand = new RelayCommand(async _ => await ExecuteBatchRollbackAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchZeroTraceResetCommand = new RelayCommand(async _ => await ExecuteBatchZeroTraceResetAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
-            OpenAccountPurgeModalCommand = new RelayCommand(_ => IsAccountPurgeModalOpen = true);
-            CloseAccountPurgeModalCommand = new RelayCommand(_ => IsAccountPurgeModalOpen = false);
+            OpenAccountPurgeModalCommand = new RelayCommand(_ =>
+            {
+                _accountPurgeSnapshot = (AccountPurgeScenario, TerminateProcessesBeforePurge);
+                IsAccountPurgeModalOpen = true;
+            });
+            CloseAccountPurgeModalCommand = new RelayCommand(_ =>
+            {
+                if (_accountPurgeSnapshot.HasValue)
+                {
+                    var snap = _accountPurgeSnapshot.Value;
+                    AccountPurgeScenario = snap.Scenario;
+                    TerminateProcessesBeforePurge = snap.TerminateProcesses;
+                    _accountPurgeSnapshot = null;
+                }
+                IsAccountPurgeModalOpen = false;
+            });
+            ResetAccountPurgeDefaultsCommand = new RelayCommand(_ =>
+            {
+                AccountPurgeScenario = "workplace";
+                TerminateProcessesBeforePurge = true;
+                AddCommanderLog("[Account Purge] 계정 정화 시나리오 및 옵션을 기본값으로 복원했습니다.");
+            });
             BatchAccountPurgeCommand = new RelayCommand(async _ => await ExecuteBatchAccountPurgeAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             
             OpenSpecialOpsModalCommand = new RelayCommand(param =>
             {
+                _specialOpsSnapshot = (SpecialOpCategory, BrowserResetTarget, ForensicsTargetDrive, BackupDefaultProfile, AccountPurgeScenario, TerminateProcessesBeforePurge);
                 if (param is string cat && !string.IsNullOrEmpty(cat))
                 {
                     SpecialOpCategory = cat;
                 }
                 IsSpecialOpsModalOpen = true;
             });
-            CloseSpecialOpsModalCommand = new RelayCommand(_ => IsSpecialOpsModalOpen = false);
+            CloseSpecialOpsModalCommand = new RelayCommand(_ =>
+            {
+                if (_specialOpsSnapshot.HasValue)
+                {
+                    var snap = _specialOpsSnapshot.Value;
+                    SpecialOpCategory = snap.Category;
+                    BrowserResetTarget = snap.BrowserTarget;
+                    ForensicsTargetDrive = snap.ForensicsDrive;
+                    BackupDefaultProfile = snap.BackupDefaultProfile;
+                    AccountPurgeScenario = snap.AccountScenario;
+                    TerminateProcessesBeforePurge = snap.TerminateProcesses;
+                    _specialOpsSnapshot = null;
+                }
+                IsSpecialOpsModalOpen = false;
+            });
+            ResetSpecialOpsDefaultsCommand = new RelayCommand(_ =>
+            {
+                SpecialOpCategory = "All";
+                BrowserResetTarget = "all";
+                ForensicsTargetDrive = "C:";
+                BackupDefaultProfile = true;
+                AccountPurgeScenario = "workplace";
+                TerminateProcessesBeforePurge = true;
+                AddCommanderLog("[Special Ops] 원격 특수 기능 옵션을 기본값으로 복원했습니다.");
+            });
             SetSpecialCategoryCommand = new RelayCommand(param =>
             {
                 if (param is string cat && !string.IsNullOrWhiteSpace(cat))
@@ -362,8 +431,36 @@ namespace WinPurifyPro.ViewModels
 
             BatchRebootCommand = new RelayCommand(async _ => await ExecuteBatchRebootAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchShutdownCommand = new RelayCommand(async _ => await ExecuteBatchShutdownAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
-            OpenScheduleModalCommand = new RelayCommand(_ => IsScheduleModalOpen = true);
-            CloseScheduleModalCommand = new RelayCommand(_ => IsScheduleModalOpen = false);
+            OpenScheduleModalCommand = new RelayCommand(_ =>
+            {
+                _scheduleSnapshot = (ScheduleFrequency, ScheduleDay, ScheduleHour, ScheduleMinute, ScheduleProfile, ScheduleAutoTrimRam);
+                IsScheduleModalOpen = true;
+            });
+            CloseScheduleModalCommand = new RelayCommand(_ =>
+            {
+                if (_scheduleSnapshot.HasValue)
+                {
+                    var snap = _scheduleSnapshot.Value;
+                    ScheduleFrequency = snap.Frequency;
+                    ScheduleDay = snap.Day;
+                    ScheduleHour = snap.Hour;
+                    ScheduleMinute = snap.Minute;
+                    ScheduleProfile = snap.Profile;
+                    ScheduleAutoTrimRam = snap.AutoTrimRam;
+                    _scheduleSnapshot = null;
+                }
+                IsScheduleModalOpen = false;
+            });
+            ResetScheduleDefaultsCommand = new RelayCommand(_ =>
+            {
+                ScheduleFrequency = "WEEKLY";
+                ScheduleDay = 0;
+                ScheduleHour = 3;
+                ScheduleMinute = 0;
+                ScheduleProfile = "Safe";
+                ScheduleAutoTrimRam = true;
+                AddCommanderLog("[Fleet Schedule] 클러스터 스케줄 설정을 기본값으로 복원했습니다.");
+            });
             BatchDeployScheduleCommand = new RelayCommand(async _ => await ExecuteBatchDeployScheduleAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchUnregisterScheduleCommand = new RelayCommand(async _ => await ExecuteBatchUnregisterScheduleAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             ToggleDiagnosticsCommand = new RelayCommand(_ => IsDiagnosticsOpen = !IsDiagnosticsOpen);
@@ -1054,7 +1151,10 @@ namespace WinPurifyPro.ViewModels
                     AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
                 }
 
+                _accountPurgeSnapshot = null;
+                _specialOpsSnapshot = null;
                 IsAccountPurgeModalOpen = false;
+                IsSpecialOpsModalOpen = false;
                 await RefreshAllTelemetryAsync();
             }
             catch (Exception ex)
@@ -1089,6 +1189,7 @@ namespace WinPurifyPro.ViewModels
                     AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
                 }
 
+                _specialOpsSnapshot = null;
                 IsSpecialOpsModalOpen = false;
                 await RefreshAllTelemetryAsync();
             }
@@ -1134,6 +1235,7 @@ namespace WinPurifyPro.ViewModels
                     AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
                 }
 
+                _specialOpsSnapshot = null;
                 IsSpecialOpsModalOpen = false;
                 await RefreshAllTelemetryAsync();
             }
@@ -1171,6 +1273,7 @@ namespace WinPurifyPro.ViewModels
                     AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
                 }
 
+                _specialOpsSnapshot = null;
                 IsSpecialOpsModalOpen = false;
             }
             catch (Exception ex)
@@ -1215,6 +1318,7 @@ namespace WinPurifyPro.ViewModels
                     AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
                 }
 
+                _scheduleSnapshot = null;
                 IsScheduleModalOpen = false;
             }
             catch (Exception ex)
@@ -1249,6 +1353,7 @@ namespace WinPurifyPro.ViewModels
                     AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
                 }
 
+                _scheduleSnapshot = null;
                 IsScheduleModalOpen = false;
             }
             catch (Exception ex)

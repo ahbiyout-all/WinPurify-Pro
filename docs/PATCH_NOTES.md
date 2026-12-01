@@ -2,6 +2,70 @@
 
 ---
 
+## 📌 [v4.72.0] - 2026-12-01 (🌐 브라우저 다중 프로필 완전 소거 · 고립 바로가기 일괄 정리 · 전체 모달 기본값 복원 엔진)
+
+### 🌐 1. 브라우저 프로필 및 백그라운드 잠금 프로세스 완전 소거 (`Services/FreshHandoverService.cs`, `Services/AccountCredentialPurgeService.cs`, `Services/RemoteAgentService.cs`, `electron-ipc-shared.js`)
+- **Chromium 프로필·계정 메타데이터(`Local State`) 완전 제거**:
+  - Chrome, Edge, Whale, Brave의 `Default`, `Profile *`, `Guest Profile`, `System Profile`, `Person *` 프로필 폴더와 `User Data\Local State`·`First Run`·`Snapshots`·`Web Applications`·`Avatars`·`AccountCapabilities`·`AppData\Roaming\<Browser>`·`PreferenceMACs`/`BLBeacon` 레지스트리를 일괄 탐지 및 소거해 브라우저 재실행 시 기존 프로필 카드가 되살아나지 않도록 개선했습니다.
+  - Chromium 계열 백그라운드 잠금 프로세스(`msedgewebview2`, `MicrosoftEdgeUpdate`, `elevation_service`, `GoogleUpdate`, `GoogleCrashHandler*`, `software_reporter_tool`, `updater`, `crashpad_handler`, `browser_broker`, `whale_updater`, `BraveUpdate`, `BraveCrashHandler*`)를 프로세스 트리 단위로 종료(`Kill(true)` + `taskkill /F /T`)하고 파일 속성(`ReadOnly`/`Hidden`/`System`) 해제 후 재시도 삭제를 수행합니다.
+- **Firefox 다중 프로필 및 메타데이터 초기화 확장**:
+  - `%APPDATA%\Mozilla\Firefox\Profiles`와 `%LOCALAPPDATA%\Mozilla\Firefox\Profiles`뿐만 아니라 `profiles.ini`, `installs.ini`까지 일괄 제거해 재실행 시 구 프로필 복원을 차단합니다.
+
+### 🔗 2. 잔존·고립 바로가기 아이콘 일괄 정리 및 셸 캐시 즉시 갱신 (`Services/FreshHandoverService.cs`, `electron-ipc-shared.js`, `src/handoverData.ts`)
+- **`os-shortcuts-cleanup` 신규 탐지/소거 영역 도입**:
+  - 바탕화면(`Desktop`), 공용 바탕화면(`Public\Desktop`), 시작 메뉴(`Chrome Apps`, `Edge Apps`, `Brave Apps`, `Whale Apps`, `Startup`, `ProgramData\...\Start Menu\Programs`), 작업 표시줄 고정(`User Pinned\TaskBar`, `ImplicitAppShortcuts`) 내 PWA 바로가기(`--profile-directory=`, `--app-id=`, `--app=`, `--user-data-dir=`), `.url` 웹 바로가기 및 삭제된 사용자/브라우저 경로를 가리키는 고립 `.lnk` 파일을 스캔 및 정리합니다.
+  - `WinPurify Pro` / `WinPurify Commander` 실행 파일 및 사용자 보존 예외(Whitelist) 경로는 절대 건드리지 않으며, 공유 폴더(`Public\Desktop`, `ProgramData\...\Start Menu\Programs`)에서도 검증된 `.lnk`/`.url`/PWA 폴더만 선별 허용하도록 보호 가드를 정교화했습니다.
+  - 정리 완료 직후 Win32 `SHChangeNotify(0x08000000, ...)`를 호출해 바탕화면 및 셸 아이콘 캐시를 즉시 새로고침합니다.
+
+### 🔄 3. 전체 모달 취소 복원(Snapshot Revert) 및 `기본값 복원` 지원 (`MainWindow.xaml`, `CommanderMainWindow.xaml`, `ViewModels/`, `src/components/`, `index.tsx`)
+- **WPF 메인 & Central Commander 모달 기본값 복원 및 취소 시 미저장 편집 롤백**:
+  - `ScheduleModal`, `TraySettingsModal`, `CredentialPurgeModal`, `LicenseModal`, `HandoverConfirmModal`, `HandoverExclusionModal` 및 Commander의 `ScheduleModal`, `AccountPurgeModal`, `SpecialOpsModal`에 열기 스냅샷·취소(`취소`/`닫기`/`✕`) 시 원복 로직과 `🔄 기본값 복원` 버튼을 추가했습니다.
+- **React/Electron 모달 기본값 복원 및 재스캔 동기화**:
+  - `CustomModuleModal`, `HandoverFleetModal`, `HandoverConfirmModal`, `HandoverExclusionModal`, `ScheduleModal`, `TraySettingsModal`, `HwVerifyModal`, `AccountPurgeModal`, `LicenseModal`, `CommanderModal`에 `기본값 복원` 버튼 및 닫기/취소 시 변경 전 상태 복원 로직을 적용했습니다.
+
+---
+
+## 📌 [v4.71.9] - 2026-12-01 (💬 전 영역 카드 툴팁 일원화 · 인라인 상태 설명 제거 · Central Commander 툴팁 토글 도입)
+
+### 💬 1. 모든 UI 카드/배지 상세 설명 툴팁 조건부 활성화 완전 통일 (`MainWindow.xaml`, `CommanderMainWindow.xaml`, `CommanderViewModel.cs`, `HandoverWorkspace.tsx`, `index.tsx`)
+- **Central Commander(`WinPurifyCommander`) 상세 설명 툴팁 토글 및 노드 카드 툴팁 적용 (`CommanderViewModel.cs`, `CommanderMainWindow.xaml`)**:
+  - `CommanderViewModel`에 `IsDetailTooltipEnabled`(기본값 `false`) 속성과 상단 헤더 `💬 상세 설명 툴팁` 토글 버튼을 추가했습니다.
+  - `RemoteNodes` 원격 PC 카드(`Border.ToolTip`), 노드별 퀵 액션 버튼, 시나리오 프리셋 카드의 툴팁 표시를 `IsDetailTooltipEnabled` 활성화 여부에 연동했습니다.
+- **인수인계(Clean Handover) 카드 인라인 상태 설명 제거 (`MainWindow.xaml`, `HandoverWorkspace.tsx`)**:
+  - `HandoverProfiles` 및 `HandoverArtifacts` 카드 본문에서 상시 노출되던 인라인 `StatusText`를 제거하고, 툴팁 기능이 활성화된 경우에만 호버 툴팁 내부에 상태·상세 설명이 표시되도록 정리했습니다.
+- **전 화면 하드웨어 게이지 · 카테고리 · 대시보드 KPI · 모달 카드 툴팁 누수 차단 (`MainWindow.xaml`, `HandoverWorkspace.tsx`, `index.tsx`)**:
+  - WPF 사이드바 카테고리/퀵 도구/프리셋/특수 서브탭/상단 CPU·RAM·Disk 카드에 `ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}"`를 전면 적용했습니다.
+  - Web/Electron UI의 카테고리 카드, 상단 CPU·RAM·Disk 게이지, 인수인계 3대 요약 메트릭·정책 버튼, 모듈 카드 내부 배지(`UAC`, `삭제`), 정밀 스캔 대시보드(8개 카테고리 진행률·4개 KPI·분석 카드), 하드웨어 무결성 검증(4개 비교 카드·5개 규정 카드) 모두 `showDetailTooltips === true`일 때만 뷰포트 고정 플로팅 툴팁 및 네이티브 `title` 툴팁이 표시되도록 통일했습니다.
+
+---
+
+## 📌 [v4.71.8] - 2026-12-01 (💬 전 영역 카드별 상세 설명 툴팁 활성화 연동 및 뷰포트 고정 플로팅 툴팁 고도화)
+
+### 💬 1. 모든 카드 항목에 대한 툴팁 활성화 전용 상세 설명 표시 (`MainWindow.xaml`, `HandoverWorkspace.tsx`, `index.tsx`)
+- **스크롤 컨테이너 클리핑 없는 전역 플로팅 카드 툴팁 도입 (`index.tsx`, `HandoverWorkspace.tsx`)**:
+  - 기존 CSS `absolute` 툴팁이 `overflow-y-auto` 카드 영역 상단에서 잘리거나 일부 목록(인수인계 프로필, 스케줄 모듈, 계정 정화, 정밀 스캔 결과, 원격 관제 노드)에 리치 툴팁이 없던 문제를 개선했습니다.
+  - `showDetailTooltips`가 활성화된 경우에만 카드 좌표를 기준으로 자동 상·하 반전 배치되는 뷰포트 고정(`fixed z-[9999]`) 상세 설명 툴팁 카드가 즉시 표시됩니다.
+- **WPF 전 카드 `ToolTipService` 연동 보강 (`MainWindow.xaml`)**:
+  - 기존 최적화 모듈·세션 흔적·계정 정화 카드에 더해 **인수인계 사용자 프로필(`HandoverProfiles`)** 및 **보존 예외(`HandoverExclusions`)** 카드에도 `IsDetailTooltipEnabled` 연동 툴팁을 추가하고, `InitialShowDelay="150"` / `ShowDuration="15000"`을 적용해 툴팁 가독성과 반응성을 높였습니다.
+
+---
+
+## 📌 [v4.71.7] - 2026-12-01 (💬 상세 설명 툴팁 조건부 활성화 제어 & 인스톨러 Error 740 `Verb: "runas"` 승격 실행 보강)
+
+### 💬 1. 상세 설명 툴팁 활성화 시에만 항목 상세 설명 표시 (`MainViewModel.cs`, `MainWindow.xaml`, `HandoverWorkspace.tsx`, `index.tsx`)
+- **전역 툴팁 스위치(`IsDetailTooltipEnabled` / `showDetailTooltips`) 도입 (기본값: `false` 비활성화)**:
+  - WPF 상단 헤더(인수인계·최적화 워크스페이스), Web/Electron 헤더(`💬 상세 설명 툴팁` 토글 버튼) 및 시스템 트레이·알림 설정 모달에 상세 설명 툴팁 토글을 추가했습니다.
+  - 기본 비활성화(`false`) 상태에서는 목록 내 상세 설명(`Description`)이 상시/인라인으로 노출되지 않으며, 툴팁 기능을 활성화(`true`)한 경우에만 마우스 호버 시 상세 설명 툴팁이 표시됩니다.
+- **WPF & Web/Electron 전 화면 상세 설명 일괄 연동**:
+  - `MainWindow.xaml`: 최적화 모듈 카드, 클린 인수인계 세션 흔적 항목(`DetectedSessionArtifact`), 통합 계정 정화 모달(`AccountTargets`) 카드에 `ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}"`를 적용하고 인라인 상세 설명 텍스트를 호버 툴팁으로 일원화했습니다.
+  - `index.tsx` & `HandoverWorkspace.tsx`: 최적화 모듈 플로팅/네이티브 툴팁, 인수인계 행 툴팁 및 상세 패널 설명, 예약 작업 커스텀 모듈 선택기, 계정 정화 모달, 정밀 스캔 결과 목록의 인라인 설명을 제거하고 `showDetailTooltips` 활성화 시 호버 툴팁으로만 표시되도록 통일했습니다.
+
+### 🛠️ 2. Inno Setup 설치 완료 후 즉시 실행 `CreateProcess 실패; 코드 740` 승격 실행 보강 (`installer.iss`)
+- **`[Run]` `postinstall` 및 `[Code]` `/AUTORUN`에 `runas` 동사 명시**:
+  - Inno Setup `postinstall` 항목이 기본 `runasoriginaluser` 컨텍스트로 실행될 때 `requireAdministrator` 매니페스트가 적용된 `WinPurifyPro.exe`에서 `CreateProcess 실패; 코드 740 (권한 상승 필요)`가 발생하지 않도록 `[Run]` 항목에 `Verb: "runas"; Flags: nowait postinstall skipifsilent shellexec`를 명시하고, `[Code]` `/AUTORUN`의 `ShellExec` 호출도 `'runas'` + `{app}` 작업 경로로 보강했습니다.
+
+---
+
 ## 📌 [v4.71.6] - 2026-11-29 (🛠️ CI `build_dll.bat` `cmd.exe` 파싱 오류 `in was unexpected at this time` / Exit Code 255 수정 및 CRLF 강제화)
 
 ### 🛠️ 1. `build_dll.bat` Windows `cmd.exe` 배치 파서 오류(Exit Code 255) 근본 수정 (`build_dll.bat`, `build.bat`, `.gitattributes`, `sync-version.js`)

@@ -84,11 +84,23 @@ namespace WinPurifyPro.ViewModels
         }
 
         // System Tray & Notification Center Properties
+        private (bool MinimizeToTray, bool CloseToTray, bool NotificationsEnabled, bool MilestoneNotificationsEnabled, bool LiveTooltipProgressEnabled, bool IsDetailTooltipEnabled)? _traySettingsSnapshot;
         private bool _isTraySettingsModalOpen;
         public bool IsTraySettingsModalOpen
         {
             get => _isTraySettingsModalOpen;
-            set { if (_isTraySettingsModalOpen != value) { _isTraySettingsModalOpen = value; OnPropertyChanged(); } }
+            set
+            {
+                if (_isTraySettingsModalOpen != value)
+                {
+                    if (value)
+                    {
+                        CaptureTraySettingsSnapshot();
+                    }
+                    _isTraySettingsModalOpen = value;
+                    OnPropertyChanged();
+                }
+            }
         }
 
         public bool MinimizeToTray
@@ -155,6 +167,23 @@ namespace WinPurifyPro.ViewModels
                 {
                     SystemTrayService.Instance.LiveTooltipProgressEnabled = value;
                     OnPropertyChanged();
+                }
+            }
+        }
+
+        private bool _isDetailTooltipEnabled;
+        public bool IsDetailTooltipEnabled
+        {
+            get => _isDetailTooltipEnabled;
+            set
+            {
+                if (_isDetailTooltipEnabled != value)
+                {
+                    _isDetailTooltipEnabled = value;
+                    OnPropertyChanged();
+                    AddLog(value
+                        ? "[UI 설정] 상세 설명 툴팁 기능이 활성화되었습니다 (항목 호버 시 상세 설명 표시)."
+                        : "[UI 설정] 상세 설명 툴팁 기능이 비활성화되었습니다.");
                 }
             }
         }
@@ -331,6 +360,7 @@ namespace WinPurifyPro.ViewModels
 
         public ICommand OpenCredentialPurgeModalCommand { get; }
         public ICommand CloseCredentialPurgeModalCommand { get; }
+        public ICommand ResetCredentialPurgeDefaultsCommand { get; }
         public ICommand ScanAccountTargetsCommand { get; }
         public ICommand PurgeSelectedAccountsCommand { get; }
         public ICommand SelectAllAccountTargetsCommand { get; }
@@ -347,11 +377,15 @@ namespace WinPurifyPro.ViewModels
 
         public ICommand OpenLicenseModalCommand { get; }
         public ICommand CloseLicenseModalCommand { get; }
+        public ICommand ResetLicenseDefaultsCommand { get; }
         public ICommand SwitchLicenseLanguageCommand { get; }
 
         // System Tray & Notification Center Commands
         public ICommand OpenTraySettingsModalCommand { get; }
         public ICommand CloseTraySettingsModalCommand { get; }
+        public ICommand CancelTraySettingsModalCommand { get; }
+        public ICommand SaveTraySettingsModalCommand { get; }
+        public ICommand ResetTrayDefaultsCommand { get; }
         public ICommand SendTestTrayNotificationCommand { get; }
         public ICommand MinimizeToTrayCommand { get; }
 
@@ -843,6 +877,7 @@ namespace WinPurifyPro.ViewModels
         public ICommand ToggleScheduleCommand { get; }
         public ICommand OpenScheduleModalCommand { get; }
         public ICommand CloseScheduleModalCommand { get; }
+        public ICommand ResetScheduleDefaultsCommand { get; }
         public ICommand SaveScheduleSettingsCommand { get; }
         public ICommand UnregisterScheduleCommand { get; }
         public ICommand RunScheduleNowCommand { get; }
@@ -870,7 +905,8 @@ namespace WinPurifyPro.ViewModels
             RunDiagnosticsCommand = new RelayCommand(async _ => await RunDiagnosticsAsync(), _ => !IsBusy);
             ToggleScheduleCommand = new RelayCommand(_ => OpenScheduleModal());
             OpenScheduleModalCommand = new RelayCommand(_ => OpenScheduleModal());
-            CloseScheduleModalCommand = new RelayCommand(_ => IsScheduleModalOpen = false);
+            CloseScheduleModalCommand = new RelayCommand(_ => CancelScheduleModal());
+            ResetScheduleDefaultsCommand = new RelayCommand(_ => ResetScheduleDefaults());
             SaveScheduleSettingsCommand = new RelayCommand(async _ => await SaveScheduleSettingsAsync(), _ => !IsBusy);
             UnregisterScheduleCommand = new RelayCommand(async _ => await RemoveScheduleAsync(), _ => !IsBusy);
             RunScheduleNowCommand = new RelayCommand(async _ => await RunScheduleNowAsync(), _ => !IsBusy);
@@ -881,7 +917,8 @@ namespace WinPurifyPro.ViewModels
 
             // Account & Credential Purge Command Bindings
             OpenCredentialPurgeModalCommand = new RelayCommand(_ => OpenCredentialPurgeModal());
-            CloseCredentialPurgeModalCommand = new RelayCommand(_ => IsCredentialPurgeModalOpen = false);
+            CloseCredentialPurgeModalCommand = new RelayCommand(_ => CancelCredentialPurgeModal());
+            ResetCredentialPurgeDefaultsCommand = new RelayCommand(_ => ResetCredentialPurgeDefaults());
             ScanAccountTargetsCommand = new RelayCommand(async _ => await ScanAccountTargetsAsync(), _ => !IsCredentialPurging);
             PurgeSelectedAccountsCommand = new RelayCommand(async _ => await PurgeSelectedAccountsAsync(), _ => !IsCredentialPurging && AccountTargets.Any(t => t.IsSelected));
             SelectAllAccountTargetsCommand = new RelayCommand(_ => { foreach (var t in AccountTargets) t.IsSelected = true; });
@@ -921,8 +958,21 @@ namespace WinPurifyPro.ViewModels
 
             // Dual-Language License Agreement Command Bindings (KO & EN)
             InitializeLicenseTexts();
-            OpenLicenseModalCommand = new RelayCommand(_ => IsLicenseModalOpen = true);
-            CloseLicenseModalCommand = new RelayCommand(_ => IsLicenseModalOpen = false);
+            OpenLicenseModalCommand = new RelayCommand(_ =>
+            {
+                LicenseLanguage = "KO";
+                IsLicenseModalOpen = true;
+            });
+            CloseLicenseModalCommand = new RelayCommand(_ =>
+            {
+                LicenseLanguage = "KO";
+                IsLicenseModalOpen = false;
+            });
+            ResetLicenseDefaultsCommand = new RelayCommand(_ =>
+            {
+                LicenseLanguage = "KO";
+                AddLog("[라이선스] 기본 보기 언어(한국어)로 복원했습니다.");
+            });
             SwitchLicenseLanguageCommand = new RelayCommand(lang =>
             {
                 if (lang is string s && (s == "KO" || s == "EN"))
@@ -933,7 +983,14 @@ namespace WinPurifyPro.ViewModels
 
             // System Tray & Notification Center Command Bindings
             OpenTraySettingsModalCommand = new RelayCommand(_ => IsTraySettingsModalOpen = true);
-            CloseTraySettingsModalCommand = new RelayCommand(_ => IsTraySettingsModalOpen = false);
+            CancelTraySettingsModalCommand = new RelayCommand(_ => CancelTraySettingsModal());
+            SaveTraySettingsModalCommand = new RelayCommand(_ =>
+            {
+                _traySettingsSnapshot = null;
+                IsTraySettingsModalOpen = false;
+            });
+            CloseTraySettingsModalCommand = new RelayCommand(_ => CancelTraySettingsModal());
+            ResetTrayDefaultsCommand = new RelayCommand(_ => ResetTrayDefaults());
             SendTestTrayNotificationCommand = new RelayCommand(_ =>
             {
                 SystemTrayService.Instance.ShowTrayNotification(

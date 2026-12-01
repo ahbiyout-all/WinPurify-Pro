@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Plus, ShieldAlert, Clock } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Plus, ShieldAlert, Clock, RotateCcw } from 'lucide-react';
 import { ModuleItem } from '../modulesData';
 
 interface CustomModuleModalProps {
@@ -24,7 +24,29 @@ export const CustomModuleModal: React.FC<CustomModuleModalProps> = ({
   const [requiresAdmin, setRequiresAdmin] = useState(false);
   const [description, setDescription] = useState('');
 
+  const resetDefaults = () => {
+    setName('');
+    setCategory('Storage');
+    setRisk('Safe');
+    setTargetPath('D:\\StudioRenderCache');
+    setEstimatedMb(250);
+    setTimeoutSeconds(30);
+    setRequiresAdmin(false);
+    setDescription('');
+  };
+
+  useEffect(() => {
+    if (!isOpen) {
+      resetDefaults();
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const handleClose = () => {
+    resetDefaults();
+    onClose();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,8 +67,7 @@ export const CustomModuleModal: React.FC<CustomModuleModalProps> = ({
     };
 
     onAddModule(newMod, targetPath.trim());
-    setName('');
-    setDescription('');
+    resetDefaults();
     onClose();
   };
 
@@ -64,7 +85,7 @@ export const CustomModuleModal: React.FC<CustomModuleModalProps> = ({
             </p>
           </div>
           <button
-            onClick={onClose}
+            onClick={handleClose}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -176,20 +197,30 @@ export const CustomModuleModal: React.FC<CustomModuleModalProps> = ({
             </span>
           </label>
 
-          <div className="pt-2 flex items-center justify-end gap-2">
+          <div className="pt-2 flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer"
+              onClick={resetDefaults}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-semibold cursor-pointer"
             >
-              취소
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>기본값 복원</span>
             </button>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
-            >
-              모듈 즉시 등록
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClose}
+                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer"
+              >
+                모듈 즉시 등록
+              </button>
+            </div>
           </div>
         </form>
       </div>

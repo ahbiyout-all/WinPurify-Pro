@@ -5,7 +5,7 @@
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.71.6"
+#define MyAppVersion "4.72.0"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "WinPurifyPro.exe"
@@ -156,7 +156,7 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""W
 ; =====================================================================
 ; [3] 메인 클라이언트 애플리케이션 실행
 ; =====================================================================
-Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent shellexec
+Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Verb: "runas"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
 ; =====================================================================
@@ -537,7 +537,7 @@ begin
       AppExe := ExpandConstant('{app}\{#MyAppExeName}');
       if FileExists(AppExe) then
       begin
-        ShellExec('', AppExe, '', '', SW_SHOW, ewNoWait, ResultCode);
+        ShellExec('runas', AppExe, '', ExpandConstant('{app}'), SW_SHOW, ewNoWait, ResultCode);
       end;
     end;
   end;

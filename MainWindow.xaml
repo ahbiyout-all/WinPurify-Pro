@@ -217,6 +217,38 @@
             </Setter>
         </Style>
 
+        <!-- Detail Tooltip ToggleButton Style -->
+        <Style x:Key="DetailTooltipToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="{DynamicResource BgDark}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderDark}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="toggleBorder" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="toggleBorder" Property="Background" Value="#082F49" />
+                                <Setter TargetName="toggleBorder" Property="BorderBrush" Value="{DynamicResource AccentCyan}" />
+                                <Setter Property="Foreground" Value="#38BDF8" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="0.9" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Theme Selector ComboBox Item Style -->
         <Style x:Key="ThemeComboBoxItemStyle" TargetType="ComboBoxItem">
             <Setter Property="SnapsToDevicePixels" Value="True" />
@@ -439,46 +471,55 @@
                         <TextBlock Text="MODULE CATEGORIES" FontSize="11" FontWeight="Bold" Foreground="#64748B" Margin="6,4,0,6" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="⚡ 전체 모듈 (144개 / 143 표준)" Command="{Binding FilterCategoryCommand}"
                                 ToolTip="시스템 144개(143개 표준 최적화 + 12개 특수 기능) 제로트레이스 및 심층 정화 모듈 전체를 한눈에 확인하고 제어합니다."
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter=All}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter=All}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter=All}" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="🛡️ 개인정보 보호 (27)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Privacy}"
                                 ToolTip="Windows 자격증명, RDP/USB 포렌식 이력, 텔레메트리, BAM/DAM 등 27개 모듈"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Privacy}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Privacy}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Privacy}}" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="🌐 브라우저 최적화 (21)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Browser}"
                                 ToolTip="웹 브라우저 및 메신저(카카오톡/Discord/Teams/Slack) 세션 토큰 등 21개 모듈"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Browser}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Browser}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Browser}}" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="🔒 보안 센터 (10)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Security}"
                                 ToolTip="Windows Defender 검사 히스토리, 방화벽 로그, 격리소 파편 소거 등 10개 모듈"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Security}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Security}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Security}}" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="⚙️ 레지스트리 (15)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Registry}"
                                 ToolTip="MUI 인터페이스 캐시, 무효 CLSID 클래스, 고립된 앱 연계 레지스트리 정리 15개 모듈"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Registry}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Registry}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Registry}}" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="🔄 업데이트 관리 (15)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Update}"
                                 ToolTip="설치 완료된 Windows Update 다운로드 잔여물 및 전송 최적화 캐시 정리 15개 모듈"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Update}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Update}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Update}}" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="🚀 시스템 가속 (15)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.System}"
                                 ToolTip="DNS 리졸버 캐시 플러시, DirectX 셰이더 캐시 정리, 시스템 반응속도 향상 15개 모듈"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.System}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.System}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.System}}" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="💾 저장공간 정리 (29)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Storage}"
                                 ToolTip="Windows/사용자 Temp 폴더, 전 드라이브 휴지통, 메모리 덤프(MEMORY.DMP), hiberfil, WinSxS 등 29개 모듈"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Storage}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Storage}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Storage}}" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="🛑 특수 기능 (12)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Special}"
                                 ToolTip="통합 계정 정화 센터(Microsoft/Adobe/AutoCAD/Edge/Chrome/자격증명 일괄 로그아웃), 브라우저 공장 초기화(Chrome/Edge/Whale/Firefox), Windows 기본 프로필(Default) 덮어쓰기 복제, 디스크 포렌식 와이핑(Cipher) 등 자동 선택 제외 특수/고급 기능 12개 모듈"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Special}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Special}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Special}}" />
@@ -490,20 +531,28 @@
                     <StackPanel>
                         <TextBlock Text="HARDWARE ACCELERATOR &amp; TOOLS" FontSize="10" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,6" />
                         <Button Style="{StaticResource SidebarQuickButton}" Content="🧠 RAM 즉시 압축 (Trim)" Command="{Binding CompressRamCommand}" Background="#0284C7"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="물리 메모리의 불필요한 프로세스 Working Set 및 NT 커널 대기 메모리(Standby List)를 PurifyEngineCore.dll 순수 네이티브 시스템 콜로 0.05초 만에 즉시 비워 여유 RAM을 확보합니다." />
                         <Button Style="{StaticResource SidebarQuickButton}" Content="🔐 계정 로그아웃 &amp; 자격 증명 정화" Command="{Binding OpenCredentialPurgeModalCommand}" Background="#E11D48"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="Microsoft, Adobe, AutoCAD, Edge, Chrome, Windows 자격증명 등 로그인된 사용자 세션을 원클릭으로 강제 로그아웃/소거합니다." />
                         <Button Style="{StaticResource SidebarQuickButton}" Content="🎮 게이밍 부스트 모드" Command="{Binding GameBoostCommand}" Background="#16A34A"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="게임 프로세스 우선순위를 격상하고 네트워크 지연 요소를 일시 차단하여 인게임 렉을 방지합니다." />
                         <Button Style="{StaticResource SidebarQuickButton}" Content="⏰ 주간 자동 스케줄러" Command="{Binding ToggleScheduleCommand}" Background="#EA580C"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="원하는 요일과 시간에 맞춰 무인 백그라운드 자동 정화 작업을 스케줄링합니다." />
                         <Button Style="{StaticResource SidebarQuickButton}" Content="🔔 시스템 트레이 &amp; 알림" Command="{Binding OpenTraySettingsModalCommand}" Background="#4338CA"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="백그라운드 시스템 트레이 상주, 작업 진행사항 실시간 툴팁 및 풍선/토스트 알림 설정을 구성합니다." />
                         <Button Style="{StaticResource SidebarQuickButton}" Content="🚀 GitHub 실시간 업데이트" Command="{Binding OpenUpdateModalCommand}" Background="#0284C7"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="GitHub Releases(ahbiyout-all/WinPurify-Pro)를 실시간 조회하여 최신 버전 유무를 확인하고 원클릭 자동 업데이트를 수행합니다." />
                         <Button Style="{StaticResource SidebarQuickButton}" Content="🩺 무결성 셀프 진단" Command="{Binding RunDiagnosticsCommand}" Background="#0D9488"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="관리자 권한, C++ Native 코어 로드 상태, Robocopy I/O 엔진 등 시스템 정합성을 진단합니다." />
                         <Button Style="{StaticResource SidebarQuickButton}" Content="↩️ 세이프포인트 롤백" Command="{Binding RollbackSafepointCommand}" IsEnabled="{Binding HasSafepoint}" Background="#7C3AED" Margin="0"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="정화 직전에 자동으로 백업된 레지스트리 스냅샷을 1-Click으로 이전 상태로 안전하게 복구합니다." />
                     </StackPanel>
                 </Border>
@@ -529,7 +578,17 @@
                 </Grid.ColumnDefinitions>
 
                 <!-- CPU Metric Card -->
-                <Border Grid.Column="0" Background="{DynamicResource BgCard}" CornerRadius="8" Padding="10" Margin="0,0,6,0" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1">
+                <Border Grid.Column="0" Background="{DynamicResource BgCard}" CornerRadius="8" Padding="10" Margin="0,0,6,0" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1"
+                        ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                    <Border.ToolTip>
+                        <ToolTip Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource AccentCyan}" BorderThickness="1" Padding="10,8" HasDropShadow="True">
+                            <StackPanel MaxWidth="300">
+                                <TextBlock Text="CPU 실시간 점유율" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,3" />
+                                <TextBlock Text="현재 프로세서 부하율과 정화 엔진 병렬 워커 스레드 여유도를 실시간 추적합니다." FontSize="10.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="{Binding CpuUsage, StringFormat='현재 CPU 부하: {0:F0}%'}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" />
+                            </StackPanel>
+                        </ToolTip>
+                    </Border.ToolTip>
                     <StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Stretch">
                             <TextBlock Text="CPU 점유율" FontSize="11" Foreground="{DynamicResource TextSecondary}" />
@@ -540,7 +599,17 @@
                 </Border>
 
                 <!-- RAM Metric Card -->
-                <Border Grid.Column="1" Background="{DynamicResource BgCard}" CornerRadius="8" Padding="10" Margin="3,0,3,0" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1">
+                <Border Grid.Column="1" Background="{DynamicResource BgCard}" CornerRadius="8" Padding="10" Margin="3,0,3,0" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1"
+                        ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                    <Border.ToolTip>
+                        <ToolTip Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource AccentGreen}" BorderThickness="1" Padding="10,8" HasDropShadow="True">
+                            <StackPanel MaxWidth="300">
+                                <TextBlock Text="물리 RAM 메모리 사용량" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,3" />
+                                <TextBlock Text="시스템 물리 RAM 점유 현황이며, C++ Native Trim 명령 시 Standby List를 0.05초 내 즉시 회수합니다." FontSize="10.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="{Binding RamUsageText}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentGreen}" />
+                            </StackPanel>
+                        </ToolTip>
+                    </Border.ToolTip>
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="RAM 사용량" FontSize="11" Foreground="{DynamicResource TextSecondary}" />
@@ -551,7 +620,17 @@
                 </Border>
 
                 <!-- Disk Metric Card -->
-                <Border Grid.Column="2" Background="{DynamicResource BgCard}" CornerRadius="8" Padding="10" Margin="6,0,0,0" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1">
+                <Border Grid.Column="2" Background="{DynamicResource BgCard}" CornerRadius="8" Padding="10" Margin="6,0,0,0" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1"
+                        ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                    <Border.ToolTip>
+                        <ToolTip Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource AccentAmber}" BorderThickness="1" Padding="10,8" HasDropShadow="True">
+                            <StackPanel MaxWidth="300">
+                                <TextBlock Text="시스템 드라이브(C:) 용량" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,3" />
+                                <TextBlock Text="Windows 부트 드라이브 사용 비율 및 잔여 여유 공간입니다. 이전 프로필·임시 캐시 정화 시 즉시 확장됩니다." FontSize="10.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBlock Text="{Binding DiskFreeText}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentAmber}" />
+                            </StackPanel>
+                        </ToolTip>
+                    </Border.ToolTip>
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="시스템 드라이브" FontSize="11" Foreground="{DynamicResource TextSecondary}" />
@@ -606,11 +685,20 @@
                                 <ComboBoxItem Content="📜 베이지 테마" Tag="Beige" />
                             </ComboBox>
 
+                            <ToggleButton Style="{StaticResource DetailTooltipToggleStyle}"
+                                          IsChecked="{Binding IsDetailTooltipEnabled, Mode=TwoWay}"
+                                          Content="💬 상세 설명 툴팁"
+                                          Margin="0,0,8,0"
+                                          ToolTip="활성화 시 각 항목에 마우스를 올리면 상세 설명 툴팁이 표시됩니다." />
+
                             <Button Style="{StaticResource ScanWhiteButton}" Content="🛡️ 예외 관리" Command="{Binding OpenHandoverExclusionModalCommand}" Margin="0,0,8,0"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                     ToolTip="보존 예외(Whitelist) 목록을 관리하여 특정 앱 세션이나 로컬 폴더를 소거 대상에서 영구 제외합니다." />
                             <Button Style="{StaticResource ScanWhiteButton}" Content="🔍 환경 다시 스캔" Command="{Binding ScanHandoverCommand}" Margin="0,0,8,0"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                     ToolTip="이전 Windows 사용자 프로필, 브라우저 다중 프로필, 메신저/오피스 토큰 및 자격 증명 저장소를 재탐지합니다." />
                             <Button Style="{StaticResource ActionPrimaryButton}" Background="#E11D48" Content="🧹 새 환경으로 완전 초기화" Command="{Binding OpenHandoverConfirmModalCommand}"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                     ToolTip="선택된 이전 사용자 프로필, 로그인 세션, 자격 증명 및 개인 폴더를 소거하고 잔여물 검증을 수행합니다." />
                         </StackPanel>
                     </Grid>
@@ -625,14 +713,18 @@
                     <TextBox Grid.Column="0" Text="{Binding HandoverSearchQuery, UpdateSourceTrigger=PropertyChanged}"
                              Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
                              BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" Padding="10,6" VerticalContentAlignment="Center" FontSize="12"
+                             ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                              ToolTip="탐지된 앱, 브라우저, 자격 증명 또는 경로를 검색합니다." />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                         <TextBlock Text="인수인계 정책: " Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="11.5" />
                         <Button Style="{StaticResource PresetButton}" Content="이전 사용자 + 모든 로그인 (권장)" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="PreviousUsersAndSessions" Foreground="#38BDF8"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="이전 사용자 계정 전체와 Chrome/Edge/Whale/Firefox/메신저/오피스 로그인 세션 및 자격 증명을 모두 선택합니다." />
                         <Button Style="{StaticResource PresetButton}" Content="로그인·자격증명만 로그아웃" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="SessionsOnly" Foreground="#A855F7"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="Windows 계정은 보존하고 모든 브라우저·앱 로그인 토큰 및 자격 증명만 일괄 로그아웃합니다." />
                         <Button Style="{StaticResource PresetButton}" Content="현재 계정 개인폴더 포함 전체" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="FullMachineReset" Foreground="#F43F5E" Margin="0"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="현재 계정의 바탕화면·문서·다운로드 개인 폴더까지 포함해 새 PC 수준으로 완전 초기화합니다." />
                     </StackPanel>
                 </Grid>
@@ -737,7 +829,25 @@
                                 <ItemsControl ItemsSource="{Binding HandoverProfiles}" Margin="6">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource BgCardItem}" BorderBrush="{DynamicResource BorderCardItem}" BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,0,0,6">
+                                            <Border Background="{DynamicResource BgCardItem}" BorderBrush="{DynamicResource BorderCardItem}" BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,0,0,6"
+                                                    ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                                <Border.ToolTip>
+                                                    <ToolTip Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource AccentCyan}" BorderThickness="1" Padding="12,10" HasDropShadow="True">
+                                                        <StackPanel MaxWidth="360">
+                                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                                <TextBlock Text="{Binding Username}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" FontSize="12.5" Margin="0,0,6,0" />
+                                                                <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" CornerRadius="4" Padding="5,1">
+                                                                    <TextBlock Text="{Binding AccountType}" FontSize="9.5" Foreground="{DynamicResource AccentCyan}" />
+                                                                </Border>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" LineHeight="16" Margin="0,0,0,6" />
+                                                            <Separator Background="{DynamicResource BorderDark}" Margin="0,0,0,6" />
+                                                            <TextBlock Text="{Binding ProfilePath}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource AccentCyan}" TextWrapping="Wrap" Margin="0,0,0,3" />
+                                                            <TextBlock Text="{Binding FormattedSize, StringFormat='점유 용량: {0}'}" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentAmber}" />
+                                                        </StackPanel>
+                                                    </ToolTip>
+                                                </Border.ToolTip>
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -755,7 +865,6 @@
                                                             </Border>
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding ProfilePath}" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
-                                                        <TextBlock Text="{Binding StatusText}" FontSize="10" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding FormattedSize}" FontWeight="Bold" FontSize="11.5" Foreground="{DynamicResource AccentAmber}" HorizontalAlignment="Right" />
@@ -822,7 +931,20 @@
                                 <ItemsControl ItemsSource="{Binding FilteredHandoverArtifacts}" Margin="6">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource BgCardItem}" BorderBrush="{DynamicResource BorderCardItem}" BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,0,0,6">
+                                            <Border Background="{DynamicResource BgCardItem}" BorderBrush="{DynamicResource BorderCardItem}" BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,0,0,6"
+                                                    ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                                <Border.ToolTip>
+                                                    <ToolTip Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource AccentCyan}" BorderThickness="1" Padding="12,10" HasDropShadow="True">
+                                                        <StackPanel MaxWidth="360">
+                                                            <TextBlock Text="{Binding Title}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                                            <TextBlock Text="{Binding Description}" Foreground="{DynamicResource TextSecondary}" FontSize="11" TextWrapping="Wrap" LineHeight="16" Margin="0,0,0,4" />
+                                                            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource AccentAmber}" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                                            <Separator Background="{DynamicResource BorderDark}" Margin="0,0,0,6" />
+                                                            <TextBlock Text="{Binding TargetPathsSummary}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource AccentCyan}" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </ToolTip>
+                                                </Border.ToolTip>
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -842,7 +964,6 @@
                                                             <TextBlock Text="{Binding UserScope}" FontSize="10" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding TargetPathsSummary}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
-                                                        <TextBlock Text="{Binding StatusText}" FontSize="10" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,8,0">
                                                         <TextBlock Text="{Binding FormattedSize}" FontWeight="Bold" FontSize="11.5" Foreground="{DynamicResource AccentGreen}" HorizontalAlignment="Right" />
@@ -932,11 +1053,20 @@
                             <ComboBoxItem Content="📜 베이지 테마" Tag="Beige" />
                         </ComboBox>
 
+                        <ToggleButton Style="{StaticResource DetailTooltipToggleStyle}"
+                                      IsChecked="{Binding IsDetailTooltipEnabled, Mode=TwoWay}"
+                                      Content="💬 상세 설명 툴팁"
+                                      Margin="0,0,8,0"
+                                      ToolTip="활성화 시 모듈 및 항목에 마우스를 올리면 상세 설명 툴팁이 표시됩니다." />
+
                         <Button Style="{StaticResource ScanWhiteButton}" Content="🔍 초고속 스캔 (Robocopy)" Command="{Binding ScanAllCommand}" Margin="0,0,8,0"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="Windows Robocopy 가상 메타데이터 I/O 스트림(/L /BYTES)을 사용하여 시스템 부하 없이 전체 모듈의 점유 용량을 초고속 스캔합니다." />
                         <Button Style="{StaticResource ScanWhiteButton}" Content="🔐 계정 로그아웃" Command="{Binding OpenCredentialPurgeModalCommand}" Margin="0,0,8,0" Background="#3B0764" Foreground="#E9D5FF" BorderBrush="#9333EA"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="Microsoft, Adobe, AutoCAD, Edge, Chrome 및 Windows 자격 증명 관리자의 세션을 원클릭으로 일괄 로그아웃/소거합니다." />
                         <Button Style="{StaticResource ActionPrimaryButton}" Content="⚡ 선택 항목 즉시 정화" Command="{Binding OptimizeSelectedCommand}"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="레지스트리 세이프포인트를 자동 캡처한 뒤, 3단계 Failover 멀티 엔진(C++ Native -> Fast CLI -> PS Sandbox)을 통해 선택된 모듈을 일괄 정화합니다." />
                     </StackPanel>
                 </Grid>
@@ -951,24 +1081,32 @@
 
                 <!-- Search Input -->
                 <TextBox Grid.Column="0" Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}" Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" Padding="10,6" VerticalContentAlignment="Center" FontSize="12"
+                         ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                          ToolTip="모듈 이름, 설명 키워드를 입력하여 즉시 실시간 필터링합니다." />
 
                 <!-- Presets & Select All Toolbar -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
                     <TextBlock Text="프로필: " Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="12" />
                     <Button Style="{StaticResource PresetButton}" Content="⚡ 완전 초기화 (Zero-Trace)" Command="{Binding SelectZeroTracePresetCommand}" Foreground="#F43F5E"
+                            ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                             ToolTip="PC 양도/퇴사/중고 판매 전 수준으로 모든 사용자 흔적, 로그인 세션, 비밀번호, 자격증명, 대용량 정크를 100% 일괄 선별합니다." />
                     <Button Style="{StaticResource PresetButton}" Content="🎮 게이밍" Command="{Binding SelectGamingPresetCommand}" Foreground="{DynamicResource AccentCyan}"
+                            ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                             ToolTip="게이밍 프레임 드랍 방지 및 지연시간 단축을 위해 불필요한 시스템 서비스, 셰이더 캐시, 업데이트 캐시를 선별합니다." />
                     <Button Style="{StaticResource PresetButton}" Content="🛡️ 개인정보" Command="{Binding SelectPrivacyPresetCommand}" Foreground="#A855F7"
+                            ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                             ToolTip="윈도우 텔레메트리, 진단 로그, 브라우저 방문 기록 등 개인정보 유출 위험 항목을 전수 선별합니다." />
                     <Button Style="{StaticResource PresetButton}" Content="권장 기본 (Safe)" Command="{Binding SelectSafePresetCommand}" Foreground="{DynamicResource AccentGreen}"
+                            ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                             ToolTip="시스템 동작에 전혀 영향을 주지 않는 100% 안전한 기본 정화 항목만 선별합니다." />
                     <Button Style="{StaticResource PresetButton}" Content="딥 클린 (Deep)" Command="{Binding SelectDeepPresetCommand}" Foreground="{DynamicResource AccentAmber}" Margin="0,0,8,0"
+                            ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                             ToolTip="안전 항목뿐만 아니라 고립 CLSID, 격리소 파편 등 심층 정화 항목까지 모두 선별합니다." />
                     <Button Style="{StaticResource PresetButton}" Content="전체 선택" Command="{Binding SelectAllCommand}" Foreground="{DynamicResource TextSecondary}"
+                            ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                             ToolTip="현재 표시된 모든 모듈을 일괄 선택합니다." />
                     <Button Style="{StaticResource PresetButton}" Content="선택 해제" Command="{Binding DeselectAllCommand}" Foreground="{DynamicResource TextSecondary}" Margin="0"
+                            ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                             ToolTip="선택된 모든 모듈을 일괄 해제합니다." />
                 </StackPanel>
             </Grid>
@@ -1003,7 +1141,7 @@
                                 </StackPanel>
                                 <Button Grid.Column="2" Content="🔐 계정 정화 센터 열기" Command="{Binding OpenCredentialPurgeModalCommand}"
                                         Background="#E11D48" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12" Padding="12,8" Margin="12,0,0,0" VerticalAlignment="Center"
-                                        Cursor="Hand" ToolTip="계정 자격 증명 및 세션 검사/선택 소거 전용 대화상자를 엽니다.">
+                                        Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="계정 자격 증명 및 세션 검사/선택 소거 전용 대화상자를 엽니다.">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
@@ -1032,7 +1170,7 @@
                                         Background="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBg}, ConverterParameter=All}"
                                         Foreground="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatFg}, ConverterParameter=All}"
                                         BorderBrush="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBorder}, ConverterParameter=All}"
-                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTip="특수 기능 전체 12개 모듈을 표시합니다.">
+                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="특수 기능 전체 12개 모듈을 표시합니다.">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
@@ -1053,7 +1191,7 @@
                                         Background="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBg}, ConverterParameter=Account}"
                                         Foreground="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatFg}, ConverterParameter=Account}"
                                         BorderBrush="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBorder}, ConverterParameter=Account}"
-                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTip="Microsoft Live/Office, Adobe, Autodesk, Edge, Chrome 및 Windows 자격 증명 정화 모듈 6개">
+                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="Microsoft Live/Office, Adobe, Autodesk, Edge, Chrome 및 Windows 자격 증명 정화 모듈 6개">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
@@ -1074,7 +1212,7 @@
                                         Background="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBg}, ConverterParameter=FactoryReset}"
                                         Foreground="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatFg}, ConverterParameter=FactoryReset}"
                                         BorderBrush="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBorder}, ConverterParameter=FactoryReset}"
-                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTip="Google Chrome, Microsoft Edge, Naver Whale, Mozilla Firefox 브라우저 프로필 전체 소거 모듈 4개">
+                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="Google Chrome, Microsoft Edge, Naver Whale, Mozilla Firefox 브라우저 프로필 전체 소거 모듈 4개">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
@@ -1095,7 +1233,7 @@
                                         Background="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBg}, ConverterParameter=Profile}"
                                         Foreground="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatFg}, ConverterParameter=Profile}"
                                         BorderBrush="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBorder}, ConverterParameter=Profile}"
-                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTip="현재 사용자 설정을 Default 사용자 프로필로 복제(Method A) 모듈 1개">
+                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="현재 사용자 설정을 Default 사용자 프로필로 복제(Method A) 모듈 1개">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
@@ -1116,7 +1254,7 @@
                                         Background="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBg}, ConverterParameter=Forensics}"
                                         Foreground="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatFg}, ConverterParameter=Forensics}"
                                         BorderBrush="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBorder}, ConverterParameter=Forensics}"
-                                        BorderThickness="1" Height="36" Cursor="Hand" ToolTip="자유 공간 포렌식 난수 덮어쓰기(cipher /w) 모듈 1개">
+                                        BorderThickness="1" Height="36" Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="자유 공간 포렌식 난수 덮어쓰기(cipher /w) 모듈 1개">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
@@ -1137,8 +1275,10 @@
                         <ItemsControl ItemsSource="{Binding FilteredTasks}" Margin="0">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource BgCardItem}" CornerRadius="7" Padding="12,8" Margin="2,2" BorderBrush="{DynamicResource BorderCardItem}" BorderThickness="1">
-                                    <!-- Rich Tooltip for Task Information -->
+                                <Border Background="{DynamicResource BgCardItem}" CornerRadius="7" Padding="12,8" Margin="2,2" BorderBrush="{DynamicResource BorderCardItem}" BorderThickness="1"
+                                        ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                    <!-- Rich Tooltip for Task Information (Shown only when IsDetailTooltipEnabled is active) -->
                                     <Border.ToolTip>
                                         <ToolTip Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource AccentCyan}" BorderThickness="1" Padding="12,10" HasDropShadow="True">
                                             <StackPanel MaxWidth="380">
@@ -1441,33 +1581,42 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="취소" Width="60" Height="36" Background="#334155" Foreground="#E2E8F0" FontWeight="Bold" BorderThickness="0" Cursor="Hand" Command="{Binding CloseScheduleModalCommand}">
+                        <Button Grid.Column="0" Content="🔄 기본값 복원" Height="36" Padding="10,0" Background="#1E293B" Foreground="#CBD5E1" FontWeight="SemiBold" FontSize="11" BorderThickness="1" BorderBrush="#475569" Cursor="Hand" Command="{Binding ResetScheduleDefaultsCommand}">
                             <Button.Resources>
                                 <Style TargetType="Border">
                                     <Setter Property="CornerRadius" Value="8" />
                                 </Style>
                             </Button.Resources>
                         </Button>
-                        <Button Grid.Column="2" Content="⚡ 즉시 테스트 실행" Height="36" Padding="12,0" Background="#4338CA" Foreground="#E0E7FF" FontWeight="Bold" BorderThickness="0" Cursor="Hand" Command="{Binding RunScheduleNowCommand}">
+                        <Button Grid.Column="2" Content="취소" Width="60" Height="36" Background="#334155" Foreground="#E2E8F0" FontWeight="Bold" BorderThickness="0" Cursor="Hand" Command="{Binding CloseScheduleModalCommand}">
                             <Button.Resources>
                                 <Style TargetType="Border">
                                     <Setter Property="CornerRadius" Value="8" />
                                 </Style>
                             </Button.Resources>
                         </Button>
-                        <Button Grid.Column="4" Content="🗑️ 스케줄 제거" Height="36" Padding="12,0" Background="#7F1D1D" Foreground="#FCA5A5" FontWeight="Bold" BorderThickness="1" BorderBrush="#EF4444" Cursor="Hand" Command="{Binding UnregisterScheduleCommand}">
+                        <Button Grid.Column="4" Content="⚡ 즉시 테스트 실행" Height="36" Padding="12,0" Background="#4338CA" Foreground="#E0E7FF" FontWeight="Bold" BorderThickness="0" Cursor="Hand" Command="{Binding RunScheduleNowCommand}">
                             <Button.Resources>
                                 <Style TargetType="Border">
                                     <Setter Property="CornerRadius" Value="8" />
                                 </Style>
                             </Button.Resources>
                         </Button>
-                        <Button Grid.Column="6" Content="💾 스케줄 적용 및 저장" Height="36" Background="#2563EB" Foreground="#FFFFFF" FontWeight="Bold" BorderThickness="0" Cursor="Hand" Command="{Binding SaveScheduleSettingsCommand}">
+                        <Button Grid.Column="6" Content="🗑️ 스케줄 제거" Height="36" Padding="12,0" Background="#7F1D1D" Foreground="#FCA5A5" FontWeight="Bold" BorderThickness="1" BorderBrush="#EF4444" Cursor="Hand" Command="{Binding UnregisterScheduleCommand}">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="8" />
+                                </Style>
+                            </Button.Resources>
+                        </Button>
+                        <Button Grid.Column="8" Content="💾 스케줄 적용 및 저장" Height="36" Background="#2563EB" Foreground="#FFFFFF" FontWeight="Bold" BorderThickness="0" Cursor="Hand" Command="{Binding SaveScheduleSettingsCommand}">
                             <Button.Resources>
                                 <Style TargetType="Border">
                                     <Setter Property="CornerRadius" Value="8" />
@@ -1503,7 +1652,7 @@
                             </StackPanel>
                             <TextBlock Text="작업 진행사항 실시간 툴팁 표시, 풍선/토스트 알림 및 백그라운드 트레이 상주 정책을 제어합니다." FontSize="11" Foreground="#94A3B8" Margin="0,3,0,0" TextWrapping="Wrap" />
                         </StackPanel>
-                        <Button Grid.Column="1" Content="✕" Width="28" Height="28" Background="#1E293B" Foreground="#94A3B8" BorderThickness="0" FontWeight="Bold" Cursor="Hand" Command="{Binding CloseTraySettingsModalCommand}">
+                        <Button Grid.Column="1" Content="✕" Width="28" Height="28" Background="#1E293B" Foreground="#94A3B8" BorderThickness="0" FontWeight="Bold" Cursor="Hand" Command="{Binding CancelTraySettingsModalCommand}">
                             <Button.Resources>
                                 <Style TargetType="Border">
                                     <Setter Property="CornerRadius" Value="6" />
@@ -1530,8 +1679,11 @@
                     <Border Background="#1E293B" CornerRadius="8" Padding="12" Margin="0,0,0,10" BorderBrush="#334155" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="📊 작업 진행사항 실시간 툴팁 (Tooltip)" FontWeight="Bold" FontSize="12" Foreground="#F8FAFC" Margin="0,0,0,8" />
-                            <CheckBox IsChecked="{Binding TrayLiveProgressTooltip, Mode=TwoWay}" Margin="0,0,0,4" Cursor="Hand">
+                            <CheckBox IsChecked="{Binding TrayLiveProgressTooltip, Mode=TwoWay}" Margin="0,0,0,6" Cursor="Hand">
                                 <TextBlock Text="트레이 아이콘 마우스 오버 시 실시간 최적화 진행률(%), 처리 모듈명 및 CPU/RAM 점유율 표시" Foreground="#CBD5E1" FontSize="11.5" />
+                            </CheckBox>
+                            <CheckBox IsChecked="{Binding IsDetailTooltipEnabled, Mode=TwoWay}" Margin="0,0,0,4" Cursor="Hand">
+                                <TextBlock Text="모듈 및 목록 항목 마우스 호버 시 상세 설명 툴팁 표시 (상세 설명 툴팁 기능 활성화)" Foreground="#CBD5E1" FontSize="11.5" />
                             </CheckBox>
                             <Border Background="#0F172A" CornerRadius="6" Padding="8,5" Margin="0,6,0,0">
                                 <TextBlock Text="💡 미리보기: WinPurify Pro - 최적화 진행 중 (42/144 - 29%) | CPU: 14% RAM: 42%" FontFamily="Consolas" FontSize="10" Foreground="#38BDF8" />
@@ -1565,9 +1717,27 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="* 트레이 아이콘을 더블 클릭하면 창이 다시 표시되며, 우클릭 시 빠른 메뉴가 열립니다." FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Content="확인 완료" Width="90" Height="36" Background="#4F46E5" Foreground="#FFFFFF" FontWeight="Bold" BorderThickness="0" Cursor="Hand" Command="{Binding CloseTraySettingsModalCommand}">
+                        <TextBlock Grid.Column="0" Text="* 트레이 아이콘을 더블 클릭하면 창이 다시 표시되며, 우클릭 시 빠른 메뉴가 열립니다." FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+                        <Button Grid.Column="1" Content="🔄 기본값 복원" Height="36" Padding="12,0" Background="#1E293B" Foreground="#CBD5E1" FontWeight="SemiBold" FontSize="11" BorderBrush="#475569" BorderThickness="1" Cursor="Hand" Command="{Binding ResetTrayDefaultsCommand}">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="8" />
+                                </Style>
+                            </Button.Resources>
+                        </Button>
+                        <Button Grid.Column="3" Content="취소" Width="64" Height="36" Background="#334155" Foreground="#E2E8F0" FontWeight="Bold" BorderThickness="0" Cursor="Hand" Command="{Binding CancelTraySettingsModalCommand}">
+                            <Button.Resources>
+                                <Style TargetType="Border">
+                                    <Setter Property="CornerRadius" Value="8" />
+                                </Style>
+                            </Button.Resources>
+                        </Button>
+                        <Button Grid.Column="5" Content="확인 완료" Width="90" Height="36" Background="#4F46E5" Foreground="#FFFFFF" FontWeight="Bold" BorderThickness="0" Cursor="Hand" Command="{Binding SaveTraySettingsModalCommand}">
                             <Button.Resources>
                                 <Style TargetType="Border">
                                     <Setter Property="CornerRadius" Value="8" />
@@ -1977,7 +2147,19 @@
                         <ItemsControl ItemsSource="{Binding AccountTargets}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,10">
+                                    <Border Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,10"
+                                            ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                        <Border.ToolTip>
+                                            <ToolTip Background="#0F172A" BorderBrush="#38BDF8" BorderThickness="1" Padding="12,10" HasDropShadow="True">
+                                                <StackPanel MaxWidth="380">
+                                                    <TextBlock Text="{Binding ServiceName}" FontWeight="Bold" Foreground="#F8FAFC" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                                    <TextBlock Text="{Binding Description}" Foreground="#CBD5E1" FontSize="11" TextWrapping="Wrap" LineHeight="16" Margin="0,0,0,6" />
+                                                    <Separator Background="#334155" Margin="0,0,0,6" />
+                                                    <TextBlock Text="{Binding TargetSummary}" FontFamily="Consolas" FontSize="10" Foreground="#38BDF8" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </ToolTip>
+                                        </Border.ToolTip>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
@@ -1997,7 +2179,6 @@
                                                         <TextBlock Text="{Binding Category}" FontSize="10" FontWeight="SemiBold" Foreground="#94A3B8" />
                                                     </Border>
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding Description}" FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,4" />
                                                 <TextBlock Text="{Binding TargetSummary}" FontSize="10" FontFamily="Consolas" Foreground="#64748B" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
@@ -2038,15 +2219,21 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="🔒 Windows DPAPI &amp; CredDeleteW 네이티브 보안 API를 통해 인증 정보가 무복구 소거됩니다."
                                            FontSize="10" Foreground="#64748B" VerticalAlignment="Center" />
-                                <Button Grid.Column="1" Content="닫기" Command="{Binding CloseCredentialPurgeModalCommand}"
+                                <Button Grid.Column="1" Content="🔄 기본값 복원" Command="{Binding ResetCredentialPurgeDefaultsCommand}"
+                                        Height="36" Padding="12,0" Background="#1E293B" Foreground="#CBD5E1" FontWeight="SemiBold" FontSize="11"
+                                        BorderBrush="#475569" BorderThickness="1" Cursor="Hand" Margin="0,0,8,0">
+                                    <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                                </Button>
+                                <Button Grid.Column="2" Content="닫기" Command="{Binding CloseCredentialPurgeModalCommand}"
                                         Width="85" Height="36" Background="#1E293B" Foreground="#F8FAFC" FontWeight="SemiBold" FontSize="12"
                                         BorderBrush="#334155" BorderThickness="1" Cursor="Hand" Margin="0,0,10,0">
                                     <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
                                 </Button>
-                                <Button Grid.Column="2" Content="🚨 선택한 계정 일괄 로그아웃 &amp; 세션 소거" Command="{Binding PurgeSelectedAccountsCommand}"
+                                <Button Grid.Column="3" Content="🚨 선택한 계정 일괄 로그아웃 &amp; 세션 소거" Command="{Binding PurgeSelectedAccountsCommand}"
                                         Height="36" Padding="16,0" Background="#E11D48" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12"
                                         BorderThickness="0" Cursor="Hand">
                                     <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
@@ -2273,12 +2460,18 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                 <TextBlock Text="Copyright © 2026 AhBiYout. All rights reserved." FontSize="11" Foreground="#94A3B8" />
                                 <TextBlock Text="설치 시 선택한 언어(한국어/영어)에 맞춰 설치 마법사에서 라이선스 계약서가 자동 출력됩니다." FontSize="10" Foreground="#38BDF8" Margin="0,2,0,0" />
                             </StackPanel>
-                            <Button Grid.Column="1" Content="확인 완료 (닫기)" Command="{Binding CloseLicenseModalCommand}"
+                            <Button Grid.Column="1" Content="🔄 기본값 복원" Command="{Binding ResetLicenseDefaultsCommand}"
+                                    Height="36" Padding="12,0" Background="#1E293B" Foreground="#CBD5E1" FontWeight="SemiBold" FontSize="11"
+                                    BorderBrush="#475569" BorderThickness="1" Cursor="Hand" Margin="0,0,8,0">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                            <Button Grid.Column="2" Content="확인 완료 (닫기)" Command="{Binding CloseLicenseModalCommand}"
                                     Width="120" Height="36" Background="#2563EB" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12"
                                     BorderThickness="0" Cursor="Hand">
                                 <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
@@ -2324,6 +2517,10 @@
                     <CheckBox IsChecked="{Binding HandoverSchedulePendingReboot, Mode=TwoWay}" Content="잠금 파일 잔존 시 다음 재부팅 자동 삭제 예약 (PendingFileRenameOperations)" Foreground="#FBBF24" FontSize="11.5" Margin="0,0,0,16" />
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="🔄 기본값 복원" Command="{Binding ResetHandoverConfirmDefaultsCommand}"
+                                Padding="12,0" Height="34" Background="#1E293B" Foreground="#CBD5E1" BorderBrush="#475569" BorderThickness="1" FontWeight="SemiBold" FontSize="11" Margin="0,0,8,0" Cursor="Hand">
+                            <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                        </Button>
                         <Button Content="취소" Command="{Binding CloseHandoverConfirmModalCommand}"
                                 Width="96" Height="34" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" BorderThickness="1" FontWeight="SemiBold" Margin="0,0,8,0" Cursor="Hand">
                             <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
@@ -2369,7 +2566,17 @@
                             <ItemsControl ItemsSource="{Binding HandoverExclusions}" Margin="6">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,5">
+                                        <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,5"
+                                                ToolTipService.IsEnabled="{Binding DataContext.IsDetailTooltipEnabled, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000">
+                                            <Border.ToolTip>
+                                                <ToolTip Background="#0F172A" BorderBrush="#38BDF8" BorderThickness="1" Padding="10,8" HasDropShadow="True">
+                                                    <StackPanel MaxWidth="360">
+                                                        <TextBlock Text="{Binding Label}" FontWeight="Bold" FontSize="12" Foreground="#F8FAFC" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                                        <TextBlock Text="{Binding Value}" FontFamily="Consolas" FontSize="10.5" Foreground="#38BDF8" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </ToolTip>
+                                            </Border.ToolTip>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
@@ -2392,6 +2599,10 @@
                     </Border>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="🔄 기본값 복원 (예외 초기화)" Command="{Binding ResetHandoverExclusionsDefaultsCommand}"
+                                Padding="12,0" Height="34" Background="#1E293B" Foreground="#CBD5E1" BorderBrush="#475569" BorderThickness="1" FontWeight="SemiBold" FontSize="11" Margin="0,0,8,0" Cursor="Hand">
+                            <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                        </Button>
                         <Button Content="닫기" Command="{Binding CloseHandoverExclusionModalCommand}"
                                 Width="96" Height="34" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" BorderThickness="1" FontWeight="SemiBold" Cursor="Hand">
                             <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>

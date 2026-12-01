@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Play, Radio, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, Play, Radio, RotateCcw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { FleetHandoverNodeResult, HandoverPresetMode } from '../handoverData';
 import type { ThemeId } from './HandoverWorkspace';
 
@@ -42,9 +42,19 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<FleetHandoverNodeResult[]>([]);
 
+  const handleResetDefaults = () => {
+    setPreset('PreviousUsersAndSessions');
+    setTerminateProcesses(true);
+    setSchedulePendingReboot(true);
+    setSelectedIds(new Set());
+    setResults([]);
+  };
+
   useEffect(() => {
     if (isOpen) {
       setPreset(defaultPreset);
+      setTerminateProcesses(true);
+      setSchedulePendingReboot(true);
       setSelectedIds(new Set(nodes.filter(n => n.online && n.selected).map(n => n.id)));
       setResults([]);
     }
@@ -401,6 +411,15 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={handleResetDefaults}
+              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer disabled:opacity-45 ${tokens.btnSecondary}`}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>기본값 복원</span>
+            </button>
             <button
               type="button"
               onClick={() => {

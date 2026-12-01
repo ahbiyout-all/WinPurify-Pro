@@ -107,10 +107,104 @@ namespace WinPurifyPro.ViewModels
             });
         }
 
+        private (bool IsScheduled, string TriggerType, int IntervalHours, int StartupDelayMinutes, int DayOfWeek, int Hour, int Minute, string Profile, string ModuleScope, bool AutoTrimRam, bool CreateSafepoint)? _scheduleSnapshot;
+        private bool _scheduleSnapshotPendingRefresh;
+
         public void OpenScheduleModal()
         {
+            _scheduleSnapshot = (
+                IsScheduled,
+                ScheduleTriggerType,
+                ScheduleIntervalHours,
+                ScheduleStartupDelayMinutes,
+                ScheduleDayOfWeek,
+                ScheduleHour,
+                ScheduleMinute,
+                ScheduleProfile,
+                ScheduleModuleScope,
+                ScheduleAutoTrimRam,
+                ScheduleCreateSafepoint
+            );
+            _scheduleSnapshotPendingRefresh = true;
             IsScheduleModalOpen = true;
             _ = RefreshScheduleStatusAsync();
+        }
+
+        public void CancelScheduleModal()
+        {
+            _scheduleSnapshotPendingRefresh = false;
+            if (_scheduleSnapshot.HasValue)
+            {
+                var s = _scheduleSnapshot.Value;
+                IsScheduled = s.IsScheduled;
+                ScheduleTriggerType = s.TriggerType;
+                ScheduleIntervalHours = s.IntervalHours;
+                ScheduleStartupDelayMinutes = s.StartupDelayMinutes;
+                ScheduleDayOfWeek = s.DayOfWeek;
+                ScheduleHour = s.Hour;
+                ScheduleMinute = s.Minute;
+                ScheduleProfile = s.Profile;
+                ScheduleModuleScope = s.ModuleScope;
+                ScheduleAutoTrimRam = s.AutoTrimRam;
+                ScheduleCreateSafepoint = s.CreateSafepoint;
+                _scheduleSnapshot = null;
+            }
+            IsScheduleModalOpen = false;
+        }
+
+        public void ResetScheduleDefaults()
+        {
+            IsScheduled = false;
+            ScheduleTriggerType = "WEEKLY";
+            ScheduleDayOfWeek = 0;
+            ScheduleHour = 3;
+            ScheduleMinute = 0;
+            ScheduleIntervalHours = 4;
+            ScheduleStartupDelayMinutes = 1;
+            ScheduleProfile = "safe";
+            ScheduleModuleScope = "profile";
+            ScheduleAutoTrimRam = true;
+            ScheduleCreateSafepoint = true;
+            AddLog("[Task Scheduler] 스케줄 설정을 기본값으로 복원했습니다.");
+        }
+
+        private void CaptureTraySettingsSnapshot()
+        {
+            _traySettingsSnapshot = (
+                MinimizeToTray,
+                CloseToTray,
+                TrayNotificationsEnabled,
+                TrayMilestoneNotifications,
+                TrayLiveProgressTooltip,
+                IsDetailTooltipEnabled
+            );
+        }
+
+        public void CancelTraySettingsModal()
+        {
+            if (_traySettingsSnapshot.HasValue)
+            {
+                var t = _traySettingsSnapshot.Value;
+                MinimizeToTray = t.MinimizeToTray;
+                CloseToTray = t.CloseToTray;
+                TrayNotificationsEnabled = t.NotificationsEnabled;
+                TrayMilestoneNotifications = t.MilestoneNotificationsEnabled;
+                TrayLiveProgressTooltip = t.LiveTooltipProgressEnabled;
+                IsDetailTooltipEnabled = t.IsDetailTooltipEnabled;
+                _traySettingsSnapshot = null;
+            }
+            IsTraySettingsModalOpen = false;
+        }
+
+        public void ResetTrayDefaults()
+        {
+            MinimizeToTray = true;
+            CloseToTray = true;
+            TrayLiveProgressTooltip = true;
+            TrayNotificationsEnabled = true;
+            TrayMilestoneNotifications = true;
+            IsDetailTooltipEnabled = false;
+            AddLog("[트레이 설정] 트레이 및 알림 설정을 기본값으로 복원했습니다.");
         }
 
         public async Task RefreshScheduleStatusAsync()
@@ -122,8 +216,16 @@ namespace WinPurifyPro.ViewModels
                 NextRunTimeFormatted = details.NextRunTime;
                 LastRunTimeFormatted = details.LastRunTime;
                 LastRunStatus = details.Status;
+                if (_scheduleSnapshotPendingRefresh && _scheduleSnapshot.HasValue)
+                {
+                    _scheduleSnapshot = _scheduleSnapshot.Value with { IsScheduled = details.Exists };
+                    _scheduleSnapshotPendingRefresh = false;
+                }
             }
-            catch { }
+            catch
+            {
+                _scheduleSnapshotPendingRefresh = false;
+            }
         }
 
         public async Task SaveScheduleSettingsAsync()
@@ -136,6 +238,8 @@ namespace WinPurifyPro.ViewModels
                 if (!IsScheduled)
                 {
                     await AutoSchedulerService.UnregisterScheduledTaskAsync();
+                    _scheduleSnapshot = null;
+                    _scheduleSnapshotPendingRefresh = false;
                     IsScheduleModalOpen = false;
                     StatusText = "자동 정화 스케줄이 비활성화되었습니다.";
                     AddLog("[Task Scheduler] 자동 정화 스케줄 비활성화 완료");
@@ -169,6 +273,8 @@ namespace WinPurifyPro.ViewModels
                 if (registered)
                 {
                     IsScheduled = true;
+                    _scheduleSnapshot = null;
+                    _scheduleSnapshotPendingRefresh = false;
                     IsScheduleModalOpen = false;
                     string triggerDesc = ScheduleTriggerType switch
                     {
@@ -253,6 +359,8 @@ namespace WinPurifyPro.ViewModels
             {
                 bool unregistered = await AutoSchedulerService.UnregisterScheduledTaskAsync();
                 IsScheduled = false;
+                _scheduleSnapshot = null;
+                _scheduleSnapshotPendingRefresh = false;
                 IsScheduleModalOpen = false;
                 if (unregistered)
                 {
@@ -419,6 +527,8 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
+        private (bool TerminateProcessesBeforePurge, Dictionary<string, bool> SelectedById)? _credentialPurgeSnapshot;
+
         public async void OpenCredentialPurgeModal()
         {
             if (AccountTargets.Count == 0)
@@ -428,8 +538,42 @@ namespace WinPurifyPro.ViewModels
                     AccountTargets.Add(t);
                 }
             }
+            _credentialPurgeSnapshot = (
+                TerminateProcessesBeforePurge,
+                AccountTargets.ToDictionary(t => t.Id, t => t.IsSelected)
+            );
             IsCredentialPurgeModalOpen = true;
             await ScanAccountTargetsAsync();
+        }
+
+        public void CancelCredentialPurgeModal()
+        {
+            if (_credentialPurgeSnapshot.HasValue)
+            {
+                var snap = _credentialPurgeSnapshot.Value;
+                TerminateProcessesBeforePurge = snap.TerminateProcessesBeforePurge;
+                foreach (var target in AccountTargets)
+                {
+                    if (snap.SelectedById.TryGetValue(target.Id, out bool prevSelected))
+                    {
+                        target.IsSelected = prevSelected;
+                    }
+                }
+                _credentialPurgeSnapshot = null;
+            }
+            IsCredentialPurgeModalOpen = false;
+        }
+
+        public void ResetCredentialPurgeDefaults()
+        {
+            TerminateProcessesBeforePurge = true;
+            foreach (var target in AccountTargets)
+            {
+                target.IsSelected = false;
+            }
+            CredentialPurgeStatus = "기본값으로 복원되었습니다 (모든 대상 선택 해제 · 프로세스 선행 종료 활성화).";
+            AddLog("[계정 정화] 선택 대상 및 옵션을 기본값으로 복원했습니다.");
+            _ = ScanAccountTargetsAsync();
         }
 
         public async Task ScanAccountTargetsAsync()
@@ -452,6 +596,7 @@ namespace WinPurifyPro.ViewModels
                 try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
 
                 int purged = await AccountCredentialPurgeService.PurgeTargetsAsync(AccountTargets, TerminateProcessesBeforePurge, msg => AddLog(msg));
+                _credentialPurgeSnapshot = null;
 
                 try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
 

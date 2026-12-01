@@ -277,13 +277,17 @@ namespace WinPurifyPro.ViewModels
         public ICommand? DeselectAllFilteredArtifactsCommand { get; private set; }
         public ICommand? InspectHandoverArtifactCommand { get; private set; }
         public ICommand? CloseHandoverDetailCommand { get; private set; }
+        private (bool TerminateProcesses, bool CreateSafepoint, bool SchedulePendingReboot)? _handoverConfirmSnapshot;
+
         public ICommand? OpenHandoverExclusionModalCommand { get; private set; }
         public ICommand? CloseHandoverExclusionModalCommand { get; private set; }
+        public ICommand? ResetHandoverExclusionsDefaultsCommand { get; private set; }
         public ICommand? AddArtifactExclusionCommand { get; private set; }
         public ICommand? AddPathExclusionCommand { get; private set; }
         public ICommand? RemoveExclusionRuleCommand { get; private set; }
         public ICommand? OpenHandoverConfirmModalCommand { get; private set; }
         public ICommand? CloseHandoverConfirmModalCommand { get; private set; }
+        public ICommand? ResetHandoverConfirmDefaultsCommand { get; private set; }
         public ICommand? ExecuteHandoverPurgeCommand { get; private set; }
         public ICommand? ExportHandoverCertificateCommand { get; private set; }
         public ICommand? RebootNowForPendingPurgeCommand { get; private set; }
@@ -352,7 +356,22 @@ namespace WinPurifyPro.ViewModels
                 IsHandoverExclusionModalOpen = true;
             });
 
-            CloseHandoverExclusionModalCommand = new RelayCommand(_ => IsHandoverExclusionModalOpen = false);
+            CloseHandoverExclusionModalCommand = new RelayCommand(_ =>
+            {
+                NewExclusionPathInput = string.Empty;
+                NewExclusionLabelInput = string.Empty;
+                IsHandoverExclusionModalOpen = false;
+            });
+
+            ResetHandoverExclusionsDefaultsCommand = new RelayCommand(async _ =>
+            {
+                NewExclusionPathInput = string.Empty;
+                NewExclusionLabelInput = string.Empty;
+                HandoverPolicyService.SaveExclusions(Array.Empty<HandoverExclusionRule>());
+                ReloadExclusionCollection();
+                AddLog("[보존 예외 초기화] 모든 보존 예외 규칙이 기본값(빈 목록)으로 복원되었습니다.");
+                await ScanHandoverEnvironmentAsync();
+            });
 
             AddArtifactExclusionCommand = new RelayCommand(async param =>
             {
@@ -391,12 +410,29 @@ namespace WinPurifyPro.ViewModels
 
             OpenHandoverConfirmModalCommand = new RelayCommand(_ =>
             {
+                _handoverConfirmSnapshot = (HandoverTerminateProcesses, HandoverCreateSafepoint, HandoverSchedulePendingReboot);
                 IsHandoverConfirmModalOpen = true;
             }, _ => !IsHandoverBusy && (SelectedHandoverProfilesCount > 0 || SelectedHandoverArtifactsCount > 0));
 
             CloseHandoverConfirmModalCommand = new RelayCommand(_ =>
             {
+                if (_handoverConfirmSnapshot.HasValue)
+                {
+                    var snap = _handoverConfirmSnapshot.Value;
+                    HandoverTerminateProcesses = snap.TerminateProcesses;
+                    HandoverCreateSafepoint = snap.CreateSafepoint;
+                    HandoverSchedulePendingReboot = snap.SchedulePendingReboot;
+                    _handoverConfirmSnapshot = null;
+                }
                 IsHandoverConfirmModalOpen = false;
+            });
+
+            ResetHandoverConfirmDefaultsCommand = new RelayCommand(_ =>
+            {
+                HandoverTerminateProcesses = true;
+                HandoverCreateSafepoint = true;
+                HandoverSchedulePendingReboot = true;
+                AddLog("[클린 인수인계] 실행 확인 옵션을 기본값(모두 활성화)으로 복원했습니다.");
             });
 
             ExecuteHandoverPurgeCommand = new RelayCommand(async _ => await ExecuteHandoverPurgeFromUiAsync(), _ => !IsHandoverBusy);
@@ -502,6 +538,7 @@ namespace WinPurifyPro.ViewModels
         private async Task ExecuteHandoverPurgeFromUiAsync()
         {
             if (IsHandoverBusy) return;
+            _handoverConfirmSnapshot = null;
             IsHandoverConfirmModalOpen = false;
             SelectedInspectArtifact = null;
 

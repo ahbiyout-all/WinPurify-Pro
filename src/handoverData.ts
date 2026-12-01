@@ -447,6 +447,27 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     statusText: '최근 사용 흔적 42건 탐지'
   },
   {
+    artifactId: 'os-shortcuts-cleanup',
+    title: '남은 바로가기 · 브라우저 PWA 웹앱 · 고립 링크 (.lnk / .url)',
+    domainCategory: 'CredentialAndNetwork',
+    categoryLabel: '바로가기 & 링크',
+    userScope: '바탕화면 · 공용 바탕화면 · 시작 메뉴 · 작업 표시줄',
+    targetPaths: [
+      '%USERPROFILE%\\Desktop',
+      'C:\\Users\\Public\\Desktop',
+      'Start Menu\\Programs\\Chrome Apps / Edge Apps',
+      'Quick Launch\\User Pinned\\TaskBar'
+    ],
+    targetPathsSummary: 'Desktop · Public\\Desktop · Start Menu PWA · TaskBar Pins (.lnk / .url)',
+    description: '삭제된 사용자 프로필·브라우저 프로필·웹앱(PWA)을 가리키며 여러 위치에 남아 있는 고립 바로가기 아이콘을 정리합니다.',
+    associatedProcesses: [],
+    detectedCount: 6,
+    estimatedBytes: 2_400_000,
+    isProtected: false,
+    selected: false,
+    statusText: '고립 바로가기·PWA 링크 6건 탐지'
+  },
+  {
     artifactId: 'current-user-personal-folders',
     title: '현재 계정 개인 폴더 (바탕화면 · 문서 · 다운로드 · 사진 · 동영상)',
     domainCategory: 'PersonalFolder',

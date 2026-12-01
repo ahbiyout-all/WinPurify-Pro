@@ -1,6 +1,6 @@
 /**
  * WinPurify Pro - Shared Electron Cluster Security, Discovery & Telemetry IPC Module
- * Version: v4.71.6
+ * Version: v4.72.0
  *
  * Shared by both electron-main.js (Unified Desktop App) and electron-remote-center.js (Standalone Commander).
  */
@@ -795,11 +795,55 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
       }
 
       const browserDefs = [
-        { id: 'chrome-multi', title: 'Google Chrome 전체 다중 프로필 (Default / Profile *)', rel: path.join('AppData', 'Local', 'Google', 'Chrome', 'User Data'), cat: 'BrowserSession', procs: ['chrome'] },
-        { id: 'edge-multi', title: 'Microsoft Edge 전체 다중 프로필 (Default / Profile *)', rel: path.join('AppData', 'Local', 'Microsoft', 'Edge', 'User Data'), cat: 'BrowserSession', procs: ['msedge'] },
-        { id: 'whale-multi', title: 'Naver Whale 다중 프로필', rel: path.join('AppData', 'Local', 'Naver', 'Naver Whale', 'User Data'), cat: 'BrowserSession', procs: ['whale'] },
-        { id: 'brave-multi', title: 'Brave Browser 다중 프로필', rel: path.join('AppData', 'Local', 'BraveSoftware', 'Brave-Browser', 'User Data'), cat: 'BrowserSession', procs: ['brave'] },
-        { id: 'firefox-multi', title: 'Mozilla Firefox 프로필 & cookies.sqlite', rel: path.join('AppData', 'Roaming', 'Mozilla', 'Firefox', 'Profiles'), cat: 'BrowserSession', procs: ['firefox'] },
+        {
+          id: 'chrome-multi',
+          title: 'Google Chrome 전체 다중 프로필 (Default / Profile * / Local State)',
+          type: 'chromium',
+          rel: path.join('AppData', 'Local', 'Google', 'Chrome', 'User Data'),
+          roamingRel: path.join('AppData', 'Roaming', 'Google', 'Chrome'),
+          cat: 'BrowserSession',
+          procs: ['chrome', 'GoogleUpdate', 'GoogleCrashHandler', 'GoogleCrashHandler64', 'elevation_service', 'software_reporter_tool', 'updater', 'crashpad_handler']
+        },
+        {
+          id: 'edge-multi',
+          title: 'Microsoft Edge 전체 다중 프로필 (Default / Profile * / Local State)',
+          type: 'chromium',
+          rel: path.join('AppData', 'Local', 'Microsoft', 'Edge', 'User Data'),
+          roamingRel: path.join('AppData', 'Roaming', 'Microsoft', 'Edge'),
+          cat: 'BrowserSession',
+          procs: ['msedge', 'msedgewebview2', 'MicrosoftEdgeUpdate', 'elevation_service', 'browser_broker', 'crashpad_handler']
+        },
+        {
+          id: 'whale-multi',
+          title: 'Naver Whale 다중 프로필 (Default / Profile * / Local State)',
+          type: 'chromium',
+          rel: path.join('AppData', 'Local', 'Naver', 'Naver Whale', 'User Data'),
+          roamingRel: path.join('AppData', 'Roaming', 'Naver', 'Naver Whale'),
+          cat: 'BrowserSession',
+          procs: ['whale', 'whale_updater', 'crashpad_handler']
+        },
+        {
+          id: 'brave-multi',
+          title: 'Brave Browser 다중 프로필 (Default / Profile * / Local State)',
+          type: 'chromium',
+          rel: path.join('AppData', 'Local', 'BraveSoftware', 'Brave-Browser', 'User Data'),
+          roamingRel: path.join('AppData', 'Roaming', 'BraveSoftware', 'Brave-Browser'),
+          cat: 'BrowserSession',
+          procs: ['brave', 'BraveUpdate', 'BraveCrashHandler', 'BraveCrashHandler64', 'elevation_service', 'crashpad_handler']
+        },
+        {
+          id: 'firefox-multi',
+          title: 'Mozilla Firefox 프로필 & cookies.sqlite & profiles.ini',
+          type: 'firefox',
+          rel: path.join('AppData', 'Roaming', 'Mozilla', 'Firefox', 'Profiles'),
+          extraRels: [
+            path.join('AppData', 'Roaming', 'Mozilla', 'Firefox', 'profiles.ini'),
+            path.join('AppData', 'Roaming', 'Mozilla', 'Firefox', 'installs.ini'),
+            path.join('AppData', 'Local', 'Mozilla', 'Firefox', 'Profiles')
+          ],
+          cat: 'BrowserSession',
+          procs: ['firefox', 'crashhelper', 'maintenanceservice']
+        },
         { id: 'kakao-session', title: '카카오톡 PC 인증서 & 자동 로그인 토큰', rel: path.join('AppData', 'Local', 'Kakao', 'KakaoTalk'), cat: 'AppSession', procs: ['KakaoTalk'] },
         { id: 'discord-session', title: 'Discord 데스크톱 토큰 캐시', rel: path.join('AppData', 'Roaming', 'discord', 'Local Storage'), cat: 'AppSession', procs: ['Discord'] },
         { id: 'slack-session', title: 'Slack 워크스페이스 로그인 캐시', rel: path.join('AppData', 'Roaming', 'Slack'), cat: 'AppSession', procs: ['slack'] },
@@ -819,8 +863,123 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         { id: 'recent-jumplists', title: 'Windows 최근 실행 파일 · Jump Lists (AutomaticDestinations)', rel: path.join('AppData', 'Roaming', 'Microsoft', 'Windows', 'Recent', 'AutomaticDestinations'), cat: 'CredentialAndNetwork', procs: [] }
       ];
 
+      function collectChromiumTargets(userDataDir, roamingDir) {
+        const targets = [];
+        let profileCount = 0;
+        try {
+          if (fs.existsSync(userDataDir) && !fs.lstatSync(userDataDir).isSymbolicLink()) {
+            const entries = fs.readdirSync(userDataDir, { withFileTypes: true });
+            for (const entry of entries) {
+              const name = entry.name;
+              const full = path.join(userDataDir, name);
+              try {
+                if (fs.lstatSync(full).isSymbolicLink()) continue;
+              } catch {
+                continue;
+              }
+              if (
+                entry.isDirectory() &&
+                (name === 'Default' ||
+                  name === 'Guest Profile' ||
+                  name === 'System Profile' ||
+                  /^Profile\s+/i.test(name) ||
+                  /^Person\s+/i.test(name))
+              ) {
+                targets.push(full);
+                profileCount++;
+              } else if (
+                entry.isDirectory() &&
+                ['Snapshots', 'Web Applications', 'Avatars', 'AccountCapabilities'].includes(name)
+              ) {
+                targets.push(full);
+              } else if (
+                entry.isFile() &&
+                ['Local State', 'First Run', 'Variations', 'Last Version'].includes(name)
+              ) {
+                targets.push(full);
+              }
+            }
+          }
+        } catch {}
+        try {
+          if (roamingDir && fs.existsSync(roamingDir) && !fs.lstatSync(roamingDir).isSymbolicLink()) {
+            targets.push(roamingDir);
+          }
+        } catch {}
+        return { targets: [...new Set(targets)], profileCount };
+      }
+
       for (const prof of profiles.filter(p => !p.isSystemProtected)) {
         for (const def of browserDefs) {
+          if (def.type === 'chromium') {
+            const userDataDir = path.join(prof.profilePath, def.rel);
+            const roamingDir = def.roamingRel ? path.join(prof.profilePath, def.roamingRel) : null;
+            const { targets, profileCount } = collectChromiumTargets(userDataDir, roamingDir);
+            if (targets.length > 0) {
+              const activeTargets = targets.filter(t => !isPathExcluded(t));
+              let bytes = 0;
+              for (const t of activeTargets) {
+                try {
+                  const st = fs.lstatSync(t);
+                  bytes += st.isDirectory() ? estimateDirBytes(t, 2) : st.size;
+                } catch {}
+              }
+              const artifactId = `${def.id}::${prof.username}`;
+              const matchedRule = exclusions.find(
+                r =>
+                  (r.ruleType === 'ArtifactId' && (r.value === artifactId || r.value === def.id)) ||
+                  (r.ruleType === 'PathPrefix' && activeTargets.length === 0)
+              );
+              artifacts.push({
+                artifactId,
+                title: def.title,
+                domainCategory: def.cat,
+                userScope: prof.username,
+                targetPaths: activeTargets,
+                detectedCount: profileCount > 0 ? profileCount : activeTargets.length,
+                estimatedBytes: bytes,
+                associatedProcesses: def.procs,
+                isExcluded: Boolean(matchedRule) || activeTargets.length === 0,
+                exclusionReason: matchedRule ? `보존 예외: ${matchedRule.label}` : ''
+              });
+            }
+            continue;
+          }
+
+          if (def.type === 'firefox') {
+            const candidatePaths = [def.rel, ...(def.extraRels || [])].map(r => path.join(prof.profilePath, r));
+            const existing = [];
+            let bytes = 0;
+            for (const cand of candidatePaths) {
+              try {
+                if (fs.existsSync(cand) && !fs.lstatSync(cand).isSymbolicLink() && !isPathExcluded(cand)) {
+                  existing.push(cand);
+                  const st = fs.lstatSync(cand);
+                  bytes += st.isDirectory() ? estimateDirBytes(cand, 2) : st.size;
+                }
+              } catch {}
+            }
+            if (existing.length > 0) {
+              const artifactId = `${def.id}::${prof.username}`;
+              const matchedRule = exclusions.find(
+                r => r.ruleType === 'ArtifactId' && (r.value === artifactId || r.value === def.id)
+              );
+              artifacts.push({
+                artifactId,
+                title: def.title,
+                domainCategory: def.cat,
+                userScope: prof.username,
+                targetPaths: existing,
+                detectedCount: existing.length,
+                estimatedBytes: bytes,
+                associatedProcesses: def.procs,
+                isExcluded: Boolean(matchedRule),
+                exclusionReason: matchedRule ? `보존 예외: ${matchedRule.label}` : ''
+              });
+            }
+            continue;
+          }
+
           const target = path.join(prof.profilePath, def.rel);
           try {
             if (fs.existsSync(target) && !fs.lstatSync(target).isSymbolicLink()) {
@@ -845,6 +1004,122 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
             }
           } catch {}
         }
+      }
+
+      // Scan leftover browser PWA / profile shortcuts & broken .lnk / .url shortcuts (Windows)
+      if (process.platform === 'win32') {
+        try {
+          const searchDirs = [];
+          for (const prof of profiles.filter(p => !p.isSystemProtected)) {
+            searchDirs.push(path.join(prof.profilePath, 'Desktop'));
+            searchDirs.push(path.join(prof.profilePath, 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs'));
+            searchDirs.push(path.join(prof.profilePath, 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'));
+            searchDirs.push(path.join(prof.profilePath, 'AppData', 'Roaming', 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'TaskBar'));
+            searchDirs.push(path.join(prof.profilePath, 'AppData', 'Roaming', 'Microsoft', 'Internet Explorer', 'Quick Launch', 'User Pinned', 'ImplicitAppShortcuts'));
+          }
+          searchDirs.push(path.join(usersRoot, 'Public', 'Desktop'));
+          searchDirs.push(path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'));
+
+          const shortcutTargets = new Set();
+          const candidateLnks = [];
+          const pwaDirNames = new Set(['Chrome Apps', 'Edge Apps', 'Brave Apps', 'Whale Apps']);
+
+          for (const rootDir of [...new Set(searchDirs)]) {
+            try {
+              if (!fs.existsSync(rootDir) || fs.lstatSync(rootDir).isSymbolicLink()) continue;
+              const stack = [{ dir: rootDir, depth: 0 }];
+              while (stack.length > 0) {
+                const { dir, depth } = stack.pop();
+                let entries = [];
+                try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+                for (const ent of entries) {
+                  const full = path.join(dir, ent.name);
+                  if (/winpurify/i.test(ent.name) || isPathExcluded(full)) continue;
+                  try { if (fs.lstatSync(full).isSymbolicLink()) continue; } catch { continue; }
+                  if (ent.isDirectory()) {
+                    if (depth === 0 && pwaDirNames.has(ent.name)) {
+                      shortcutTargets.add(full);
+                    } else if (depth < 2) {
+                      stack.push({ dir: full, depth: depth + 1 });
+                    }
+                  } else if (ent.isFile()) {
+                    const ext = path.extname(ent.name).toLowerCase();
+                    if (ext === '.url') {
+                      shortcutTargets.add(full);
+                    } else if (ext === '.lnk') {
+                      candidateLnks.push(full);
+                    }
+                  }
+                }
+              }
+            } catch {}
+          }
+
+          if (candidateLnks.length > 0) {
+            const tempList = path.join(os.tmpdir(), `wpp_sc_${Date.now()}_${Math.random().toString(36).slice(2)}.txt`);
+            try {
+              fs.writeFileSync(tempList, candidateLnks.join('\n'), 'utf8');
+              const psCmd = [
+                "$ErrorActionPreference = 'SilentlyContinue'",
+                "$sys = @('cmd.exe','powershell.exe','pwsh.exe','explorer.exe','rundll32.exe','control.exe','mmc.exe','msiexec.exe','conhost.exe','wt.exe')",
+                "$ws = New-Object -ComObject WScript.Shell",
+                "foreach ($lnk in (Get-Content -LiteralPath $env:WPP_LNK_LIST -Encoding UTF8)) {",
+                "  if ([string]::IsNullOrWhiteSpace($lnk) -or -not (Test-Path -LiteralPath $lnk)) { continue }",
+                "  try {",
+                "    $sc = $ws.CreateShortcut($lnk)",
+                "    $tgt = [string]$sc.TargetPath; $scArgs = [string]$sc.Arguments",
+                "    if (($tgt + ' ' + $scArgs).ToLowerInvariant() -like '*winpurify*') { continue }",
+                "    if ($scArgs -match '--profile-directory=' -or $scArgs -match '--app-id=' -or $scArgs -match '--app=' -or $scArgs -match '--user-data-dir=') { [Console]::Out.WriteLine($lnk); continue }",
+                "    if (-not [string]::IsNullOrWhiteSpace($tgt) -and ($tgt -match '^[A-Za-z]:\\\\')) {",
+                "      $exe = [System.IO.Path]::GetFileName($tgt).ToLowerInvariant()",
+                "      if ($tgt.StartsWith('C:\\Users\\', [System.StringComparison]::OrdinalIgnoreCase) -and -not (Test-Path -LiteralPath $tgt)) { [Console]::Out.WriteLine($lnk); continue }",
+                "      if (-not ($sys -contains $exe) -and -not (Test-Path -LiteralPath $tgt)) { [Console]::Out.WriteLine($lnk); continue }",
+                "    }",
+                "  } catch {}",
+                "}"
+              ].join('; ');
+              const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psCmd], {
+                env: { ...process.env, WPP_LNK_LIST: tempList },
+                encoding: 'utf8',
+                timeout: 12000,
+                windowsHide: true
+              });
+              for (const line of String(out || '').split(/\r?\n/)) {
+                const p = line.trim();
+                if (p && fs.existsSync(p) && !isPathExcluded(p) && !/winpurify/i.test(path.basename(p))) {
+                  shortcutTargets.add(p);
+                }
+              }
+            } catch {}
+            finally {
+              try { if (fs.existsSync(tempList)) fs.unlinkSync(tempList); } catch {}
+            }
+          }
+
+          if (shortcutTargets.size > 0) {
+            const targetList = [...shortcutTargets];
+            let shortcutBytes = 0;
+            for (const sp of targetList) {
+              try {
+                const st = fs.lstatSync(sp);
+                shortcutBytes += st.isDirectory() ? estimateDirBytes(sp, 2) : st.size;
+              } catch {}
+            }
+            const matchedRule = exclusions.find(r => r.ruleType === 'ArtifactId' && r.value === 'os-shortcuts-cleanup');
+            artifacts.push({
+              artifactId: 'os-shortcuts-cleanup',
+              title: '남은 바로가기 · 브라우저 PWA 웹앱 · 고립 링크 (.lnk / .url)',
+              domainCategory: 'CredentialAndNetwork',
+              userScope: '바탕화면 · 공용 바탕화면 · 시작 메뉴 · 작업 표시줄',
+              targetPaths: targetList,
+              detectedCount: targetList.length,
+              estimatedBytes: shortcutBytes,
+              associatedProcesses: [],
+              isExcluded: Boolean(matchedRule),
+              exclusionReason: matchedRule ? `보존 예외: ${matchedRule.label}` : ''
+            });
+          }
+        } catch {}
       }
 
       // Current user personal folders (only selected in FullMachineReset mode)
@@ -895,6 +1170,10 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
       const usersRoot = process.platform === 'win32'
         ? path.resolve(process.env.SystemDrive ? `${process.env.SystemDrive}\\Users` : 'C:\\Users')
         : path.resolve(path.dirname(os.homedir()));
+      const publicDesktopLower = path.join(usersRoot, 'Public', 'Desktop').toLowerCase();
+      const programDataLower = (process.env.ProgramData || 'C:\\ProgramData').toLowerCase().replace(/[\\/]+$/, '');
+      const commonProgramsLower = path.join(programDataLower, 'Microsoft', 'Windows', 'Start Menu', 'Programs').toLowerCase();
+      const pwaSubFoldersLower = ['chrome apps', 'edge apps', 'brave apps', 'whale apps'].map(n => path.join(commonProgramsLower, n));
 
       const protectedExactLower = new Set([
         path.parse(usersRoot).root.toLowerCase().replace(/[\\/]+$/, '') || '/',
@@ -903,6 +1182,10 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         'c:\\',
         usersRoot.toLowerCase(),
         homeLower,
+        path.join(usersRoot, 'Public').toLowerCase(),
+        publicDesktopLower,
+        programDataLower,
+        commonProgramsLower,
         '/home',
         '/users',
         '/etc',
@@ -917,8 +1200,7 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         (process.env.SystemRoot || 'C:\\Windows').toLowerCase(),
         (process.env.ProgramFiles || 'C:\\Program Files').toLowerCase(),
         (process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)').toLowerCase(),
-        (process.env.ProgramData || 'C:\\ProgramData').toLowerCase(),
-        path.join(usersRoot, 'Public').toLowerCase(),
+        path.join(programDataLower, 'WinPurifyPro').toLowerCase(),
         path.join(usersRoot, 'Default').toLowerCase(),
         path.join(usersRoot, 'Default User').toLowerCase(),
         path.join(usersRoot, 'All Users').toLowerCase(),
@@ -930,6 +1212,17 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         protectedPrefixesLower.push(path.resolve(app.getPath('userData')).toLowerCase());
         protectedPrefixesLower.push(path.resolve(path.dirname(app.getPath('exe'))).toLowerCase());
       } catch {}
+
+      function isSafeSharedShortcutPath(cleanLower) {
+        if (/winpurify/i.test(path.basename(cleanLower))) return false;
+        const isAllowedShortcutExt = cleanLower.endsWith('.lnk') || cleanLower.endsWith('.url');
+        if (cleanLower.startsWith(publicDesktopLower + path.sep) && isAllowedShortcutExt) return true;
+        if (cleanLower.startsWith(commonProgramsLower + path.sep)) {
+          if (pwaSubFoldersLower.some(p => cleanLower === p || cleanLower.startsWith(p + path.sep))) return true;
+          if (isAllowedShortcutExt) return true;
+        }
+        return false;
+      }
 
       function emitProgress(stepIndex, stepTitle, percent, currentItemLabel, logLine) {
         try {
@@ -944,6 +1237,12 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         }
         if (appBaseLower.startsWith(cleanLower + path.sep) || cleanLower === appBaseLower || cleanLower.startsWith(appBaseLower + path.sep)) {
           return `Protected WinPurify path skipped: ${resolved}`;
+        }
+        if (cleanLower.startsWith(path.join(usersRoot, 'Public').toLowerCase() + path.sep) && !isSafeSharedShortcutPath(cleanLower)) {
+          return `Protected Public profile path skipped: ${resolved}`;
+        }
+        if (cleanLower.startsWith(programDataLower + path.sep) && !isSafeSharedShortcutPath(cleanLower)) {
+          return `Protected ProgramData path skipped: ${resolved}`;
         }
         if (protectedPrefixesLower.some(p => p && (cleanLower === p || cleanLower.startsWith(p + path.sep) || p.startsWith(cleanLower + path.sep)))) {
           return `Protected OS/System path skipped: ${resolved}`;
@@ -965,13 +1264,26 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
       }
 
       const SAFE_HANDOVER_PROCESS_SET = new Set([
-        'chrome', 'msedge', 'whale', 'brave', 'firefox',
+        'chrome', 'googleupdate', 'googlecrashhandler', 'googlecrashhandler64', 'elevation_service', 'software_reporter_tool', 'updater', 'crashpad_handler',
+        'msedge', 'msedgewebview2', 'microsoftedgeupdate', 'browser_broker',
+        'whale', 'whale_updater',
+        'brave', 'braveupdate', 'bravecrashhandler', 'bravecrashhandler64',
+        'firefox', 'crashhelper', 'maintenanceservice',
         'kakaotalk', 'discord', 'slack', 'telegram', 'zoom',
         'teams', 'ms-teams', 'outlook', 'winword', 'excel',
-        'cursor', 'code', 'docker desktop', 'postman', 'figma',
+        'cursor', 'code', 'gh', 'docker desktop', 'postman', 'figma',
         'creative cloud', 'adobe desktop service', 'onedrive',
         'googledrivefs', 'steam', 'riotclientservices', 'epicgameslauncher'
       ]);
+
+      function stripWindowsAttributes(targetPath, recursive = false) {
+        if (process.platform !== 'win32') return;
+        try {
+          const args = ['-R', '-H', '-S', targetPath];
+          if (recursive) args.push('/S', '/D');
+          execFileSync('attrib.exe', args, { windowsHide: true, timeout: 4000 });
+        } catch {}
+      }
 
       function scheduleWindowsPendingDelete(resolved) {
         if (process.platform !== 'win32') return false;
@@ -1045,11 +1357,17 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
           try {
             fs.rmSync(targetPath, { force: true });
             removedCount++;
-          } catch (err) {
-            if (schedulePendingReboot && queuePendingOnce(targetPath)) {
-              emitProgress(3, '잠금 항목 재부팅 예약', pct, label, `[재부팅 예약] 잠긴 파일 예약 등록: ${targetPath}`);
-            } else {
-              errors.push(`${targetPath}: ${err.message}`);
+          } catch {
+            stripWindowsAttributes(targetPath, false);
+            try {
+              fs.rmSync(targetPath, { force: true });
+              removedCount++;
+            } catch (err) {
+              if (schedulePendingReboot && queuePendingOnce(targetPath)) {
+                emitProgress(3, '잠금 항목 재부팅 예약', pct, label, `[재부팅 예약] 잠긴 파일 예약 등록: ${targetPath}`);
+              } else {
+                errors.push(`${targetPath}: ${err.message}`);
+              }
             }
           }
           return;
@@ -1059,13 +1377,21 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
           fs.rmSync(targetPath, { recursive: true, force: true });
           removedCount++;
           return;
-        } catch {}
+        } catch {
+          stripWindowsAttributes(targetPath, true);
+          try {
+            fs.rmSync(targetPath, { recursive: true, force: true });
+            removedCount++;
+            return;
+          } catch {}
+        }
 
         let allChildrenHandled = true;
         try {
           for (const entry of fs.readdirSync(targetPath)) {
             removeOrQueueBottomUp(path.join(targetPath, entry), pct, label);
           }
+          stripWindowsAttributes(targetPath, false);
           fs.rmdirSync(targetPath);
           removedCount++;
           return;
@@ -1085,13 +1411,18 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
       emitProgress(1, '보호 가드 및 잠금 검증', 15, `${totalOps}개 경로 검증`, `[Handover Step 1/4] 보호 경계 및 보존 예외 목록(${exclusions.length}건) 교차 검증 시작`);
 
       if (terminateProcesses && process.platform === 'win32' && Array.isArray(processNames)) {
-        const uniqProcs = [...new Set(processNames.map(n => String(n || '').trim().replace(/\.exe$/i, '')).filter(Boolean))];
+        const expandedProcs = [...processNames];
+        if (expandedProcs.some(n => /chrome|msedge|whale|brave|firefox/i.test(String(n || '')))) {
+          expandedProcs.push('msedgewebview2', 'MicrosoftEdgeUpdate', 'GoogleUpdate', 'elevation_service', 'crashpad_handler', 'updater', 'browser_broker');
+        }
+        const uniqProcs = [...new Set(expandedProcs.map(n => String(n || '').trim().replace(/\.exe$/i, '')).filter(Boolean))];
         for (const proc of uniqProcs) {
           if (!SAFE_HANDOVER_PROCESS_SET.has(proc.toLowerCase())) continue;
           try {
-            execFileSync('taskkill.exe', ['/F', '/IM', `${proc}.exe`], { windowsHide: true, timeout: 4000 });
+            execFileSync('taskkill.exe', ['/F', '/T', '/IM', `${proc}.exe`], { windowsHide: true, timeout: 4000 });
           } catch {}
         }
+        await new Promise(resolve => setTimeout(resolve, 250));
       }
 
       for (const rawPath of targetList) {
@@ -1124,6 +1455,22 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         } catch (err) {
           errors.push(`${resolved}: ${err.message}`);
         }
+      }
+
+      // Post-purge Windows shell icon cache refresh (clears deleted desktop/StartMenu/taskbar icon ghosts)
+      if (process.platform === 'win32') {
+        try {
+          execFileSync(
+            'powershell.exe',
+            [
+              '-NoProfile',
+              '-NonInteractive',
+              '-Command',
+              "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class WppShell { [DllImport(\"shell32.dll\")] public static extern void SHChangeNotify(int e, int f, IntPtr d1, IntPtr d2); }'; [WppShell]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)"
+            ],
+            { windowsHide: true, timeout: 4000 }
+          );
+        } catch {}
       }
 
       emitProgress(4, '2차 잔여물 재스캔 및 무결성 검증', 95, '디스크 재검증 중', `[Handover Step 4/4] 소거 ${removedCount}건 · 재부팅 예약 ${pendingRebootPaths.length}건 · 재스캔 진행`);

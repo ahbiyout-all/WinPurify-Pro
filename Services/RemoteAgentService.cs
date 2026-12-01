@@ -977,7 +977,7 @@ namespace WinPurifyPro.Services
                 else if (path.EndsWith("/browser-factory-reset") || string.Equals(req.CommandType, "BrowserFactoryReset", StringComparison.OrdinalIgnoreCase))
                 {
                     string rawTarget = (req.BrowserTarget ?? "all").Trim().ToLowerInvariant();
-                    var allowedTargets = new HashSet<string> { "all", "chrome", "edge", "whale", "firefox" };
+                    var allowedTargets = new HashSet<string> { "all", "chrome", "edge", "whale", "brave", "firefox" };
                     string target = allowedTargets.Contains(rawTarget) ? rawTarget : "all";
 
                     var killedList = new List<string>();
@@ -985,52 +985,91 @@ namespace WinPurifyPro.Services
                     var lockedRemaining = new List<string>();
                     string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                     string roamingAppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                    string startMenuPrograms = Path.Combine(roamingAppData, "Microsoft", "Windows", "Start Menu", "Programs");
 
-                    static void KillNamedProcessSafe(string procName)
+                    static void KillNamedProcessSafe(params string[] procNames)
                     {
-                        try
+                        foreach (var procName in procNames)
                         {
-                            foreach (var proc in Process.GetProcessesByName(procName))
+                            try
                             {
-                                using (proc)
+                                foreach (var proc in Process.GetProcessesByName(procName))
                                 {
-                                    try { proc.Kill(true); proc.WaitForExit(1500); } catch { }
+                                    using (proc)
+                                    {
+                                        try { proc.Kill(true); proc.WaitForExit(1500); } catch { }
+                                    }
                                 }
+                                using var tk = Process.Start(new ProcessStartInfo("taskkill.exe", $"/F /T /IM \"{procName}.exe\"")
+                                {
+                                    UseShellExecute = false,
+                                    CreateNoWindow = true
+                                });
+                                tk?.WaitForExit(1500);
                             }
+                            catch { }
                         }
-                        catch { }
                     }
 
                     if (target == "all" || target == "chrome")
                     {
-                        KillNamedProcessSafe("chrome");
+                        KillNamedProcessSafe("chrome", "GoogleUpdate", "GoogleCrashHandler", "GoogleCrashHandler64", "elevation_service", "software_reporter_tool", "updater", "crashpad_handler");
+                        Thread.Sleep(150);
                         FreshHandoverService.ForceDeleteDirectory(Path.Combine(localAppData, "Google", "Chrome", "User Data"), true, lockedRemaining);
+                        FreshHandoverService.ForceDeleteDirectory(Path.Combine(roamingAppData, "Google", "Chrome"), true, lockedRemaining);
+                        FreshHandoverService.ForceDeleteDirectory(Path.Combine(startMenuPrograms, "Chrome Apps"), false, lockedRemaining);
                         killedList.Add("Chrome");
                         cleanedList.Add("Google\\Chrome\\User Data");
                     }
                     if (target == "all" || target == "edge")
                     {
-                        KillNamedProcessSafe("msedge");
+                        KillNamedProcessSafe("msedge", "msedgewebview2", "MicrosoftEdgeUpdate", "elevation_service", "browser_broker", "crashpad_handler");
+                        Thread.Sleep(150);
                         FreshHandoverService.ForceDeleteDirectory(Path.Combine(localAppData, "Microsoft", "Edge", "User Data"), true, lockedRemaining);
+                        FreshHandoverService.ForceDeleteDirectory(Path.Combine(roamingAppData, "Microsoft", "Edge"), true, lockedRemaining);
+                        FreshHandoverService.ForceDeleteDirectory(Path.Combine(startMenuPrograms, "Edge Apps"), false, lockedRemaining);
                         killedList.Add("Edge");
                         cleanedList.Add("Microsoft\\Edge\\User Data");
                     }
                     if (target == "all" || target == "whale")
                     {
-                        KillNamedProcessSafe("whale");
+                        KillNamedProcessSafe("whale", "whale_updater", "crashpad_handler");
+                        Thread.Sleep(150);
                         FreshHandoverService.ForceDeleteDirectory(Path.Combine(localAppData, "Naver", "Naver Whale", "User Data"), true, lockedRemaining);
+                        FreshHandoverService.ForceDeleteDirectory(Path.Combine(roamingAppData, "Naver", "Naver Whale"), true, lockedRemaining);
+                        FreshHandoverService.ForceDeleteDirectory(Path.Combine(startMenuPrograms, "Whale Apps"), false, lockedRemaining);
                         killedList.Add("Whale");
                         cleanedList.Add("Naver\\Naver Whale\\User Data");
                     }
+                    if (target == "all" || target == "brave")
+                    {
+                        KillNamedProcessSafe("brave", "BraveUpdate", "BraveCrashHandler", "BraveCrashHandler64", "elevation_service", "crashpad_handler");
+                        Thread.Sleep(150);
+                        FreshHandoverService.ForceDeleteDirectory(Path.Combine(localAppData, "BraveSoftware", "Brave-Browser", "User Data"), true, lockedRemaining);
+                        FreshHandoverService.ForceDeleteDirectory(Path.Combine(roamingAppData, "BraveSoftware", "Brave-Browser"), true, lockedRemaining);
+                        FreshHandoverService.ForceDeleteDirectory(Path.Combine(startMenuPrograms, "Brave Apps"), false, lockedRemaining);
+                        killedList.Add("Brave");
+                        cleanedList.Add("BraveSoftware\\Brave-Browser\\User Data");
+                    }
                     if (target == "all" || target == "firefox")
                     {
-                        KillNamedProcessSafe("firefox");
+                        KillNamedProcessSafe("firefox", "crashhelper", "maintenanceservice");
+                        Thread.Sleep(150);
                         FreshHandoverService.ForceDeleteDirectory(Path.Combine(roamingAppData, "Mozilla", "Firefox", "Profiles"), true, lockedRemaining);
                         FreshHandoverService.ForceDeleteDirectory(Path.Combine(localAppData, "Mozilla", "Firefox", "Profiles"), true, lockedRemaining);
+                        try
+                        {
+                            var ini1 = Path.Combine(roamingAppData, "Mozilla", "Firefox", "profiles.ini");
+                            var ini2 = Path.Combine(roamingAppData, "Mozilla", "Firefox", "installs.ini");
+                            if (File.Exists(ini1)) File.Delete(ini1);
+                            if (File.Exists(ini2)) File.Delete(ini2);
+                        }
+                        catch { }
                         killedList.Add("Firefox");
                         cleanedList.Add("Mozilla\\Firefox\\Profiles");
                     }
 
+                    FreshHandoverService.RefreshShellIcons();
                     sw.Stop();
                     response.Message = $"브라우저 공장 초기화 완료 ({string.Join(", ", killedList)})";
                     response.ExecutionDetails = $"Targets: {string.Join(", ", cleanedList)}, RemainingLocked: {lockedRemaining.Count}";
