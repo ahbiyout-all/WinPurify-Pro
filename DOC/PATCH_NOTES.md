@@ -2,6 +2,18 @@
 
 ---
 
+## 📌 [v4.73.1] - 2026-12-02 (🛠️ C# 빌드 오류 `CS0246` 수정 · `GitHubUpdateService` 독립 빌드 분리)
+
+### 🔧 1. `MainViewModel.Diagnostics.cs` 네임스페이스 누락(`CS0246`) 해결
+- **`using System.Collections.Generic;` 추가**:
+  - `WinPurifyPro.csproj`의 `dotnet publish` 컴파일 시 `_credentialPurgeSnapshot` 필드(`Dictionary<string, bool>`)에서 발생하던 `error CS0246: The type or namespace name 'Dictionary<,>' could not be found` 오류를 수정했습니다.
+
+### 🧩 2. `WinPurifyCommander.csproj` 다중 프로젝트 컴파일 결합도 제거 (`GitHubUpdateService.cs`)
+- **`SystemTrayService` 직접 참조 분리 (`onBeforeShutdown` 콜백 도입)**:
+  - `WinPurifyCommander.csproj`에서 제외되는 `Services/SystemTrayService.cs`를 `GitHubUpdateService.cs`가 직접 호출하지 않고 선택적 `onBeforeShutdown` 콜백으로 분리하여, 메인 앱과 Central Commander 양쪽 모두에서 오류 없이 컴파일되도록 개선했습니다.
+
+---
+
 ## 📌 [v4.73.0] - 2026-12-02 (🔄 사용자 확인 기반 셀프 업데이트 아키텍처 · PE/SHA-256 무결성 검증 · 무소음 교체 및 자동 재실행 지원)
 
 ### 🚀 1. 사용자 명시 확인(Confirmation) 우선 셀프 업데이트 워크플로 구축 (`MainViewModel`, `MainWindow.xaml`, `index.tsx`)

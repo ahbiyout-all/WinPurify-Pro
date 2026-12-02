@@ -2,13 +2,17 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.73.0`  
+> **현재 공식 버전**: `v4.73.1`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-02] v4.73.1 `MainViewModel.Diagnostics.cs` `CS0246` 컴파일 오류 수정 & `GitHubUpdateService` 트레이 의존성 분리
+1. **`using System.Collections.Generic;` 복구**: `_credentialPurgeSnapshot` (`Dictionary<string, bool>`) 컴파일 오류(`CS0246`) 해결.
+2. **`WinPurifyCommander.csproj` 빌드 보호**: `GitHubUpdateService.DownloadAndApplySelfUpdateAsync`에서 `SystemTrayService` 직접 참조를 `onBeforeShutdown` 콜백으로 분리해 다중 타깃 컴파일 안전성 확보.
 
 ### [2026-12-02] v4.73.0 사용자 확인 기반 셀프 업데이트 아키텍처 구축 · PE/SHA-256 무결성 검증 · 자동 재실행
 1. **사용자 확인 우선 셀프 업데이트 UX (`MainViewModel`, `MainWindow.xaml`, `index.tsx`)**: 패키지 용량/SHA-256 다이제스트/실행 모드를 표시하고, `업데이트 완료 후 앱 자동 재실행` 옵션과 명시적 확인 단계 및 진행 중 다운로드 취소(`CancellationTokenSource`/`AbortController`)를 제공.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -819,7 +820,8 @@ namespace WinPurifyPro.ViewModels
                     UpdateExpectedSha256,
                     AutoRestartAfterUpdate,
                     progress,
-                    _updateCts.Token);
+                    _updateCts.Token,
+                    () => { try { SystemTrayService.Instance.Dispose(); } catch { } });
 
                 if (result.Canceled)
                 {

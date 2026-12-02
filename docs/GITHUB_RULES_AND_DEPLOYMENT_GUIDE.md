@@ -1,7 +1,7 @@
 # 🚀 WinPurify Pro - GitHub 공식 운영 규칙, 배포 파이프라인 및 자동 업데이트 명세서
 # (GitHub Rules, CI/CD Actions, Inno Setup Installer & Auto-Updater Specification)
 
-> **문서 버전**: v4.73.0  
+> **문서 버전**: v4.73.1  
 > **최종 갱신일**: 2026-12-02  
 > **공식 개발자**: AhBiYout  
 > **GitHub 조직/사용자명**: `AhBiYout-all`  

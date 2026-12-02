@@ -219,7 +219,8 @@ namespace WinPurifyPro.Services
             string? expectedSha256 = null,
             bool autoRestartAfterUpdate = true,
             IProgress<UpdateDownloadProgress>? progress = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            Action? onBeforeShutdown = null)
         {
             if (!IsAllowedGitHubHttpsUri(downloadUrl, out var initialUri) || initialUri == null)
             {
@@ -390,8 +391,8 @@ namespace WinPurifyPro.Services
 
                 LoggerService.Instance.LogMain($"[셀프 업데이트 시작] Installer='{installerPath}', Mode={(isInstalledEnv ? "SilentSelfUpdate" : "Wizard")}, AutoRestart={autoRestartAfterUpdate}");
 
-                // Cleanly dispose tray icon and shut down current app so Inno Setup overwrites files without handle locks
-                try { SystemTrayService.Instance.Dispose(); } catch { }
+                // Cleanly invoke shutdown preparation (e.g., tray disposal) before terminating so Inno Setup overwrites files without handle locks
+                try { onBeforeShutdown?.Invoke(); } catch { }
 
                 System.Windows.Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
                 {
