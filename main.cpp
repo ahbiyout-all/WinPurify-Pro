@@ -197,6 +197,111 @@ static const ULONG PURIFY_MEM_PRIORITY_LOWEST = 1;
 static const ULONG PURIFY_MEM_PRIORITY_NORMAL = 3;
 static const ULONG PURIFY_MEM_PRIORITY_VERY_HIGH = 5;
 
+static std::wstring GetDynamicSystemDriveW() {
+    wchar_t buf[MAX_PATH] = {0};
+    DWORD len = GetEnvironmentVariableW(L"SystemDrive", buf, MAX_PATH);
+    if (len >= 2 && len < MAX_PATH && buf[1] == L':') {
+        return std::wstring(buf, 2);
+    }
+    if (GetWindowsDirectoryW(buf, MAX_PATH) >= 2 && buf[1] == L':') {
+        return std::wstring(buf, 2);
+    }
+    return L"C:";
+}
+
+static bool DeleteDirectoryRecursiveNative(const std::wstring& dirPath) {
+    DWORD attrs = GetFileAttributesW(dirPath.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES) return false;
+    if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) return false; // Never traverse NTFS junctions/symlinks
+
+    WIN32_FIND_DATAW fd;
+    HANDLE hFind = FindFirstFileW((dirPath + L"\\*").c_str(), &fd);
+    if (hFind != INVALID_HANDLE_VALUE) {
+        do {
+            if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+            std::wstring child = dirPath + L"\\" + fd.cFileName;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                DeleteDirectoryRecursiveNative(child);
+            } else {
+                SetFileAttributesW(child.c_str(), FILE_ATTRIBUTE_NORMAL);
+                DeleteFileW(child.c_str());
+            }
+        } while (FindNextFileW(hFind, &fd));
+        FindClose(hFind);
+    }
+    SetFileAttributesW(dirPath.c_str(), FILE_ATTRIBUTE_NORMAL);
+    return RemoveDirectoryW(dirPath.c_str()) != FALSE;
+}
+
+static int DeleteFilesByPatternNative(const std::wstring& dirPath, const std::wstring& pattern) {
+    int removed = 0;
+    WIN32_FIND_DATAW fd;
+    HANDLE hFind = FindFirstFileW((dirPath + L"\\" + pattern).c_str(), &fd);
+    if (hFind != INVALID_HANDLE_VALUE) {
+        do {
+            if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+            if (fd.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) continue;
+            std::wstring file = dirPath + L"\\" + fd.cFileName;
+            SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL);
+            if (DeleteFileW(file.c_str())) removed++;
+        } while (FindNextFileW(hFind, &fd));
+        FindClose(hFind);
+    }
+    return removed;
+}
+
+static bool IsChromiumProfileFolderName(const wchar_t* name) {
+    if (!name) return false;
+    if (_wcsicmp(name, L"Default") == 0 ||
+        _wcsicmp(name, L"Guest Profile") == 0 ||
+        _wcsicmp(name, L"System Profile") == 0) {
+        return true;
+    }
+    return _wcsnicmp(name, L"Profile ", 8) == 0 || _wcsnicmp(name, L"Person ", 7) == 0;
+}
+
+static int PurgeChromiumProfilesNative(const std::wstring& userDataDir) {
+    DWORD attrs = GetFileAttributesW(userDataDir.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY) || (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        return 0;
+    }
+    int cleaned = 0;
+
+    // Clear root Chromium account/profile registry metadata
+    const wchar_t* rootFiles[] = { L"Local State", L"First Run", L"Last Version", L"Account Web Data", L"Account Web Data-journal" };
+    for (const auto* rf : rootFiles) {
+        std::wstring p = userDataDir + L"\\" + rf;
+        if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            SetFileAttributesW(p.c_str(), FILE_ATTRIBUTE_NORMAL);
+            if (DeleteFileW(p.c_str())) cleaned++;
+        }
+    }
+
+    WIN32_FIND_DATAW fd;
+    HANDLE hFind = FindFirstFileW((userDataDir + L"\\*").c_str(), &fd);
+    if (hFind != INVALID_HANDLE_VALUE) {
+        do {
+            if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+            if (!IsChromiumProfileFolderName(fd.cFileName)) continue;
+
+            std::wstring profDir = userDataDir + L"\\" + fd.cFileName;
+            cleaned += DeleteFilesByPatternNative(profDir + L"\\Network", L"Cookies*");
+            cleaned += DeleteFilesByPatternNative(profDir, L"Cookies*");
+            cleaned += DeleteFilesByPatternNative(profDir, L"Login Data*");
+            cleaned += DeleteFilesByPatternNative(profDir, L"Web Data*");
+            cleaned += DeleteFilesByPatternNative(profDir, L"Token Service*");
+            cleaned += DeleteFilesByPatternNative(profDir, L"Accounts*");
+            if (DeleteDirectoryRecursiveNative(profDir + L"\\Sessions")) cleaned++;
+            if (DeleteDirectoryRecursiveNative(profDir + L"\\Session Storage")) cleaned++;
+            if (DeleteDirectoryRecursiveNative(profDir + L"\\Local Storage")) cleaned++;
+        } while (FindNextFileW(hFind, &fd));
+        FindClose(hFind);
+    }
+    return cleaned > 0 ? 1 : 0;
+}
+
 // ============================================================================
 // Native Engine Exported API
 // ============================================================================
@@ -1103,111 +1208,6 @@ extern "C" {
 
         CredFree(pCredentials);
         return deletedCount;
-    }
-
-    static std::wstring GetDynamicSystemDriveW() {
-        wchar_t buf[MAX_PATH] = {0};
-        DWORD len = GetEnvironmentVariableW(L"SystemDrive", buf, MAX_PATH);
-        if (len >= 2 && len < MAX_PATH && buf[1] == L':') {
-            return std::wstring(buf, 2);
-        }
-        if (GetWindowsDirectoryW(buf, MAX_PATH) >= 2 && buf[1] == L':') {
-            return std::wstring(buf, 2);
-        }
-        return L"C:";
-    }
-
-    static bool DeleteDirectoryRecursiveNative(const std::wstring& dirPath) {
-        DWORD attrs = GetFileAttributesW(dirPath.c_str());
-        if (attrs == INVALID_FILE_ATTRIBUTES) return false;
-        if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) return false; // Never traverse NTFS junctions/symlinks
-
-        WIN32_FIND_DATAW fd;
-        HANDLE hFind = FindFirstFileW((dirPath + L"\\*").c_str(), &fd);
-        if (hFind != INVALID_HANDLE_VALUE) {
-            do {
-                if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
-                std::wstring child = dirPath + L"\\" + fd.cFileName;
-                if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
-                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                    DeleteDirectoryRecursiveNative(child);
-                } else {
-                    SetFileAttributesW(child.c_str(), FILE_ATTRIBUTE_NORMAL);
-                    DeleteFileW(child.c_str());
-                }
-            } while (FindNextFileW(hFind, &fd));
-            FindClose(hFind);
-        }
-        SetFileAttributesW(dirPath.c_str(), FILE_ATTRIBUTE_NORMAL);
-        return RemoveDirectoryW(dirPath.c_str()) != FALSE;
-    }
-
-    static int DeleteFilesByPatternNative(const std::wstring& dirPath, const std::wstring& pattern) {
-        int removed = 0;
-        WIN32_FIND_DATAW fd;
-        HANDLE hFind = FindFirstFileW((dirPath + L"\\" + pattern).c_str(), &fd);
-        if (hFind != INVALID_HANDLE_VALUE) {
-            do {
-                if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
-                if (fd.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) continue;
-                std::wstring file = dirPath + L"\\" + fd.cFileName;
-                SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL);
-                if (DeleteFileW(file.c_str())) removed++;
-            } while (FindNextFileW(hFind, &fd));
-            FindClose(hFind);
-        }
-        return removed;
-    }
-
-    static bool IsChromiumProfileFolderName(const wchar_t* name) {
-        if (!name) return false;
-        if (_wcsicmp(name, L"Default") == 0 ||
-            _wcsicmp(name, L"Guest Profile") == 0 ||
-            _wcsicmp(name, L"System Profile") == 0) {
-            return true;
-        }
-        return _wcsnicmp(name, L"Profile ", 8) == 0 || _wcsnicmp(name, L"Person ", 7) == 0;
-    }
-
-    static int PurgeChromiumProfilesNative(const std::wstring& userDataDir) {
-        DWORD attrs = GetFileAttributesW(userDataDir.c_str());
-        if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY) || (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) {
-            return 0;
-        }
-        int cleaned = 0;
-
-        // Clear root Chromium account/profile registry metadata
-        const wchar_t* rootFiles[] = { L"Local State", L"First Run", L"Last Version", L"Account Web Data", L"Account Web Data-journal" };
-        for (const auto* rf : rootFiles) {
-            std::wstring p = userDataDir + L"\\" + rf;
-            if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) {
-                SetFileAttributesW(p.c_str(), FILE_ATTRIBUTE_NORMAL);
-                if (DeleteFileW(p.c_str())) cleaned++;
-            }
-        }
-
-        WIN32_FIND_DATAW fd;
-        HANDLE hFind = FindFirstFileW((userDataDir + L"\\*").c_str(), &fd);
-        if (hFind != INVALID_FILE_VALUE) {
-            do {
-                if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
-                if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
-                if (!IsChromiumProfileFolderName(fd.cFileName)) continue;
-
-                std::wstring profDir = userDataDir + L"\\" + fd.cFileName;
-                cleaned += DeleteFilesByPatternNative(profDir + L"\\Network", L"Cookies*");
-                cleaned += DeleteFilesByPatternNative(profDir, L"Cookies*");
-                cleaned += DeleteFilesByPatternNative(profDir, L"Login Data*");
-                cleaned += DeleteFilesByPatternNative(profDir, L"Web Data*");
-                cleaned += DeleteFilesByPatternNative(profDir, L"Token Service*");
-                cleaned += DeleteFilesByPatternNative(profDir, L"Accounts*");
-                if (DeleteDirectoryRecursiveNative(profDir + L"\\Sessions")) cleaned++;
-                if (DeleteDirectoryRecursiveNative(profDir + L"\\Session Storage")) cleaned++;
-                if (DeleteDirectoryRecursiveNative(profDir + L"\\Local Storage")) cleaned++;
-            } while (FindNextFileW(hFind, &fd));
-            FindClose(hFind);
-        }
-        return cleaned > 0 ? 1 : 0;
     }
 
     __declspec(dllexport) int __cdecl PurifyApplicationSessionTokens(int appType) {

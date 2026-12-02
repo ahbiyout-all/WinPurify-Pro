@@ -2,13 +2,16 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.72.2`  
+> **현재 공식 버전**: `v4.72.3`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-02] v4.72.3 Native C++ MSVC 컴파일 오류(C2065/C4190) 수정 (`main.cpp`)
+- `PurgeChromiumProfilesNative`의 `INVALID_FILE_VALUE` 오타를 `INVALID_HANDLE_VALUE`로 교정하고, `std::wstring` 내부 정적 헬퍼 함수들을 `extern "C"` 블록 외부로 이동해 `warning C4190`을 제거했습니다.
 
 ### [2026-12-02] v4.72.2 2차 자아성찰 심층 감사 · Native C++ 다중 프로필/타임아웃 격리 · 전원/Safepoint 폴백 · ViewModel 종료 가드 & `/docs/` 갱신
 1. **Native C++ 코어 타임아웃/다중 프로필/동적 드라이브 정합성 보강 (`main.cpp`)**:

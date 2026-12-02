@@ -2,6 +2,16 @@
 
 ---
 
+## 📌 [v4.72.3] - 2026-12-02 (🛠️ Native C++ `PurifyEngineCore.dll` MSVC 컴파일 오류 `C2065`/`C4190` 수정)
+
+### 🔧 Native C++ 컴파일러 오류 및 링크 경고 해결 (`main.cpp`)
+- **`error C2065: 'INVALID_FILE_VALUE'` 수정**:
+  - `PurgeChromiumProfilesNative` 내 `FindFirstFileW` 핸들 유효성 검사에서 오타(`INVALID_FILE_VALUE`)를 올바른 Win32 상수인 `INVALID_HANDLE_VALUE`로 수정했습니다.
+- **`warning C4190` (`extern "C"` C++ 반환형 경고) 해소**:
+  - `std::wstring`을 사용·반환하는 내부 정적 헬퍼 함수 5종(`GetDynamicSystemDriveW`, `DeleteDirectoryRecursiveNative`, `DeleteFilesByPatternNative`, `IsChromiumProfileFolderName`, `PurgeChromiumProfilesNative`)을 `extern "C"` 블록 외부(내부 헬퍼 영역)로 이동해 MSVC C/C++ 컴파일 경고를 완전히 제거했습니다.
+
+---
+
 ## 📌 [v4.72.2] - 2026-12-02 (🔍 2차 심층 감사 오류 수정 · Native C++ 다중 프로필/타임아웃 격리 · 전원/Safepoint 폴백 복원 · 문서 전면 갱신)
 
 ### 🧠 1. Native C++ 코어 프로세스 누수 차단, 다중 프로필 정화 & 동적 드라이브 해석 (`main.cpp`)
