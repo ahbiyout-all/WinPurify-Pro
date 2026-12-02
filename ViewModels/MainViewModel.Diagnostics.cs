@@ -708,10 +708,23 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
+        private System.Threading.CancellationTokenSource? _updateCts;
+
+        public void CancelUpdateDownload()
+        {
+            try
+            {
+                _updateCts?.Cancel();
+                UpdateStatusText = "업데이트 다운로드 취소를 요청하는 중...";
+            }
+            catch { }
+        }
+
         public async Task CheckForUpdatesAsync(bool isManual = true)
         {
-            if (IsCheckingUpdate) return;
+            if (IsCheckingUpdate || IsDownloadingUpdate) return;
             IsCheckingUpdate = true;
+            IsUpdateConfirmPending = false;
             UpdateStatusText = "GitHub Releases API를 통해 최신 버전을 확인하는 중...";
 
             try
@@ -739,16 +752,20 @@ namespace WinPurifyPro.ViewModels
                 ReleaseTitle = res.ReleaseTitle;
                 ReleaseNotes = res.ReleaseNotes;
                 UpdateDownloadUrl = res.DownloadUrl;
+                UpdateAssetSizeText = res.AssetSizeBytes > 0
+                    ? GitHubUpdateService.FormatMegabytes(res.AssetSizeBytes)
+                    : "자동 계산";
+                UpdateExpectedSha256 = res.ExpectedSha256;
                 IsUpdateAvailable = res.IsUpdateAvailable;
 
                 if (res.IsUpdateAvailable)
                 {
-                    UpdateStatusText = $"새로운 버전(v{res.LatestVersion})이 발견되었습니다!";
-                    AddLog($"[업데이트 발견] 현재: v{res.CurrentVersion} -> 최신: v{res.LatestVersion}.");
+                    UpdateStatusText = $"새로운 버전(v{res.LatestVersion})이 발견되었습니다! 아래 [⚡ 셀프 업데이트 진행]에서 확인 후 적용할 수 있습니다.";
+                    AddLog($"[업데이트 발견] 현재: v{res.CurrentVersion} -> 최신: v{res.LatestVersion} ({UpdateAssetSizeText}).");
                     RunOnUiThread(() => IsUpdateModalOpen = true);
                     SystemTrayService.Instance.ShowTrayNotification(
                         "🚀 WinPurify Pro 새 버전 출시",
-                        $"새로운 버전 v{res.LatestVersion}이 출시되었습니다.",
+                        $"새로운 버전 v{res.LatestVersion}이 출시되었습니다. 업데이트 창에서 확인 후 적용하세요.",
                         TrayNotificationType.Info);
                 }
                 else
@@ -772,25 +789,55 @@ namespace WinPurifyPro.ViewModels
         public async Task DownloadAndApplyUpdateAsync()
         {
             if (IsDownloadingUpdate || string.IsNullOrEmpty(UpdateDownloadUrl)) return;
+            IsUpdateConfirmPending = false;
             IsDownloadingUpdate = true;
             UpdateDownloadProgress = 0;
-            UpdateStatusText = $"최신 릴리스 v{LatestReleaseVersion} 설치 파일 다운로드 중...";
-            AddLog($"[다운로드 시작] {UpdateDownloadUrl}");
+            UpdateStatusText = $"사용자 확인 완료 · v{LatestReleaseVersion} 설치 패키지 내려받기 준비 중...";
+            AddLog($"[셀프 업데이트 승인] v{LatestReleaseVersion} 다운로드 시작: {UpdateDownloadUrl}");
+
+            _updateCts?.Dispose();
+            _updateCts = new System.Threading.CancellationTokenSource();
 
             try
             {
-                var progress = new Progress<int>(p =>
+                var progress = new Progress<UpdateDownloadProgress>(p =>
                 {
-                    UpdateDownloadProgress = p;
-                    UpdateStatusText = $"다운로드 진행 중... ({p}%)";
+                    UpdateDownloadProgress = p.Percent;
+                    if (!string.IsNullOrWhiteSpace(p.StatusMessage))
+                    {
+                        UpdateStatusText = p.StatusMessage;
+                    }
+                    else
+                    {
+                        UpdateStatusText = $"다운로드 진행 중... ({p.Percent}%)";
+                    }
                 });
 
-                bool success = await GitHubUpdateService.Instance.DownloadAndInstallUpdateAsync(UpdateDownloadUrl, LatestReleaseVersion, progress);
+                var result = await GitHubUpdateService.Instance.DownloadAndApplySelfUpdateAsync(
+                    UpdateDownloadUrl,
+                    LatestReleaseVersion,
+                    UpdateExpectedSha256,
+                    AutoRestartAfterUpdate,
+                    progress,
+                    _updateCts.Token);
 
-                if (!success)
+                if (result.Canceled)
                 {
-                    UpdateStatusText = "업데이트 다운로드 또는 설치 관리자 실행 실패.";
-                    AddLog("[자동 업데이트 오류] 인스톨러 다운로드/실행 실패.");
+                    UpdateStatusText = result.Message;
+                    UpdateDownloadProgress = 0;
+                    AddLog("[셀프 업데이트 취소] 사용자가 다운로드를 중단했습니다.");
+                }
+                else if (!result.Success)
+                {
+                    UpdateStatusText = string.IsNullOrWhiteSpace(result.Message)
+                        ? "업데이트 다운로드 또는 설치 관리자 실행 실패."
+                        : result.Message;
+                    AddLog($"[셀프 업데이트 오류] {UpdateStatusText}");
+                }
+                else
+                {
+                    UpdateStatusText = result.Message;
+                    AddLog($"[셀프 업데이트 적용] {result.Message} (SHA-256: {result.Sha256Hex})");
                 }
             }
             catch (Exception ex)
@@ -800,6 +847,8 @@ namespace WinPurifyPro.ViewModels
             }
             finally
             {
+                _updateCts?.Dispose();
+                _updateCts = null;
                 IsDownloadingUpdate = false;
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             }

@@ -21,7 +21,7 @@ namespace WinPurifyPro.Services
             get
             {
                 var ver = typeof(AppEnvironment).Assembly.GetName().Version;
-                return ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "4.72.4";
+                return ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "4.73.0";
             }
         }
 
@@ -90,6 +90,37 @@ namespace WinPurifyPro.Services
                     _isServiceModeCache = found;
                 }
                 return _isServiceModeCache.Value;
+            }
+        }
+
+        private static bool? _isPostUpdateLaunchCache;
+
+        /// <summary>
+        /// 셀프 업데이트 완료 직후 자동 재실행(--post-update) 여부
+        /// </summary>
+        public static bool IsPostUpdateLaunch
+        {
+            get
+            {
+                if (!_isPostUpdateLaunchCache.HasValue)
+                {
+                    bool found = false;
+                    try
+                    {
+                        foreach (var arg in Environment.GetCommandLineArgs())
+                        {
+                            if (string.Equals(arg, "--post-update", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(arg, "/post-update", StringComparison.OrdinalIgnoreCase))
+                            {
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+                    catch { }
+                    _isPostUpdateLaunchCache = found;
+                }
+                return _isPostUpdateLaunchCache.Value;
             }
         }
 

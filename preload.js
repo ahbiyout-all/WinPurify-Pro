@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('electronAPI', {
   isElectron: true,
   platform: process.platform,
-  version: '4.72.4',
+  version: '4.73.0',
   minimize: () => ipcRenderer.send('window-minimize'),
   maximize: () => ipcRenderer.send('window-maximize'),
   close: () => ipcRenderer.send('window-close'),
@@ -25,6 +25,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   saveHandoverExclusions: (rules) => ipcRenderer.invoke('save-handover-exclusions', rules),
   exportHandoverReport: (options) => ipcRenderer.invoke('export-handover-report', options),
   triggerSafeReboot: () => ipcRenderer.invoke('trigger-safe-reboot'),
+  executeSelfUpdate: (options) => ipcRenderer.invoke('execute-self-update', options),
+  cancelSelfUpdate: () => ipcRenderer.invoke('cancel-self-update'),
+  onSelfUpdateProgress: (callback) => {
+    const handler = (_, data) => callback(data);
+    ipcRenderer.on('self-update-progress', handler);
+    return () => ipcRenderer.removeListener('self-update-progress', handler);
+  },
   onHandoverProgress: (callback) => {
     const handler = (_, data) => callback(data);
     ipcRenderer.on('handover-progress', handler);

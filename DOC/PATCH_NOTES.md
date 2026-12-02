@@ -2,6 +2,30 @@
 
 ---
 
+## 📌 [v4.73.0] - 2026-12-02 (🔄 사용자 확인 기반 셀프 업데이트 아키텍처 · PE/SHA-256 무결성 검증 · 무소음 교체 및 자동 재실행 지원)
+
+### 🚀 1. 사용자 명시 확인(Confirmation) 우선 셀프 업데이트 워크플로 구축 (`MainViewModel`, `MainWindow.xaml`, `index.tsx`)
+- **사전 확인 패널 도입 (오동작·무단 종료 차단)**:
+  - GitHub 릴리스에서 신규 버전이 감지되더라도 즉시 다운로드하거나 앱을 종료하지 않고, **설치 패키지 용량·SHA-256 검증 다이제스트(제공 시)·설치 모드(무소음 자동 교체 vs 설치 마법사)**를 표시합니다.
+  - 사용자가 `🔄 지금 업데이트 설치` 클릭 시 인라인 확인 카드(`⚠️ v{0} 셀프 업데이트 실행 확인`)가 열리며, **`업데이트 완료 후 앱 자동 재실행` 체크박스(기본 활성)**를 확인하고 `✅ 확인 후 셀프 업데이트 시작`을 눌렀을 때만 실제 다운로드가 시작됩니다.
+  - 다운로드 도중 언제든 중단하고 임시 `.part` 스테이징 파일을 회수할 수 있는 `🛑 다운로드 취소` 컨트롤을 제공합니다.
+
+### 🛡️ 2. WPF / Electron 셀프 업데이트 다운로드·검증·교체 엔진 고도화 (`GitHubUpdateService.cs`, `electron-ipc-shared.js`, `preload.js`)
+- **리다이렉트 전수 검증 및 10분 대용량 스트림 분리**:
+  - 기존 15초 단일 `HttpClient` 타임아웃으로 대용량 `WinPurifyPro-Setup.exe` 다운로드가 조기 중단되던 문제를 해결하고, API 메타데이터(15초)와 인스톨러 스트리밍 다운로드(10분, `AllowAutoRedirect = false`)를 분리했습니다.
+  - 최초 URL뿐 아니라 모든 HTTP `3xx` 리다이렉트 홉(최대 6회)마다 `https://` 스킴과 GitHub 공식 호스트(`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `api.github.com`) 허용 목록을 검증합니다.
+- **PE/MZ 헤더 & SHA-256 무결성 검증**:
+  - `%TEMP%\WinPurifyPro_Updates` 내 `.part` 파일 다운로드 완료 후 최소 크기(`>= 512 KB`), Windows 실행 파일 시그니처(`0x4D 0x5A`, MZ 헤더), GitHub Release Asset `digest`(`sha256:...`) 대조를 모두 통과해야만 최종 인스톨러로 확정 및 실행합니다.
+- **설치 환경 무소음 인플레이스 교체 & 포터블 환경 분기**:
+  - 설치 버전(`installed.tag` 또는 `unins000.exe` 존재)에서는 `/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SELFUPDATE=1 /DIR="{exeDir}"` (자동 재실행 시 `/AUTORUN=1`) 인자를 전달하고 트레이 아이콘·뮤텍스·창을 즉시 정상 종료해 파일 잠금 없이 덮어쓰기를 완료합니다.
+
+### 📦 3. Inno Setup 셀프 업데이트 핸드오프 & 업데이트 완료 알림 (`installer.iss`, `AppEnvironment.cs`, `MainViewModel.Diagnostics.cs`)
+- **`/SELFUPDATE=1` 종료 대기 및 `--post-update` 후속 기동**:
+  - `installer.iss` `InitializeSetup()`에서 `/SELFUPDATE=1` 감지 시 1000ms 대기하여 실행 중이던 이전 프로세스의 파일 핸들과 `AppMutex` 해제를 보장하고, `/AUTORUN=1` + `/SELFUPDATE=1` 완료 후 `WinPurifyPro.exe --post-update`로 재실행합니다.
+  - 재실행된 앱(`AppEnvironment.IsPostUpdateLaunch`)은 진단 로그 및 트레이 알림으로 `v4.73.0 셀프 업데이트 적용 완료` 안내를 표시합니다.
+
+---
+
 ## 📌 [v4.72.4] - 2026-12-02 (🛠️ 설치 후 실행 오류 `ShellExecuteEx 실패; 코드 2` 원인 제거 · `CommanderViewModel` 컴파일 수정 · CI/인스톨러 바이너리 검증 강화)
 
 ### 🔧 1. C# 컴파일 오류(`CS0103`) 해결로 `WinPurifyPro.exe` / `WinPurifyCommander.exe` 누락 복구 (`ViewModels/CommanderViewModel.cs`)

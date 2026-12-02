@@ -2,13 +2,18 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.72.4`  
+> **현재 공식 버전**: `v4.73.0`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-02] v4.73.0 사용자 확인 기반 셀프 업데이트 아키텍처 구축 · PE/SHA-256 무결성 검증 · 자동 재실행
+1. **사용자 확인 우선 셀프 업데이트 UX (`MainViewModel`, `MainWindow.xaml`, `index.tsx`)**: 패키지 용량/SHA-256 다이제스트/실행 모드를 표시하고, `업데이트 완료 후 앱 자동 재실행` 옵션과 명시적 확인 단계 및 진행 중 다운로드 취소(`CancellationTokenSource`/`AbortController`)를 제공.
+2. **WPF & Electron 무결성 검증·스트리밍 업데이터 (`GitHubUpdateService.cs`, `electron-ipc-shared.js`, `preload.js`)**: GitHub 공식 HTTPS 도메인 리다이렉트 홉 전수 검증, 10분 스트리밍 다운로드, `>= 512 KB` + `MZ` PE 헤더 + SHA-256 대조 후 설치 환경 무소음 교체(`/SELFUPDATE=1 /AUTORUN=1`) 및 깨끗한 앱 종료 처리.
+3. **Inno Setup 핸드오프 & 완료 알림 (`installer.iss`, `AppEnvironment.cs`, `MainViewModel.Diagnostics.cs`)**: `/SELFUPDATE=1` 대기 및 `--post-update` 자동 재실행 플래그 감지로 업데이트 완료 트레이/로그 알림 제공.
 
 ### [2026-12-02] v4.72.4 설치 후 실행 오류(`ShellExecuteEx 실패; 코드 2`) 근본 수정 · CI/인스톨러 검증 강화
 1. **`ViewModels/CommanderViewModel.cs` `CS0103` 컴파일 오류 수정**: `AddCommanderLog` 내 누락된 `entry` 선언을 복구하여 `WinPurifyPro.exe` 및 `WinPurifyCommander.exe` 빌드가 정상 생성되도록 교정.

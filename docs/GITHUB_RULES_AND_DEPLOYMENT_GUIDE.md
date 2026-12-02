@@ -1,7 +1,7 @@
 # 🚀 WinPurify Pro - GitHub 공식 운영 규칙, 배포 파이프라인 및 자동 업데이트 명세서
 # (GitHub Rules, CI/CD Actions, Inno Setup Installer & Auto-Updater Specification)
 
-> **문서 버전**: v4.72.4  
+> **문서 버전**: v4.73.0  
 > **최종 갱신일**: 2026-12-02  
 > **공식 개발자**: AhBiYout  
 > **GitHub 조직/사용자명**: `AhBiYout-all`  
@@ -43,18 +43,20 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
 - **버전 비교 (Semantic Versioning)**:
   - 현재 로컬 버전(`AppEnvironment.AppVersion`)과 GitHub 릴리스 태그(`tag_name`)를 SemVer 규칙으로 정밀 비교.
 
-### 2) 업데이트 알림 팝업창 자동 실행 로직
-- 신규 버전(`isNewer = true`) 발견 시 **사용자의 별도 클릭 없이 업데이트 알림 팝업창이 화면 중앙에 자동 실행**됩니다.
-- **팝업창 3대 필수 구성 요소**:
-  1. **업데이트 버튼**: 최신 인스톨러(`WinPurifyPro-Setup.exe`)를 1-Click으로 다운로드 및 실행하는 직관적 액션 버튼.
-  2. **공식 GitHub 경로**:
-     - 메인 리포지토리 경로: `https://github.com/AhBiYout-all/WinPurifyPro`
-     - 릴리스 배포 경로: `https://github.com/AhBiYout-all/WinPurifyPro/releases`
-  3. **버전 정보**:
-     - 현재 설치된 버전 (예: `v4.72.1`)
-     - GitHub 최신 배포 버전 (예: `v4.72.2`)
-     - 출시 일자 및 마크다운 패치노트 요약
-     - `https://` GitHub 공식 도메인(`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `api.github.com`) 외 다운로드 URL 차단 검증 포함
+### 2) 사용자 확인 기반 셀프 업데이트 팝업 & 무결성 검증 파이프라인
+- 신규 버전(`isNewer = true`) 발견 시 업데이트 안내 모달을 표시하며, **사용자의 명시적 확인 절차 없이 자동으로 파일을 덮어쓰거나 앱을 종료하지 않습니다.**
+- **팝업창 핵심 구성 요소 및 실행 절차**:
+  1. **패키지 메타데이터 & 보안 검증 표시**:
+     - 현재 설치 버전, GitHub 최신 버전(예: `v4.73.0`), 출시 일자, 마크다운 패치노트 요약
+     - 설치 파일 크기, SHA-256 검증 다이제스트(GitHub Release Asset `digest`), 실행 방식(`무소음 자동 교체` 또는 `설치 마법사`)
+     - 공식 GitHub 리포지토리(`https://github.com/AhBiYout-all/WinPurifyPro`) 및 릴리스(`.../releases`) 경로
+  2. **2단계 사용자 확인 & 다운로드 제어**:
+     - `🔄 지금 업데이트 설치` 클릭 시 인라인 확인 패널(`⚠️ 셀프 업데이트 실행 확인`)이 열리며, **`업데이트 완료 후 앱 자동 재실행` 체크박스(기본 활성)** 선택 후 `✅ 확인 후 셀프 업데이트 시작`을 눌러야만 다운로드가 진행됩니다.
+     - 다운로드 중 실시간 진행률/전송량 표시 및 `🛑 다운로드 취소` 버튼(즉시 `.part` 임시 파일 정리)을 제공합니다.
+  3. **전송·바이너리 검증 및 무소음 셀프 업데이트 핸드오프**:
+     - 최초 요청과 모든 `3xx` 리다이렉트 홉마다 `https://` 및 GitHub 공식 호스트(`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `api.github.com`)만 허용합니다.
+     - `%TEMP%\WinPurifyPro_Updates`에 `.part`로 스트리밍 저장 후 최소 크기(`>= 512 KB`), PE/MZ 헤더(`0x4D 0x5A`), SHA-256 해시를 검증합니다.
+     - 기존 설치 환경(`installed.tag` 또는 `unins000.exe` 확인)에서는 `/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SELFUPDATE=1 /DIR="{exeDir}"` (자동 재실행 시 `/AUTORUN=1`) 인자로 실행하고 앱을 정상 종료한 뒤, 설치 완료 후 `WinPurifyPro.exe --post-update`로 자동 복귀해 완료 알림을 띄웁니다.
 
 ---
 

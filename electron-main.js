@@ -1,6 +1,6 @@
 /**
  * WinPurify Pro - Main Desktop Packaged App (Electron)
- * Version: v4.72.4
+ * Version: v4.73.0
  */
 
 const { app, BrowserWindow, ipcMain, shell, safeStorage } = require('electron');
@@ -24,7 +24,7 @@ function createCommanderWindow() {
   const iconPath = path.join(__dirname, 'WinPurify_icon.png');
 
   commanderWindow = new BrowserWindow({
-    title: 'WinPurify Pro - Master Central Commander Console v4.72.4',
+    title: 'WinPurify Pro - Master Central Commander Console v4.73.0',
     width: 1320,
     height: 860,
     minWidth: 1060,
@@ -59,7 +59,7 @@ function createMainWindow() {
   const iconPath = path.join(__dirname, 'WinPurify_icon.png');
 
   mainWindow = new BrowserWindow({
-    title: 'WinPurify Pro v4.72.4 - Clean Handover & Fresh Environment Suite',
+    title: 'WinPurify Pro v4.73.0 - Clean Handover & Fresh Environment Suite',
     width: 1360,
     height: 890,
     minWidth: 1080,

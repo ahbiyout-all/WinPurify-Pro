@@ -3,7 +3,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace WinPurifyPro.Services
@@ -17,13 +19,36 @@ namespace WinPurifyPro.Services
         public string ReleaseNotes { get; set; } = "";
         public string ReleaseUrl { get; set; } = "";
         public string DownloadUrl { get; set; } = "";
+        public string AssetName { get; set; } = "";
         public long AssetSizeBytes { get; set; }
+        public string ExpectedSha256 { get; set; } = "";
+        public string PublishedAt { get; set; } = "";
         public string ErrorMessage { get; set; } = "";
         public bool Success => string.IsNullOrEmpty(ErrorMessage);
     }
 
+    public sealed class UpdateDownloadProgress
+    {
+        public int Percent { get; set; }
+        public long BytesReceived { get; set; }
+        public long TotalBytes { get; set; }
+        public string Stage { get; set; } = "Downloading";
+        public string StatusMessage { get; set; } = "";
+    }
+
+    public sealed class SelfUpdateResult
+    {
+        public bool Success { get; set; }
+        public bool Canceled { get; set; }
+        public bool LaunchedInstaller { get; set; }
+        public bool UsedSilentSelfUpdate { get; set; }
+        public string InstallerPath { get; set; } = "";
+        public string Sha256Hex { get; set; } = "";
+        public string Message { get; set; } = "";
+    }
+
     /// <summary>
-    /// GitHub Releases 기반 실시간 자동 업데이트 및 버전 감지 서비스
+    /// GitHub Releases 기반 실시간 자동 업데이트 및 사용자 확인 후 셀프 업데이트 서비스
     /// Author: AhBiYout (GitHub: AhBiYout-all)
     /// Repository: https://github.com/AhBiYout-all/WinPurifyPro
     /// Blog: https://ahbiyoutvibe.blogspot.com/
@@ -41,21 +66,55 @@ namespace WinPurifyPro.Services
         public const string GitHubReleasesUrl = "https://github.com/AhBiYout-all/WinPurifyPro/releases";
         public const string AuthorBlogUrl = "https://ahbiyoutvibe.blogspot.com/";
 
-        private readonly HttpClient _httpClient;
+        private const long MinInstallerSizeBytes = 512L * 1024L; // 512 KB PE sanity floor
+        private const int MaxRedirects = 6;
+
+        private readonly HttpClient _apiClient;
+        private readonly HttpClient _downloadClient;
 
         private GitHubUpdateService()
         {
-            _httpClient = new HttpClient
+            _apiClient = new HttpClient
             {
                 Timeout = TimeSpan.FromSeconds(15)
             };
-            // GitHub REST API requires a User-Agent header
-            _httpClient.DefaultRequestHeaders.Add("User-Agent", $"WinPurifyPro-AutoUpdater/{AppEnvironment.AppVersion} (AhBiYout-all)");
-            _httpClient.DefaultRequestHeaders.Add("Accept", "application/vnd.github.v3+json");
+            _apiClient.DefaultRequestHeaders.Add("User-Agent", $"WinPurifyPro-AutoUpdater/{AppEnvironment.AppVersion} (AhBiYout-all)");
+            _apiClient.DefaultRequestHeaders.Add("Accept", "application/vnd.github.v3+json");
+
+            // Manual redirect handling guarantees every redirect hop remains on HTTPS & GitHub hosts
+            var handler = new HttpClientHandler
+            {
+                AllowAutoRedirect = false
+            };
+            _downloadClient = new HttpClient(handler)
+            {
+                Timeout = TimeSpan.FromMinutes(10)
+            };
+            _downloadClient.DefaultRequestHeaders.Add("User-Agent", $"WinPurifyPro-AutoUpdater/{AppEnvironment.AppVersion} (AhBiYout-all)");
+            _downloadClient.DefaultRequestHeaders.Add("Accept", "application/octet-stream");
+        }
+
+        public static bool IsAllowedGitHubHttpsUri(string? url, out Uri? parsedUri)
+        {
+            parsedUri = null;
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return false;
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
+
+            string host = uri.Host;
+            if (string.Equals(host, "github.com", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(host, "objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(host, "release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(host, "api.github.com", StringComparison.OrdinalIgnoreCase))
+            {
+                parsedUri = uri;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
-        /// GitHub Releases API를 조회하여 최신 배포 버전 확인
+        /// GitHub Releases API를 조회하여 최신 배포 버전 및 무결성 메타데이터 확인
         /// </summary>
         public async Task<UpdateCheckResult> CheckForUpdatesAsync()
         {
@@ -67,7 +126,7 @@ namespace WinPurifyPro.Services
 
             try
             {
-                using var response = await _httpClient.GetAsync(GitHubReleasesApiUrl);
+                using var response = await _apiClient.GetAsync(GitHubReleasesApiUrl);
                 if (!response.IsSuccessStatusCode)
                 {
                     result.ErrorMessage = $"GitHub API 응답 오류 (HTTP {(int)response.StatusCode}: {response.ReasonPhrase})";
@@ -83,28 +142,60 @@ namespace WinPurifyPro.Services
                 result.LatestVersion = cleanTag;
                 result.ReleaseTitle = root.TryGetProperty("name", out var nameProp) ? nameProp.GetString() ?? "" : $"WinPurify Pro v{cleanTag}";
                 result.ReleaseNotes = root.TryGetProperty("body", out var bodyProp) ? bodyProp.GetString() ?? "" : "";
-                result.ReleaseUrl = root.TryGetProperty("html_url", out var urlProp) ? urlProp.GetString() ?? $"{GitHubRepoUrl}/releases" : $"{GitHubRepoUrl}/releases";
+                result.ReleaseUrl = root.TryGetProperty("html_url", out var urlProp) ? urlProp.GetString() ?? GitHubReleasesUrl : GitHubReleasesUrl;
 
-                // Locate installer asset in release (.exe or Setup)
+                if (root.TryGetProperty("published_at", out var pubProp))
+                {
+                    string pubRaw = pubProp.GetString() ?? "";
+                    if (DateTimeOffset.TryParse(pubRaw, out var dto))
+                    {
+                        result.PublishedAt = dto.LocalDateTime.ToString("yyyy-MM-dd HH:mm");
+                    }
+                }
+
+                // Locate primary Windows Setup installer asset (.exe)
                 if (root.TryGetProperty("assets", out var assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
                 {
+                    JsonElement? preferredAsset = null;
+                    JsonElement? fallbackExeAsset = null;
+
                     foreach (var asset in assetsProp.EnumerateArray())
                     {
                         string assetName = asset.TryGetProperty("name", out var aName) ? aName.GetString() ?? "" : "";
-                        if (assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
-                            assetName.IndexOf("Setup", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                            assetName.IndexOf("WinPurifyPro", StringComparison.OrdinalIgnoreCase) >= 0)
+                        if (!assetName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+
+                        if (assetName.Equals("WinPurifyPro-Setup.exe", StringComparison.OrdinalIgnoreCase) ||
+                            assetName.IndexOf("Setup", StringComparison.OrdinalIgnoreCase) >= 0)
                         {
-                            result.DownloadUrl = asset.TryGetProperty("browser_download_url", out var dlProp) ? dlProp.GetString() ?? "" : "";
-                            result.AssetSizeBytes = asset.TryGetProperty("size", out var sProp) ? sProp.GetInt64() : 0;
+                            preferredAsset = asset;
                             break;
+                        }
+                        fallbackExeAsset ??= asset;
+                    }
+
+                    var selectedAsset = preferredAsset ?? fallbackExeAsset;
+                    if (selectedAsset.HasValue)
+                    {
+                        var asset = selectedAsset.Value;
+                        result.AssetName = asset.TryGetProperty("name", out var aName) ? aName.GetString() ?? "" : "WinPurifyPro-Setup.exe";
+                        result.DownloadUrl = asset.TryGetProperty("browser_download_url", out var dlProp) ? dlProp.GetString() ?? "" : "";
+                        result.AssetSizeBytes = asset.TryGetProperty("size", out var sProp) ? sProp.GetInt64() : 0;
+
+                        if (asset.TryGetProperty("digest", out var digestProp))
+                        {
+                            string digest = (digestProp.GetString() ?? "").Trim();
+                            if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                            {
+                                result.ExpectedSha256 = digest.Substring(7).Trim().ToLowerInvariant();
+                            }
                         }
                     }
                 }
 
-                // If no specific asset found, fallback to generic release download URL
-                if (string.IsNullOrEmpty(result.DownloadUrl))
+                // If no specific asset found, fallback to canonical release download URL
+                if (string.IsNullOrEmpty(result.DownloadUrl) && !string.IsNullOrEmpty(cleanTag))
                 {
+                    result.AssetName = "WinPurifyPro-Setup.exe";
                     result.DownloadUrl = $"{GitHubRepoUrl}/releases/download/v{cleanTag}/WinPurifyPro-Setup.exe";
                 }
 
@@ -120,87 +211,313 @@ namespace WinPurifyPro.Services
         }
 
         /// <summary>
-        /// 최신 인스톨러를 다운로드하고 자동 실행
+        /// 사용자 확인 후 최신 인스톨러를 안전하게 다운로드·무결성 검증하고 셀프 업데이트를 적용
         /// </summary>
-        public async Task<bool> DownloadAndInstallUpdateAsync(string downloadUrl, string latestVersion, IProgress<int>? progress = null)
+        public async Task<SelfUpdateResult> DownloadAndApplySelfUpdateAsync(
+            string downloadUrl,
+            string latestVersion,
+            string? expectedSha256 = null,
+            bool autoRestartAfterUpdate = true,
+            IProgress<UpdateDownloadProgress>? progress = null,
+            CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(downloadUrl)) return false;
-
-            if (!Uri.TryCreate(downloadUrl.Trim(), UriKind.Absolute, out var dlUri) ||
-                dlUri.Scheme != Uri.UriSchemeHttps ||
-                (!dlUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) &&
-                 !dlUri.Host.Equals("objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase) &&
-                 !dlUri.Host.Equals("release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase) &&
-                 !dlUri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)))
+            if (!IsAllowedGitHubHttpsUri(downloadUrl, out var initialUri) || initialUri == null)
             {
                 LoggerService.Instance.LogMain($"[GitHub Update 차단] 신뢰되지 않은 업데이트 URL 거부: {downloadUrl}");
-                return false;
+                return new SelfUpdateResult
+                {
+                    Success = false,
+                    Message = "신뢰할 수 있는 공식 GitHub HTTPS 다운로드 주소가 아닙니다."
+                };
             }
 
             string safeVersion = new string((latestVersion ?? string.Empty).Where(c => char.IsLetterOrDigit(c) || c == '.' || c == '-').ToArray());
             if (string.IsNullOrWhiteSpace(safeVersion)) safeVersion = "latest";
 
+            string tempDir = Path.Combine(Path.GetTempPath(), "WinPurifyPro_Updates");
+            string installerPath = Path.Combine(tempDir, $"WinPurifyPro-v{safeVersion}-Setup.exe");
+            string partialPath = installerPath + ".part";
+
             try
             {
-                string tempDir = Path.Combine(Path.GetTempPath(), "WinPurifyPro_Updates");
                 Directory.CreateDirectory(tempDir);
-                string installerPath = Path.Combine(tempDir, $"WinPurifyPro-v{safeVersion}-Setup.exe");
+                CleanupOldUpdateFiles(tempDir, installerPath);
+                if (File.Exists(partialPath)) File.Delete(partialPath);
 
-                using (var response = await _httpClient.GetAsync(dlUri, HttpCompletionOption.ResponseHeadersRead))
+                progress?.Report(new UpdateDownloadProgress
                 {
-                    response.EnsureSuccessStatusCode();
+                    Percent = 0,
+                    Stage = "Connecting",
+                    StatusMessage = $"공식 GitHub 릴리스(v{safeVersion}) 다운로드 서버에 연결 중..."
+                });
 
-                    long totalBytes = response.Content.Headers.ContentLength ?? -1L;
-                    using var contentStream = await response.Content.ReadAsStreamAsync();
-                    using var fileStream = new FileStream(installerPath, FileMode.Create, FileAccess.Write, FileShare.None, 8192, true);
+                using var response = await SendWithValidatedRedirectsAsync(initialUri, cancellationToken);
+                response.EnsureSuccessStatusCode();
 
-                    byte[] buffer = new byte[16384];
+                long totalBytes = response.Content.Headers.ContentLength ?? -1L;
+                using (var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken))
+                using (var fileStream = new FileStream(partialPath, FileMode.Create, FileAccess.Write, FileShare.None, 32768, useAsync: true))
+                {
+                    byte[] buffer = new byte[32768];
                     long totalRead = 0L;
+                    int lastReportedPercent = -1;
                     int bytesRead;
 
-                    while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                    while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length, cancellationToken)) > 0)
                     {
-                        await fileStream.WriteAsync(buffer, 0, bytesRead);
+                        await fileStream.WriteAsync(buffer, 0, bytesRead, cancellationToken);
                         totalRead += bytesRead;
 
-                        if (totalBytes > 0 && progress != null)
+                        int percent = totalBytes > 0 ? Math.Clamp((int)((totalRead * 100L) / totalBytes), 0, 100) : 0;
+                        if (percent != lastReportedPercent || totalBytes <= 0)
                         {
-                            int percent = (int)((totalRead * 100) / totalBytes);
-                            progress.Report(percent);
+                            lastReportedPercent = percent;
+                            string sizeLabel = totalBytes > 0
+                                ? $"{FormatMegabytes(totalRead)} / {FormatMegabytes(totalBytes)}"
+                                : $"{FormatMegabytes(totalRead)} 수신됨";
+                            progress?.Report(new UpdateDownloadProgress
+                            {
+                                Percent = percent,
+                                BytesReceived = totalRead,
+                                TotalBytes = totalBytes,
+                                Stage = "Downloading",
+                                StatusMessage = $"설치 패키지 다운로드 중... ({percent}% · {sizeLabel})"
+                            });
                         }
+                    }
+
+                    await fileStream.FlushAsync(cancellationToken);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Integrity Verification Stage (File Size, Windows PE 'MZ' Header, Optional SHA-256 Digest)
+                progress?.Report(new UpdateDownloadProgress
+                {
+                    Percent = 100,
+                    Stage = "Verifying",
+                    StatusMessage = "다운로드 완료 · 설치 패키지 무결성(PE 서명 및 SHA-256) 검증 중..."
+                });
+
+                var info = new FileInfo(partialPath);
+                if (!info.Exists || info.Length < MinInstallerSizeBytes)
+                {
+                    TryDeleteFile(partialPath);
+                    return new SelfUpdateResult
+                    {
+                        Success = false,
+                        Message = $"다운로드된 설치 파일 크기가 비정상입니다 ({info.Length} bytes)."
+                    };
+                }
+
+                string actualSha256;
+                using (var verifyStream = new FileStream(partialPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    byte[] magic = new byte[2];
+                    int readMagic = verifyStream.Read(magic, 0, 2);
+                    if (readMagic < 2 || magic[0] != 0x4D || magic[1] != 0x5A)
+                    {
+                        verifyStream.Dispose();
+                        TryDeleteFile(partialPath);
+                        return new SelfUpdateResult
+                        {
+                            Success = false,
+                            Message = "유효한 Windows 실행 파일(PE/MZ 헤더)이 아니므로 업데이트를 중단했습니다."
+                        };
+                    }
+
+                    verifyStream.Position = 0;
+                    using var sha256 = SHA256.Create();
+                    byte[] hashBytes = await sha256.ComputeHashAsync(verifyStream, cancellationToken);
+                    actualSha256 = Convert.ToHexString(hashBytes).ToLowerInvariant();
+                }
+
+                if (!string.IsNullOrWhiteSpace(expectedSha256))
+                {
+                    string normalizedExpected = expectedSha256.Trim().ToLowerInvariant();
+                    if (!string.Equals(actualSha256, normalizedExpected, StringComparison.OrdinalIgnoreCase))
+                    {
+                        TryDeleteFile(partialPath);
+                        LoggerService.Instance.LogMain($"[GitHub Update 차단] SHA-256 불일치! Expected={normalizedExpected}, Actual={actualSha256}");
+                        return new SelfUpdateResult
+                        {
+                            Success = false,
+                            Message = "설치 파일 SHA-256 무결성 검증에 실패하여 업데이트를 취소했습니다."
+                        };
                     }
                 }
 
-                progress?.Report(100);
+                File.Move(partialPath, installerPath, overwrite: true);
+                LoggerService.Instance.LogMain($"[GitHub Update] v{safeVersion} 검증 완료 (Size: {info.Length} bytes, SHA256: {actualSha256[..16]}...)");
 
-                if (File.Exists(installerPath))
+                // Self-Update Launch Stage
+                bool isInstalledEnv = AppEnvironment.IsInstalled;
+                string installDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+                string installerArgs = isInstalledEnv
+                    ? $"/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SELFUPDATE=1 /DIR=\"{installDir}\"" +
+                      (autoRestartAfterUpdate ? " /AUTORUN=1" : "")
+                    : $"/CLOSEAPPLICATIONS /SELFUPDATE=1" +
+                      (autoRestartAfterUpdate ? " /AUTORUN=1" : "");
+
+                progress?.Report(new UpdateDownloadProgress
                 {
-                    LoggerService.Instance.LogMain($"[GitHub Update] 새 버전 v{latestVersion} 다운로드 완료: {installerPath}");
+                    Percent = 100,
+                    Stage = "Installing",
+                    StatusMessage = isInstalledEnv
+                        ? "무결성 검증 통과 · 현재 앱 종료 후 무소음 셀프 업데이트를 적용합니다..."
+                        : "무결성 검증 통과 · 설치 마법사를 시작합니다..."
+                });
 
-                    // Launch setup wizard with restart options
-                    var psi = new ProcessStartInfo
+                var psi = new ProcessStartInfo
+                {
+                    FileName = installerPath,
+                    Arguments = installerArgs,
+                    UseShellExecute = true,
+                    Verb = "runas"
+                };
+
+                var proc = Process.Start(psi);
+                if (proc == null)
+                {
+                    return new SelfUpdateResult
                     {
-                        FileName = installerPath,
-                        Arguments = "/CLOSEAPPLICATIONS /RESTARTAPPLICATIONS",
-                        UseShellExecute = true
+                        Success = false,
+                        InstallerPath = installerPath,
+                        Sha256Hex = actualSha256,
+                        Message = "설치 관리자 프로세스를 시작할 수 없습니다."
                     };
-                    Process.Start(psi);
-
-                    // Exit current running app so files can be replaced cleanly
-                    System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
-                    {
-                        System.Windows.Application.Current.Shutdown(0);
-                    });
-
-                    return true;
                 }
+
+                LoggerService.Instance.LogMain($"[셀프 업데이트 시작] Installer='{installerPath}', Mode={(isInstalledEnv ? "SilentSelfUpdate" : "Wizard")}, AutoRestart={autoRestartAfterUpdate}");
+
+                // Cleanly dispose tray icon and shut down current app so Inno Setup overwrites files without handle locks
+                try { SystemTrayService.Instance.Dispose(); } catch { }
+
+                System.Windows.Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                {
+                    try { System.Windows.Application.Current.Shutdown(0); } catch { }
+                }));
+
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(900);
+                    Environment.Exit(0);
+                });
+
+                return new SelfUpdateResult
+                {
+                    Success = true,
+                    LaunchedInstaller = true,
+                    UsedSilentSelfUpdate = isInstalledEnv,
+                    InstallerPath = installerPath,
+                    Sha256Hex = actualSha256,
+                    Message = isInstalledEnv
+                        ? "셀프 업데이트가 시작되었습니다. 잠시 후 최신 버전으로 자동 전환됩니다."
+                        : "설치 마법사가 시작되었습니다."
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                TryDeleteFile(partialPath);
+                LoggerService.Instance.LogMain("[셀프 업데이트 취소] 사용자가 업데이트 다운로드를 취소했습니다.");
+                return new SelfUpdateResult
+                {
+                    Success = false,
+                    Canceled = true,
+                    Message = "사용자가 업데이트 다운로드를 취소했습니다."
+                };
             }
             catch (Exception ex)
             {
+                TryDeleteFile(partialPath);
                 LoggerService.Instance.LogException("GitHubUpdateDownload", ex);
+                return new SelfUpdateResult
+                {
+                    Success = false,
+                    Message = $"업데이트 처리 중 오류 발생: {ex.Message}"
+                };
+            }
+        }
+
+        /// <summary>
+        /// 기존 호출 호환용 래퍼 메서드
+        /// </summary>
+        public async Task<bool> DownloadAndInstallUpdateAsync(string downloadUrl, string latestVersion, IProgress<int>? progress = null)
+        {
+            var mappedProgress = progress == null
+                ? null
+                : new Progress<UpdateDownloadProgress>(p => progress.Report(p.Percent));
+
+            var res = await DownloadAndApplySelfUpdateAsync(
+                downloadUrl,
+                latestVersion,
+                expectedSha256: null,
+                autoRestartAfterUpdate: true,
+                progress: mappedProgress);
+            return res.Success;
+        }
+
+        private async Task<HttpResponseMessage> SendWithValidatedRedirectsAsync(Uri currentUri, CancellationToken cancellationToken)
+        {
+            for (int hop = 0; hop <= MaxRedirects; hop++)
+            {
+                if (!IsAllowedGitHubHttpsUri(currentUri.AbsoluteUri, out _))
+                {
+                    throw new InvalidOperationException($"허용되지 않은 리다이렉트 대상입니다: {currentUri.Host}");
+                }
+
+                var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
+                var response = await _downloadClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+                int code = (int)response.StatusCode;
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)
+                {
+                    var location = response.Headers.Location;
+                    response.Dispose();
+
+                    if (location == null)
+                    {
+                        throw new InvalidOperationException("업데이트 다운로드 리다이렉트 Location 헤더가 비어 있습니다.");
+                    }
+
+                    currentUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
+                    continue;
+                }
+
+                return response;
             }
 
-            return false;
+            throw new InvalidOperationException("업데이트 다운로드 리다이렉트 허용 횟수를 초과했습니다.");
+        }
+
+        private static void CleanupOldUpdateFiles(string tempDir, string keepPath)
+        {
+            try
+            {
+                foreach (var file in Directory.GetFiles(tempDir, "WinPurifyPro-*-Setup.exe*"))
+                {
+                    if (!string.Equals(file, keepPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        TryDeleteFile(file);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private static void TryDeleteFile(string path)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch { }
+        }
+
+        public static string FormatMegabytes(long bytes)
+        {
+            if (bytes <= 0) return "0.0 MB";
+            return $"{bytes / (1024.0 * 1024.0):F1} MB";
         }
 
         /// <summary>
@@ -215,7 +532,6 @@ namespace WinPurifyPro.Services
                     return vLatest > vCurrent;
                 }
 
-                // Fallback numeric segment comparison
                 var partsLatest = latest.Split('.').Select(p => int.TryParse(p, out var n) ? n : 0).ToArray();
                 var partsCurrent = current.Split('.').Select(p => int.TryParse(p, out var n) ? n : 0).ToArray();
 

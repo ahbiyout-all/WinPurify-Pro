@@ -1,6 +1,6 @@
 /**
  * WinPurify Pro - Shared Electron Cluster Security, Discovery & Telemetry IPC Module
- * Version: v4.72.4
+ * Version: v4.73.0
  *
  * Shared by both electron-main.js (Unified Desktop App) and electron-remote-center.js (Standalone Commander).
  */
@@ -13,7 +13,7 @@ const net = require('net');
 const crypto = require('crypto');
 const os = require('os');
 const fs = require('fs');
-const { execFile, execFileSync } = require('child_process');
+const { execFile, execFileSync, spawn } = require('child_process');
 
 function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
   function getElectronDialog() {
@@ -1569,6 +1569,260 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
           }
         });
       });
+    });
+
+    // =========================================================================
+    // GitHub Releases User-Confirmed Self-Update IPC Pipeline
+    // =========================================================================
+    let activeSelfUpdateController = null;
+
+    function isAllowedGitHubHttpsUrl(rawUrl) {
+      try {
+        const u = new URL(String(rawUrl || '').trim());
+        if (u.protocol !== 'https:') return false;
+        const host = u.hostname.toLowerCase();
+        return (
+          host === 'github.com' ||
+          host === 'objects.githubusercontent.com' ||
+          host === 'release-assets.githubusercontent.com' ||
+          host === 'api.github.com'
+        );
+      } catch {
+        return false;
+      }
+    }
+
+    function downloadWithValidatedRedirects(initialUrl, destPartPath, onProgress, signal, redirectsLeft = 6) {
+      return new Promise((resolve, reject) => {
+        if (signal.aborted) {
+          return reject(new Error('USER_CANCELED'));
+        }
+        if (!isAllowedGitHubHttpsUrl(initialUrl)) {
+          return reject(new Error('허용되지 않은 업데이트 다운로드 URL입니다.'));
+        }
+
+        const req = https.get(
+          initialUrl,
+          {
+            headers: {
+              'User-Agent': `WinPurifyPro-AutoUpdater/${typeof app?.getVersion === 'function' ? app.getVersion() : '4.73.0'} (AhBiYout-all)`,
+              Accept: 'application/octet-stream'
+            },
+            timeout: 60000
+          },
+          (res) => {
+            const status = res.statusCode || 0;
+            if ([301, 302, 303, 307, 308].includes(status) && res.headers.location) {
+              res.resume();
+              if (redirectsLeft <= 0) {
+                return reject(new Error('다운로드 리다이렉트 한도를 초과했습니다.'));
+              }
+              let nextUrl;
+              try {
+                nextUrl = new URL(res.headers.location, initialUrl).toString();
+              } catch {
+                return reject(new Error('잘못된 리다이렉트 경로입니다.'));
+              }
+              return downloadWithValidatedRedirects(nextUrl, destPartPath, onProgress, signal, redirectsLeft - 1)
+                .then(resolve)
+                .catch(reject);
+            }
+
+            if (status < 200 || status >= 300) {
+              res.resume();
+              return reject(new Error(`GitHub 다운로드 응답 오류 (HTTP ${status})`));
+            }
+
+            const totalBytes = parseInt(res.headers['content-length'] || '0', 10) || 0;
+            let receivedBytes = 0;
+            let lastPercent = -1;
+            const out = fs.createWriteStream(destPartPath);
+
+            const onAbort = () => {
+              res.destroy();
+              out.destroy();
+              reject(new Error('USER_CANCELED'));
+            };
+            signal.addEventListener('abort', onAbort, { once: true });
+
+            res.on('data', (chunk) => {
+              receivedBytes += chunk.length;
+              const percent = totalBytes > 0 ? Math.min(100, Math.floor((receivedBytes * 100) / totalBytes)) : 0;
+              if (percent !== lastPercent || totalBytes === 0) {
+                lastPercent = percent;
+                onProgress({ stage: 'Downloading', percent, receivedBytes, totalBytes });
+              }
+            });
+
+            out.on('finish', () => {
+              signal.removeEventListener('abort', onAbort);
+              out.close(() => resolve({ receivedBytes, totalBytes }));
+            });
+
+            out.on('error', (err) => {
+              signal.removeEventListener('abort', onAbort);
+              reject(err);
+            });
+
+            res.on('error', (err) => {
+              signal.removeEventListener('abort', onAbort);
+              out.destroy();
+              reject(err);
+            });
+
+            res.pipe(out);
+          }
+        );
+
+        req.on('timeout', () => {
+          req.destroy(new Error('다운로드 연결 시간 초과'));
+        });
+        req.on('error', (err) => {
+          reject(err);
+        });
+        signal.addEventListener('abort', () => req.destroy(), { once: true });
+      });
+    }
+
+    ipcMain.handle('cancel-self-update', async () => {
+      if (activeSelfUpdateController) {
+        try {
+          activeSelfUpdateController.abort();
+          return { success: true };
+        } catch {
+          return { success: false };
+        }
+      }
+      return { success: false };
+    });
+
+    ipcMain.handle('execute-self-update', async (event, { downloadUrl, latestVersion, expectedSha256, autoRestart = true } = {}) => {
+      if (!isAllowedGitHubHttpsUrl(downloadUrl)) {
+        return { success: false, message: '신뢰할 수 있는 공식 GitHub HTTPS URL이 아닙니다.' };
+      }
+      if (activeSelfUpdateController) {
+        return { success: false, message: '이미 셀프 업데이트 다운로드가 진행 중입니다.' };
+      }
+
+      const updateDir = path.resolve(os.tmpdir(), 'WinPurifyPro_Updates');
+      if (!fs.existsSync(updateDir)) fs.mkdirSync(updateDir, { recursive: true });
+      const safeVer = String(latestVersion || 'latest').replace(/[^a-zA-Z0-9.-]/g, '') || 'latest';
+      const installerPath = path.resolve(updateDir, `WinPurifyPro-v${safeVer}-Setup.exe`);
+      if (!installerPath.startsWith(updateDir + path.sep)) {
+        return { success: false, message: '유효하지 않은 업데이트 저장 경로입니다.' };
+      }
+      const partPath = `${installerPath}.part`;
+
+      const controller = new AbortController();
+      activeSelfUpdateController = controller;
+
+      const emitUpdateProgress = (payload) => {
+        try {
+          if (event?.sender && !event.sender.isDestroyed()) {
+            event.sender.send('self-update-progress', payload);
+          }
+        } catch {}
+      };
+
+      try {
+        if (fs.existsSync(partPath)) fs.unlinkSync(partPath);
+        emitUpdateProgress({ stage: 'Connecting', percent: 0, receivedBytes: 0, totalBytes: 0 });
+
+        await downloadWithValidatedRedirects(
+          downloadUrl,
+          partPath,
+          (p) => emitUpdateProgress(p),
+          controller.signal
+        );
+
+        emitUpdateProgress({ stage: 'Verifying', percent: 100, receivedBytes: 0, totalBytes: 0 });
+
+        const stat = fs.statSync(partPath);
+        if (!stat || stat.size < 512 * 1024) {
+          try { fs.unlinkSync(partPath); } catch {}
+          return { success: false, message: `다운로드된 설치 파일 크기가 비정상입니다 (${stat?.size || 0} bytes).` };
+        }
+
+        const headerBuf = Buffer.alloc(2);
+        const fd = fs.openSync(partPath, 'r');
+        try {
+          fs.readSync(fd, headerBuf, 0, 2, 0);
+        } finally {
+          fs.closeSync(fd);
+        }
+        if (headerBuf[0] !== 0x4d || headerBuf[1] !== 0x5a) {
+          try { fs.unlinkSync(partPath); } catch {}
+          return { success: false, message: '유효한 Windows 실행 파일(PE/MZ 헤더)이 아닙니다.' };
+        }
+
+        const actualSha256 = await new Promise((resolve, reject) => {
+          const hash = crypto.createHash('sha256');
+          const rs = fs.createReadStream(partPath);
+          rs.on('data', (chunk) => hash.update(chunk));
+          rs.on('end', () => resolve(hash.digest('hex').toLowerCase()));
+          rs.on('error', reject);
+        });
+
+        if (expectedSha256 && String(expectedSha256).trim()) {
+          const expected = String(expectedSha256).trim().toLowerCase();
+          if (actualSha256 !== expected) {
+            try { fs.unlinkSync(partPath); } catch {}
+            return { success: false, message: 'SHA-256 무결성 검증에 실패하여 업데이트를 중단했습니다.' };
+          }
+        }
+
+        fs.renameSync(partPath, installerPath);
+
+        if (process.platform !== 'win32') {
+          return {
+            success: true,
+            launchedInstaller: false,
+            filePath: installerPath,
+            sha256: actualSha256,
+            message: '설치 패키지 다운로드 및 무결성 검증이 완료되었습니다. (Windows 환경에서만 자동 설치가 실행됩니다.)'
+          };
+        }
+
+        const exeDir = path.dirname(process.execPath);
+        const isInstalledEnv = fs.existsSync(path.join(exeDir, 'installed.tag')) || fs.existsSync(path.join(exeDir, 'unins000.exe'));
+        const installerArgs = isInstalledEnv
+          ? ['/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/SELFUPDATE=1', `/DIR=${exeDir}`, ...(autoRestart ? ['/AUTORUN=1'] : [])]
+          : ['/CLOSEAPPLICATIONS', '/SELFUPDATE=1', ...(autoRestart ? ['/AUTORUN=1'] : [])];
+
+        emitUpdateProgress({ stage: 'Installing', percent: 100, receivedBytes: stat.size, totalBytes: stat.size });
+
+        const child = spawn(installerPath, installerArgs, {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: false
+        });
+        child.unref();
+
+        setTimeout(() => {
+          try { app.quit(); } catch {}
+        }, 450);
+
+        return {
+          success: true,
+          launchedInstaller: true,
+          usedSilentSelfUpdate: isInstalledEnv,
+          filePath: installerPath,
+          sha256: actualSha256,
+          message: isInstalledEnv
+            ? '무소음 셀프 업데이트가 시작되었습니다. 앱 종료 후 최신 버전으로 자동 교체됩니다.'
+            : '설치 마법사가 시작되었습니다.'
+        };
+      } catch (err) {
+        try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch {}
+        if (err && err.message === 'USER_CANCELED') {
+          return { success: false, canceled: true, message: '사용자가 업데이트 다운로드를 취소했습니다.' };
+        }
+        return { success: false, message: `셀프 업데이트 오류: ${err?.message || err}` };
+      } finally {
+        if (activeSelfUpdateController === controller) {
+          activeSelfUpdateController = null;
+        }
+      }
     });
   }
 

@@ -5,7 +5,7 @@
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.72.4"
+#define MyAppVersion "4.73.0"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "WinPurifyPro.exe"
@@ -410,6 +410,12 @@ begin
   G_ExistingVersion := '';
   G_ExistingUninstaller := '';
 
+  // 셀프 업데이트 실행 직후 기존 앱 프로세스/DLL 핸들 해제 대기
+  if (ExpandConstant('{param:selfupdate|0}') = '1') or (ExpandConstant('{param:selfupdate|false}') = 'true') then
+  begin
+    Sleep(1000);
+  end;
+
   if DetectExistingInstallation(G_ExistingAppPath, G_ExistingVersion, G_ExistingUninstaller) then
   begin
     Result := AskUninstallOrOverwrite(G_ExistingAppPath, G_ExistingVersion, G_ExistingUninstaller);
@@ -527,25 +533,29 @@ begin
   end;
 end;
 
-// 설치 완료 단계(ssPostInstall)에서 서비스 및 무인 자동실행(/AUTORUN) 처리
+// 설치 완료 단계(ssPostInstall)에서 서비스 및 무인 자동실행(/AUTORUN) / 셀프업데이트 재실행 처리
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  AppExe: String;
+  AppExe, LaunchParams: String;
   ResultCode: Integer;
-  IsAutoRun: Boolean;
+  IsAutoRun, IsSelfUpdate: Boolean;
 begin
   if CurStep = ssPostInstall then
   begin
     RegisterAgentService();
 
-    // 무인 설치 환경에서 /AUTORUN 매개변수가 지정된 경우 앱 자동 실행
+    // 무인 설치(/AUTORUN) 또는 사용자 확인 셀프 업데이트 완료 시 앱 자동 실행
     IsAutoRun := (ExpandConstant('{param:autorun|0}') = '1') or (ExpandConstant('{param:autorun|false}') = 'true');
+    IsSelfUpdate := (ExpandConstant('{param:selfupdate|0}') = '1') or (ExpandConstant('{param:selfupdate|false}') = 'true');
     if IsAutoRun then
     begin
       AppExe := ExpandConstant('{app}\{#MyAppExeName}');
       if FileExists(AppExe) then
       begin
-        ShellExec('runas', AppExe, '', ExpandConstant('{app}'), SW_SHOW, ewNoWait, ResultCode);
+        LaunchParams := '';
+        if IsSelfUpdate then
+          LaunchParams := '--post-update';
+        ShellExec('runas', AppExe, LaunchParams, ExpandConstant('{app}'), SW_SHOW, ewNoWait, ResultCode);
       end;
     end;
   end;
