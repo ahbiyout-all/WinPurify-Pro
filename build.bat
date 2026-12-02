@@ -6,12 +6,12 @@ cd /d "%~dp0"
 :: ---------------------------------------------------------------------
 :: 0. Detect Application Version from docs/PATCH_NOTES.md or sync-version.js
 :: ---------------------------------------------------------------------
-set "APP_VERSION=4.72.3"
+set "APP_VERSION=4.72.4"
 if exist "sync-version.js" (
     where node.exe >nul 2>&1
     if not errorlevel 1 (
         for /f "delims=" %%v in ('node sync-version.js') do (
-            if not "%%v"=="" set "APP_VERSION=4.72.3"
+            if not "%%v"=="" set "APP_VERSION=4.72.4"
         )
     )
 )
@@ -20,7 +20,7 @@ if not defined APP_VERSION (
     if exist "docs\PATCH_NOTES.md" (
         for /f "tokens=2 delims=[]" %%a in ('findstr /r /c:"\[v[0-9]" docs\PATCH_NOTES.md') do (
             set "RAW_VER=%%a"
-            set "APP_VERSION=4.72.3"
+            set "APP_VERSION=4.72.4"
             goto :FOUND_VER
         )
     )
@@ -423,6 +423,10 @@ if not exist "!PUBLISH_DIR!\App" md "!PUBLISH_DIR!\App" >nul 2>&1
 echo [+] Publishing WinPurifyPro.csproj (Multi-File Unpacked)...
 dotnet publish WinPurifyPro.csproj -c Release -r win-x64 --self-contained false -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o "!PUBLISH_DIR!\App"
 if errorlevel 1 goto :ERROR_BUILD_FAILED
+if not exist "!PUBLISH_DIR!\App\WinPurifyPro.exe" (
+    echo [ERROR] WinPurifyPro.exe was not produced in !PUBLISH_DIR!\App!
+    goto :ERROR_BUILD_FAILED
+)
 
 echo [+] Publishing WinPurifyCommander.csproj (Multi-File Unpacked)...
 if exist "publish\TempCommander" rd /s /q "publish\TempCommander" >nul 2>&1
@@ -566,6 +570,10 @@ if not defined ISCC_BIN if exist "%LocalAppData%\Programs\Inno Setup 6\ISCC.exe"
 
 if not defined ISCC_BIN goto :WARN_NO_INNO_SETUP
 if not exist "installer.iss" goto :ERROR_NO_ISS
+if not exist "!PUBLISH_DIR!\App\WinPurifyPro.exe" (
+    echo [ERROR] Required WinPurifyPro.exe missing in !PUBLISH_DIR!\App! Cannot package installer.
+    goto :ERROR_BUILD_FAILED
+)
 
 if not exist "!PUBLISH_DIR!\Installer" md "!PUBLISH_DIR!\Installer" >nul 2>&1
 set "SETUP_OUT_FILENAME=WinPurifyPro_v!APP_VERSION!_!TFM_NAME!_Setup"
@@ -574,8 +582,11 @@ echo [+] Executing Inno Setup Compiler: "!ISCC_BIN!"
 "!ISCC_BIN!" /DMyAppVersion="!APP_VERSION!" /DAppSourceDir="!PUBLISH_DIR!\App" /DOutputDir="!PUBLISH_DIR!\Installer" /DOutputBaseFilename="!SETUP_OUT_FILENAME!" "installer.iss"
 if errorlevel 1 (
     echo [ERROR] Inno Setup compilation failed.
-    if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL_NEXT_2
-    goto :BUILD_END
+    goto :BUILD_FAIL_END
+)
+if not exist "!PUBLISH_DIR!\Installer\!SETUP_OUT_FILENAME!.exe" (
+    echo [ERROR] Setup executable was not generated: !PUBLISH_DIR!\Installer\!SETUP_OUT_FILENAME!.exe
+    goto :BUILD_FAIL_END
 )
 
 echo.
@@ -600,8 +611,7 @@ goto :BUILD_END
 
 :ERROR_NO_ISS
 echo [ERROR] installer.iss script file not found.
-if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL_NEXT_2
-goto :BUILD_END
+goto :BUILD_FAIL_END
 
 :BUILD_STANDALONE
 call :SET_TFM_VARS
@@ -785,17 +795,23 @@ exit /b 1
 :ERROR_NO_DOTNET
 echo [ERROR] .NET SDK (dotnet.exe) was not found in system PATH.
 echo Please install .NET 8 SDK or .NET 10 SDK: https://dotnet.microsoft.com/download
-goto :BUILD_END
+goto :BUILD_FAIL_END
 
 :ERROR_NO_CSPROJ
 echo [ERROR] WinPurifyPro.csproj not found in current directory (%~dp0).
-goto :BUILD_END
+goto :BUILD_FAIL_END
 
 :ERROR_BUILD_FAILED
 echo.
 echo [ERROR] Build step failed with error code %ERRORLEVEL%.
 echo Please inspect the compiler output above for details.
-goto :BUILD_END
+goto :BUILD_FAIL_END
+
+:BUILD_FAIL_END
+echo.
+echo Exiting builder script with failure...
+endlocal
+exit /b 1
 
 :BUILD_END
 echo.

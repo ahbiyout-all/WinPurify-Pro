@@ -1,7 +1,7 @@
 {
   "name": "winpurify-portable",
-  "version": "4.72.3",
-  "description": "WinPurify Pro v4.72.3 - Clean Handover & Fresh Environment Suite (Auto Previous-User & Session Purge).",
+  "version": "4.72.4",
+  "description": "WinPurify Pro v4.72.4 - Clean Handover & Fresh Environment Suite (Auto Previous-User & Session Purge).",
   "author": "AhBiYout",
   "main": "electron-main.js",
   "scripts": {

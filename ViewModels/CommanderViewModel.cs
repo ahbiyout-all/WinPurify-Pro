@@ -1490,6 +1490,8 @@ namespace WinPurifyPro.ViewModels
                 LoggerService.Instance.LogCommander(msg);
             }
 
+            string entry = $"[{DateTime.Now:HH:mm:ss}] {msg}";
+
             var dispatcher = System.Windows.Application.Current?.Dispatcher;
             if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
             {

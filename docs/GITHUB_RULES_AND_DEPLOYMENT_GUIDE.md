@@ -1,7 +1,7 @@
 # 🚀 WinPurify Pro - GitHub 공식 운영 규칙, 배포 파이프라인 및 자동 업데이트 명세서
 # (GitHub Rules, CI/CD Actions, Inno Setup Installer & Auto-Updater Specification)
 
-> **문서 버전**: v4.72.2  
+> **문서 버전**: v4.72.4  
 > **최종 갱신일**: 2026-12-02  
 > **공식 개발자**: AhBiYout  
 > **GitHub 조직/사용자명**: `AhBiYout-all`  
@@ -70,7 +70,7 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
    - 따라서 **이 시스템 구조가 존재하지 않고 동작하지 않는 모바일 APK(Android) 및 iOS 관련 빌드/자산은 전면 배제 및 제거**되었습니다.
 2. **Windows PC 공식 인스톨러 빌드**:
    - `.NET 10.0 SDK` & `.NET 8.0 LTS` 멀티 타깃(`net8.0-windows;net10.0-windows`) 및 Inno Setup 6 연동.
-   - `build_dll.bat` (`PurifyEngineCore.dll` 자동 컴파일, CRLF 강제), `build.bat` 사전 `validate-xaml.js` 정적 검증 게이트(오류 시 즉시 중단) 및 초경량 언팩 개별 어셈블리 빌드 후 `Output/WinPurifyPro-Setup.exe` 생성.
+   - `build_dll.bat` (`PurifyEngineCore.dll` 자동 컴파일, CRLF 강제), `build.bat` 사전 `validate-xaml.js` 정적 검증 게이트(오류 시 즉시 중단), PowerShell `$LASTEXITCODE`/실행 파일(`WinPurifyPro.exe`, `WinPurifyCommander.exe`) 존재 확인 및 `installer.iss` 필수 실행 파일 컴파일 검증 후 `Output/WinPurifyPro-Setup.exe` 생성.
 3. **GitHub Release 배포 규칙 (인스톨 파일만 첨부)**:
    - **릴리스 자산에는 오직 공식 Windows 인스톨러 파일만 생성 및 첨부**:
      - `WinPurifyPro-Setup.exe` (Windows PC 공식 Inno Setup 정식 인스톨러)
@@ -82,6 +82,7 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
 
 ### 1) 폴더 풀림(Unpacked Multi-File) 개별 파일 설치
 - 단일 번들 파일 대신 `{app}` 설치 경로에 모든 실행 파일(`WinPurifyPro.exe`, `WinPurifyCommander.exe`), 네이티브 C++ 코어 DLL(`PurifyEngineCore.dll`), 설정 및 종속 DLL들이 독립 개별 파일로 명확히 풀립니다.
+- `[Files]` 최상단에서 `{#AppSourceDir}\{#MyAppExeName}`(`WinPurifyPro.exe`) 포함을 강제해, 빌드 실패로 메인 실행 파일이 빠진 불완전 인스톨러 생성을 원천 차단합니다.
 - 불필요한 마크다운 문서 및 포터블 압축 파일의 중복 포함이 엄격히 금지됩니다.
 
 ### 2) 기존 버전 설치 감지 및 삭제/덮어쓰기 질의 대화상자

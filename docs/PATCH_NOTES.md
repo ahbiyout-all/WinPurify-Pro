@@ -2,6 +2,23 @@
 
 ---
 
+## 📌 [v4.72.4] - 2026-12-02 (🛠️ 설치 후 실행 오류 `ShellExecuteEx 실패; 코드 2` 원인 제거 · `CommanderViewModel` 컴파일 수정 · CI/인스톨러 바이너리 검증 강화)
+
+### 🔧 1. C# 컴파일 오류(`CS0103`) 해결로 `WinPurifyPro.exe` / `WinPurifyCommander.exe` 누락 복구 (`ViewModels/CommanderViewModel.cs`)
+- **`AddCommanderLog` 지역 변수 `entry` 선언 복구**:
+  - `CommanderViewModel.AddCommanderLog` 내부에서 `string entry = $"[{DateTime.Now:HH:mm:ss}] {msg}";` 선언이 누락되어 `WinPurifyPro.csproj` 및 `WinPurifyCommander.csproj` 양쪽의 `dotnet publish` 빌드가 실패하던 `CS0103` 컴파일 오류를 수정했습니다.
+  - 이로 인해 설치 후 `C:\Program Files\WinPurify Pro\WinPurifyPro.exe`를 찾지 못해 발생하던 `ShellExecuteEx 실패; 코드 2. 지정된 파일을 찾을 수 없습니다.` 오류의 근본 원인을 제거했습니다.
+
+### 🛡️ 2. GitHub Actions CI·로컬 빌드·Inno Setup 필수 실행 파일 검증 게이트 강화
+- **GitHub Actions 워크플로 Fail-Fast 및 산출물 검증 (`.github/workflows/build-and-release.yml`, `.github/workflows/release.yml`)**:
+  - PowerShell 단계에 `$ErrorActionPreference = 'Stop'` 및 `dotnet publish`·`ISCC.exe` 종료 코드(`$LASTEXITCODE -ne 0`) 즉시 중단 검사를 추가해, 컴파일 실패 시 빈 설치 패키지(`Setup.exe`)가 그대로 릴리스되던 침묵 실패를 차단했습니다.
+  - 패키징 전 `publish/App/WinPurifyPro.exe`, `publish/App/PurifyEngineCore.dll`, `publish/Commander/WinPurifyCommander.exe` 및 패키징 후 `Output/WinPurifyPro-Setup.exe` 존재 여부를 필수로 검증합니다.
+- **Inno Setup & 로컬 자동 빌드 스크립트 무결성 보강 (`installer.iss`, `build.ps1`, `build.bat`)**:
+  - `installer.iss` `[Files]` 최상단에 `{#AppSourceDir}\{#MyAppExeName}`(`WinPurifyPro.exe`) 명시적 포함 항목을 추가해 메인 실행 파일 없이 인스톨러가 컴파일되는 것을 원천 차단했습니다.
+  - `build.ps1`과 `build.bat` 전 빌드 타깃에 종료 코드 검사, `WinPurifyPro.exe` 생성 확인 및 오류 시 `exit 1` 반환을 적용했습니다.
+
+---
+
 ## 📌 [v4.72.3] - 2026-12-02 (🛠️ Native C++ `PurifyEngineCore.dll` MSVC 컴파일 오류 `C2065`/`C4190` 수정)
 
 ### 🔧 Native C++ 컴파일러 오류 및 링크 경고 해결 (`main.cpp`)

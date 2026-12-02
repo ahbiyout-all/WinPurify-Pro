@@ -5,7 +5,7 @@
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.72.3"
+#define MyAppVersion "4.72.4"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "WinPurifyPro.exe"
@@ -79,12 +79,15 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "openremoteport"; Description: "{cm:OpenRemotePortTitle}"; GroupDescription: "{cm:NetworkGroupDesc}"; Flags: checkedonce
 
 [Files]
+; [0] 필수 핵심 실행 파일 검증 (누락 시 Inno Setup 컴파일 단계에서 즉시 실패 처리)
+Source: "{#AppSourceDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+
 ; =====================================================================
 ; [1] Unpacked Multi-File Primary Application Directory (publish\App)
 ;     설치 대상 폴더({app})에 실행 파일, 모든 DLL, json 설정, runtimes 하위 폴더가
 ;     온전한 폴더 트리 형태로 풀려서 직접 배치됩니다 (임시 압축 해제 오버헤드 Zero)
 ; =====================================================================
-Source: "{#AppSourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#AppSourceDir}\*"; DestDir: "{app}"; Excludes: "{#MyAppExeName}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; =====================================================================
 ; [2] 핵심 필수 네이티브 코어 및 리소스 보완 (publish\App 미포함 시 대비)

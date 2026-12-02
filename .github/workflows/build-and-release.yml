@@ -67,32 +67,43 @@ jobs:
       - name: Build Windows Application & Unpacked Assemblies
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           Write-Host "==========================================================" -ForegroundColor Cyan
           Write-Host " Publishing Unpacked Multi-File Individual Assemblies" -ForegroundColor Green
           Write-Host "==========================================================" -ForegroundColor Cyan
 
           # Publish Ultra-Slim App & Commander
           dotnet publish WinPurifyPro.csproj -c Release -f net8.0-windows -r win-x64 --self-contained false -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o publish/App
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish WinPurifyPro.csproj failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "publish/App/WinPurifyPro.exe")) { throw "[FATAL] publish/App/WinPurifyPro.exe was not generated!" }
+
           dotnet publish WinPurifyCommander.csproj -c Release -f net8.0-windows -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o publish/Commander
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish WinPurifyCommander.csproj failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "publish/Commander/WinPurifyCommander.exe")) { throw "[FATAL] publish/Commander/WinPurifyCommander.exe was not generated!" }
 
           # Copy core native engine and assets into publish/App
           @("PurifyEngineCore.dll", "WinPurify.ico", "WinPurify_logo.png", "WinPurify_icon.png", "LICENSE_KO.txt", "LICENSE_EN.txt") | ForEach-Object {
             if (Test-Path $_) { Copy-Item $_ -Destination "publish/App/" -Force }
           }
-          if (Test-Path "publish/Commander/WinPurifyCommander.exe") {
-            Copy-Item "publish/Commander/WinPurifyCommander.exe" -Destination "publish/App/WinPurifyCommander.exe" -Force
-          }
+          Copy-Item "publish/Commander/WinPurifyCommander.exe" -Destination "publish/App/WinPurifyCommander.exe" -Force
+
+          if (-not (Test-Path "publish/App/WinPurifyPro.exe")) { throw "[FATAL] Required WinPurifyPro.exe missing in publish/App!" }
+          if (-not (Test-Path "publish/App/PurifyEngineCore.dll")) { throw "[FATAL] Required PurifyEngineCore.dll missing in publish/App!" }
 
           # Compile Official Unpacked Inno Setup Installer
           $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "C:\Program Files\Inno Setup 6\ISCC.exe" }
-          
+          if (-not (Test-Path $iscc)) { throw "[FATAL] Inno Setup 6 compiler (ISCC.exe) not found!" }
+
           Write-Host "[+] Compiling Official Inno Setup Installer: Output/WinPurifyPro-Setup.exe" -ForegroundColor Yellow
           & $iscc /DAppSourceDir="publish\App" /DOutputDir="Output" /DOutputBaseFilename="WinPurifyPro-Setup" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC.exe compilation failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "Output/WinPurifyPro-Setup.exe")) { throw "[FATAL] Output/WinPurifyPro-Setup.exe was not produced!" }
 
       - name: Verify Windows Installer Size
         shell: pwsh
         run: |
+          if (-not (Test-Path "Output/WinPurifyPro-Setup.exe")) { throw "[FATAL] Output/WinPurifyPro-Setup.exe missing!" }
           Get-ChildItem -Path "Output" | Select-Object Name, @{Name="Size(MB)";Expression={[math]::Round($_.Length / 1MB, 2)}}, LastWriteTime | Format-Table -AutoSize
 
       - name: Upload Windows Setup Artifact

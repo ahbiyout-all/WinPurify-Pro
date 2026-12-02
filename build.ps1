@@ -13,9 +13,9 @@ if ($Net10) {
 
 $IsDual = ($Dual -or $Sequential -or ($Mode -eq "Dual") -or ($Mode -eq "Sequential"))
 
-# WinPurify Pro v4.72.3 PowerShell 1-Click Automation Builder
+# WinPurify Pro v4.72.4 PowerShell 1-Click Automation Builder
 Write-Host "=====================================================================" -ForegroundColor Cyan
-Write-Host "   WinPurify Pro v4.72.3 Unified Automation Builder" -ForegroundColor Cyan
+Write-Host "   WinPurify Pro v4.72.4 Unified Automation Builder" -ForegroundColor Cyan
 Write-Host "   Target: Native C++ Core + .NET 8 / .NET 10 WPF Suite" -ForegroundColor Cyan
 if ($IsDual) {
     Write-Host "   Mode: Sequential Dual-TFM Build (.NET 10.0 & .NET 8.0 Isolated Paths)" -ForegroundColor Cyan
@@ -49,13 +49,25 @@ if (-not $SkipXamlCheck) {
 # 1. Check & Compile C++ Native Core
 Write-Host "`n[*] [Step 1/2] Invoking C++ Native Compiler..." -ForegroundColor Yellow
 if (Test-Path "build_dll.bat") {
-    Start-Process -FilePath "cmd.exe" -ArgumentList "/c build_dll.bat nopause" -NoNewWindow -Wait
+    $dllProc = Start-Process -FilePath "cmd.exe" -ArgumentList "/c build_dll.bat nopause" -NoNewWindow -Wait -PassThru
+    if ($dllProc.ExitCode -ne 0 -or -not (Test-Path "PurifyEngineCore.dll")) {
+        Write-Host "[ERROR] C++ Native Core build_dll.bat failed (ExitCode: $($dllProc.ExitCode))." -ForegroundColor Red
+        exit 1
+    }
 }
 
 # 2. Check dotnet CLI
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     Write-Host "[ERROR] dotnet CLI not found in system path." -ForegroundColor Red
     exit 1
+}
+
+function Invoke-CheckedDotnet([string[]]$dotnetArgs, [string]$contextLabel) {
+    & dotnet @dotnetArgs
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] $contextLabel failed with exit code $LASTEXITCODE." -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
 }
 
 function Copy-Assets([string]$destDir) {
@@ -77,8 +89,8 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
     Write-Host "=====================================================================" -ForegroundColor Cyan
 
     Write-Host "[*] Restoring NuGet dependencies for $tfm..." -ForegroundColor DarkGray
-    dotnet restore WinPurifyPro.csproj -p:TargetFramework=$tfm --verbosity quiet
-    dotnet restore WinPurifyCommander.csproj -p:TargetFramework=$tfm --verbosity quiet
+    Invoke-CheckedDotnet @("restore", "WinPurifyPro.csproj", "-p:TargetFramework=$tfm", "--verbosity", "quiet") "dotnet restore WinPurifyPro"
+    Invoke-CheckedDotnet @("restore", "WinPurifyCommander.csproj", "-p:TargetFramework=$tfm", "--verbosity", "quiet") "dotnet restore WinPurifyCommander"
 
     if ($targetMode -eq "Unpacked" -or $targetMode -eq "Installer" -or $targetMode -eq "All") {
         Write-Host "`n[*] Publishing Unpacked Multi-File Application Directory ($pubBase\App)..." -ForegroundColor Cyan
@@ -88,16 +100,22 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
             Remove-Item "$pubBase\App" -Recurse -Force -ErrorAction SilentlyContinue
         }
         Write-Host "[+] Building WinPurifyPro.exe (Unpacked Multi-File Assemblies, Slim)..." -ForegroundColor Yellow
-        dotnet publish WinPurifyPro.csproj -c Release -r win-x64 --self-contained true -f $tfm -p:TargetFramework=$tfm -p:PublishSingleFile=false -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "$pubBase\App"
+        Invoke-CheckedDotnet @("publish", "WinPurifyPro.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-f", $tfm, "-p:TargetFramework=$tfm", "-p:PublishSingleFile=false", "-p:PublishReadyToRun=false", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "$pubBase\App") "dotnet publish WinPurifyPro (Unpacked)"
+        if (-not (Test-Path "$pubBase\App\WinPurifyPro.exe")) {
+            Write-Host "[ERROR] WinPurifyPro.exe missing in $pubBase\App after publish." -ForegroundColor Red
+            exit 1
+        }
 
         Write-Host "[+] Building WinPurifyCommander.exe for $pubBase\App..." -ForegroundColor Yellow
         if (Test-Path "publish\TempAppCommander") { Remove-Item "publish\TempAppCommander" -Recurse -Force -ErrorAction SilentlyContinue }
-        dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained true -f $tfm -p:TargetFramework=$tfm -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempAppCommander"
-        if (Test-Path "publish\TempAppCommander\WinPurifyCommander.exe") {
-            Copy-Item "publish\TempAppCommander\WinPurifyCommander.exe" -Destination "$pubBase\App\WinPurifyCommander.exe" -Force
-            if (-not (Test-Path "$pubBase\Commander")) { New-Item -ItemType Directory -Path "$pubBase\Commander" -Force | Out-Null }
-            Copy-Item "publish\TempAppCommander\WinPurifyCommander.exe" -Destination "$pubBase\Commander\WinPurifyCommander.exe" -Force
+        Invoke-CheckedDotnet @("publish", "WinPurifyCommander.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-f", $tfm, "-p:TargetFramework=$tfm", "-p:PublishSingleFile=true", "-p:PublishReadyToRun=false", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "publish\TempAppCommander") "dotnet publish WinPurifyCommander (Unpacked)"
+        if (-not (Test-Path "publish\TempAppCommander\WinPurifyCommander.exe")) {
+            Write-Host "[ERROR] WinPurifyCommander.exe missing in publish\TempAppCommander after publish." -ForegroundColor Red
+            exit 1
         }
+        Copy-Item "publish\TempAppCommander\WinPurifyCommander.exe" -Destination "$pubBase\App\WinPurifyCommander.exe" -Force
+        if (-not (Test-Path "$pubBase\Commander")) { New-Item -ItemType Directory -Path "$pubBase\Commander" -Force | Out-Null }
+        Copy-Item "publish\TempAppCommander\WinPurifyCommander.exe" -Destination "$pubBase\Commander\WinPurifyCommander.exe" -Force
         Remove-Item "publish\TempAppCommander" -Recurse -Force -ErrorAction SilentlyContinue
 
         Copy-Assets "$pubBase\App"
@@ -107,6 +125,10 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
 
     if ($targetMode -eq "Installer" -or $targetMode -eq "All") {
         Write-Host "`n[*] Compiling Inno Setup 6 Installer (installer.iss) for $tfm..." -ForegroundColor Cyan
+        if (-not (Test-Path "$pubBase\App\WinPurifyPro.exe")) {
+            Write-Host "[ERROR] Cannot compile installer: $pubBase\App\WinPurifyPro.exe not found." -ForegroundColor Red
+            exit 1
+        }
         $iscc = $null
         if (Get-Command iscc.exe -ErrorAction SilentlyContinue) {
             $iscc = "iscc.exe"
@@ -131,14 +153,18 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
 
         if ($iscc -and (Test-Path "installer.iss")) {
             Write-Host "[+] Running ISCC: $iscc with Isolated Paths" -ForegroundColor Yellow
-            $setupFilename = "WinPurifyPro_v4.72.3_${tfmDir}_Setup"
+            $setupFilename = "WinPurifyPro_v4.72.4_${tfmDir}_Setup"
             $isccArgs = @(
                 "/DAppSourceDir=$pubBase\App",
                 "/DOutputDir=$pubBase\Installer",
                 "/DOutputBaseFilename=$setupFilename",
                 "installer.iss"
             )
-            Start-Process -FilePath $iscc -ArgumentList $isccArgs -NoNewWindow -Wait
+            $isccProc = Start-Process -FilePath $iscc -ArgumentList $isccArgs -NoNewWindow -Wait -PassThru
+            if ($isccProc.ExitCode -ne 0 -or -not (Test-Path "$pubBase\Installer\$setupFilename.exe")) {
+                Write-Host "[ERROR] Inno Setup compilation failed (ExitCode: $($isccProc.ExitCode))." -ForegroundColor Red
+                exit 1
+            }
             Write-Host "[SUCCESS] Inno Setup 6 Installer created: $pubBase\Installer\$setupFilename.exe" -ForegroundColor Green
         } else {
             Write-Host "[INFO] Inno Setup 6 (ISCC.exe) not found. Download from: https://jrsoftware.org/isdl.php" -ForegroundColor DarkYellow
@@ -148,11 +174,11 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
     if ($targetMode -eq "SingleFile" -or $targetMode -eq "All") {
         Write-Host "`n[*] Publishing Single-File Portable Executables ($pubBase\SingleFile)..." -ForegroundColor Cyan
         Write-Host "[+] Building WinPurifyPro.exe (Main Client)..." -ForegroundColor Yellow
-        dotnet publish WinPurifyPro.csproj -c Release -r win-x64 --self-contained false -f $tfm -p:TargetFramework=$tfm -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "$pubBase\SingleFile"
+        Invoke-CheckedDotnet @("publish", "WinPurifyPro.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "false", "-f", $tfm, "-p:TargetFramework=$tfm", "-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:PublishReadyToRun=false", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "$pubBase\SingleFile") "dotnet publish WinPurifyPro (SingleFile)"
         
         Write-Host "[+] Building WinPurifyCommander.exe (Central Commander Console, Self-Contained)..." -ForegroundColor Yellow
         if (Test-Path "publish\TempSingleCommander") { Remove-Item "publish\TempSingleCommander" -Recurse -Force -ErrorAction SilentlyContinue }
-        dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained true -f $tfm -p:TargetFramework=$tfm -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempSingleCommander"
+        Invoke-CheckedDotnet @("publish", "WinPurifyCommander.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-f", $tfm, "-p:TargetFramework=$tfm", "-p:PublishSingleFile=true", "-p:PublishReadyToRun=false", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "publish\TempSingleCommander") "dotnet publish WinPurifyCommander (SingleFile)"
         if (Test-Path "publish\TempSingleCommander\WinPurifyCommander.exe") {
             Copy-Item "publish\TempSingleCommander\WinPurifyCommander.exe" -Destination "$pubBase\SingleFile\WinPurifyCommander.exe" -Force
             if (-not (Test-Path "$pubBase\Commander")) { New-Item -ItemType Directory -Path "$pubBase\Commander" -Force | Out-Null }
@@ -170,7 +196,7 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
         Write-Host "`n[*] Publishing Central Commander Executables ($pubBase\Commander)..." -ForegroundColor Cyan
         Write-Host "[+] Building WinPurifyCommander.exe (Self-Contained Standalone Slim)..." -ForegroundColor Yellow
         if (Test-Path "publish\TempStandaloneCommander") { Remove-Item "publish\TempStandaloneCommander" -Recurse -Force -ErrorAction SilentlyContinue }
-        dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained true -f $tfm -p:TargetFramework=$tfm -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempStandaloneCommander"
+        Invoke-CheckedDotnet @("publish", "WinPurifyCommander.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-f", $tfm, "-p:TargetFramework=$tfm", "-p:PublishSingleFile=true", "-p:PublishReadyToRun=false", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "publish\TempStandaloneCommander") "dotnet publish WinPurifyCommander (Standalone)"
         if (Test-Path "publish\TempStandaloneCommander\WinPurifyCommander.exe") {
             if (-not (Test-Path "$pubBase\Commander")) { New-Item -ItemType Directory -Path "$pubBase\Commander" -Force | Out-Null }
             Copy-Item "publish\TempStandaloneCommander\WinPurifyCommander.exe" -Destination "$pubBase\Commander\WinPurifyCommander.exe" -Force
@@ -186,7 +212,7 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
         Write-Host "`n[*] Publishing Central Commander Executables (Framework-Dependent Slim, ~3MB)..." -ForegroundColor Cyan
         Write-Host "[+] Building WinPurifyCommander.exe (Framework-Dependent Slim)..." -ForegroundColor Yellow
         if (Test-Path "publish\TempFxCommander") { Remove-Item "publish\TempFxCommander" -Recurse -Force -ErrorAction SilentlyContinue }
-        dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained false -f $tfm -p:TargetFramework=$tfm -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempFxCommander"
+        Invoke-CheckedDotnet @("publish", "WinPurifyCommander.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "false", "-f", $tfm, "-p:TargetFramework=$tfm", "-p:PublishSingleFile=true", "-p:PublishReadyToRun=false", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "publish\TempFxCommander") "dotnet publish WinPurifyCommander (Framework)"
         if (Test-Path "publish\TempFxCommander\WinPurifyCommander.exe") {
             if (-not (Test-Path "$pubBase\Commander")) { New-Item -ItemType Directory -Path "$pubBase\Commander" -Force | Out-Null }
             Copy-Item "publish\TempFxCommander\WinPurifyCommander.exe" -Destination "$pubBase\Commander\WinPurifyCommander.exe" -Force
@@ -201,11 +227,11 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
     if ($targetMode -eq "Standalone" -or $targetMode -eq "All") {
         Write-Host "`n[*] Publishing Standalone Single-File (.NET Runtime Embedded)..." -ForegroundColor Cyan
         Write-Host "[+] Building Standalone WinPurifyPro.exe..." -ForegroundColor Yellow
-        dotnet publish WinPurifyPro.csproj -c Release -r win-x64 --self-contained true -f $tfm -p:TargetFramework=$tfm -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "$pubBase\Standalone"
+        Invoke-CheckedDotnet @("publish", "WinPurifyPro.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-f", $tfm, "-p:TargetFramework=$tfm", "-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:EnableCompressionInSingleFile=true", "-p:PublishReadyToRun=false", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "$pubBase\Standalone") "dotnet publish WinPurifyPro (Standalone)"
         
         Write-Host "[+] Building Standalone WinPurifyCommander.exe..." -ForegroundColor Yellow
         if (Test-Path "publish\TempStandaloneCommander") { Remove-Item "publish\TempStandaloneCommander" -Recurse -Force -ErrorAction SilentlyContinue }
-        dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained true -f $tfm -p:TargetFramework=$tfm -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempStandaloneCommander"
+        Invoke-CheckedDotnet @("publish", "WinPurifyCommander.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-f", $tfm, "-p:TargetFramework=$tfm", "-p:PublishSingleFile=true", "-p:PublishReadyToRun=false", "-p:DebugType=none", "-p:DebugSymbols=false", "-o", "publish\TempStandaloneCommander") "dotnet publish WinPurifyCommander (Standalone Bundle)"
         if (Test-Path "publish\TempStandaloneCommander\WinPurifyCommander.exe") {
             Copy-Item "publish\TempStandaloneCommander\WinPurifyCommander.exe" -Destination "$pubBase\Standalone\WinPurifyCommander.exe" -Force
         }
@@ -218,10 +244,10 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
     if ($targetMode -eq "Standard" -or $targetMode -eq "All") {
         Write-Host "`n[*] Building Standard Framework-Dependent WPF Application & Commander..." -ForegroundColor Cyan
         Write-Host "[+] Building WinPurifyPro.exe (Framework-Dependent)..." -ForegroundColor Yellow
-        dotnet build WinPurifyPro.csproj -c Release -r win-x64 --self-contained false -f $tfm -p:TargetFramework=$tfm -o "$pubBase\Standard"
+        Invoke-CheckedDotnet @("build", "WinPurifyPro.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "false", "-f", $tfm, "-p:TargetFramework=$tfm", "-o", "$pubBase\Standard") "dotnet build WinPurifyPro (Standard)"
         
         Write-Host "[+] Building WinPurifyCommander.exe (Framework-Dependent)..." -ForegroundColor Yellow
-        dotnet build WinPurifyCommander.csproj -c Release -r win-x64 --self-contained false -f $tfm -p:TargetFramework=$tfm -o "$pubBase\Standard"
+        Invoke-CheckedDotnet @("build", "WinPurifyCommander.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "false", "-f", $tfm, "-p:TargetFramework=$tfm", "-o", "$pubBase\Standard") "dotnet build WinPurifyCommander (Standard)"
         
         Copy-Assets "$pubBase\Standard"
         Write-Host "[SUCCESS] Standard Build: $pubBase\Standard\WinPurifyPro.exe & WinPurifyCommander.exe" -ForegroundColor Green

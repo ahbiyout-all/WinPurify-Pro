@@ -1,4 +1,4 @@
-# WinPurify Pro (`v4.72.3`)
+# WinPurify Pro (`v4.72.4`)
 
 **Clean Handover & Fresh Environment Suite** — 이전 Windows 사용자 프로필, 다중 브라우저 프로필(Chrome·Edge·Whale·Brave·Firefox), 메신저/개발·AI 도구 자격 증명 및 고립 바로가기를 안전하고 투명하게 정화하고 144개 최적화 모듈(기본 전체 해제 시작 · 선택형 상세 툴팁 · 모달 기본값/취소 복원)과 Central Commander 원격 플릿 관제를 제공하는 Windows 10/11(x64) 전용 솔루션입니다.
 

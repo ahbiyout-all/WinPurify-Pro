@@ -2,13 +2,18 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.72.3`  
+> **현재 공식 버전**: `v4.72.4`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-02] v4.72.4 설치 후 실행 오류(`ShellExecuteEx 실패; 코드 2`) 근본 수정 · CI/인스톨러 검증 강화
+1. **`ViewModels/CommanderViewModel.cs` `CS0103` 컴파일 오류 수정**: `AddCommanderLog` 내 누락된 `entry` 선언을 복구하여 `WinPurifyPro.exe` 및 `WinPurifyCommander.exe` 빌드가 정상 생성되도록 교정.
+2. **CI 워크플로 & 빌드 스크립트 침묵 실패 차단**: `build-and-release.yml`, `release.yml`, `build.ps1`, `build.bat`에 `$LASTEXITCODE`/종료 코드 검사 및 `WinPurifyPro.exe`·`Setup.exe` 존재 필수 검증 추가.
+3. **`installer.iss` 필수 바이너리 가드**: `[Files]`에 `{#AppSourceDir}\{#MyAppExeName}` 명시 항목을 추가해 메인 실행 파일 누락 시 Inno Setup 컴파일 즉시 중단 보장.
 
 ### [2026-12-02] v4.72.3 Native C++ MSVC 컴파일 오류(C2065/C4190) 수정 (`main.cpp`)
 - `PurgeChromiumProfilesNative`의 `INVALID_FILE_VALUE` 오타를 `INVALID_HANDLE_VALUE`로 교정하고, `std::wstring` 내부 정적 헬퍼 함수들을 `extern "C"` 블록 외부로 이동해 `warning C4190`을 제거했습니다.
