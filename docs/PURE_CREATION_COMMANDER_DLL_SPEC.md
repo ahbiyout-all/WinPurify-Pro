@@ -1,8 +1,8 @@
 # 🛰️ WinPurify Pro - 커맨더 순수 창작 DLL 동작 원리 및 세부 기술 명세서
 # (Pure Creation Native DLL Architecture & Commander Remote Engine Spec)
 
-> **문서 버전**: v4.71.3  
-> **갱신 일자**: 2026-11-29  
+> **문서 버전**: v4.72.2  
+> **갱신 일자**: 2026-12-02  
 > **모듈 라이브러리**: `PurifyEngineCore.dll` (Pure Native C++ 64-bit DLL)  
 > **대상 시스템**: Windows 10 / 11 / Server 2016-2025 (x64)
 
@@ -82,7 +82,7 @@ WinPurify Pro의 **Central Commander(중앙 관제 플릿 관리 시스템)**는
 - **동작 원리**:
   1. **CPU 로드 계산**: `GetSystemTimes`를 호출하여 커널 모드, 유저 모드, 유휴(Idle) 시간 델타를 계산해 WMI 쿼리나 PerformanceCounter 초기화 지연 없이 즉시 CPU 점유율을 1% 단위로 산출.
   2. **물리 메모리(RAM) 계산**: `GlobalMemoryStatusEx`를 호출하여 OS 커널이 관리하는 실제 물리 메모리 총량(`ullTotalPhys`)과 가용량(`ullAvailPhys`)을 바이트 단위로 획득.
-  3. **디스크 여유 공간**: `GetDiskFreeSpaceExW`로 C 드라이브 잔여 용량 직접 조회.
+  3. **디스크 여유 공간**: `GetDiskFreeSpaceExW`와 `GetDynamicSystemDriveW()`로 Windows 시스템 드라이브 잔여 용량 직접 조회.
   4. **활성 프로세스 집계**: `CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)`으로 커널 프로세스 테이블 순회.
 - **성능 이점**: 0.5ms 이내 전수 측정 완료, 텔레메트리 주기(1초~5초) 폴링 시에도 클라이언트 PC에 부하가 전혀 발생하지 않음.
 
@@ -147,7 +147,7 @@ namespace WinPurifyPro.Services
 
 ---
 
-## 🎯 6. 결론 및 향후 로드맵 (`v4.71.3`)
+## 🎯 6. 결론 및 향후 로드맵 (`v4.72.2`)
 
-WinPurify Pro는 이번 순수 창작 DLL 확장을 통해 **총 14개의 C++ 네이티브 고성능 엔진**을 완비하였으며, `v4.71.3`에서 입력 경계·네트워크 파라미터 검증 및 C# 폴백 정합성까지 보강하였습니다.
+WinPurify Pro는 이번 순수 창작 DLL 확장을 통해 **총 14개의 C++ 네이티브 고성능 엔진**을 완비하였으며, 입력 경계·타임아웃 회수(`ExecuteProcessSilent`)·동적 시스템 드라이브 해석·다중 Chromium 프로필 정화(`PurgeChromiumProfilesNative`), C# 폴백 정합성 및 CI `build_dll.bat` CRLF/자동 링크(`credui.lib`, `bcrypt.lib`)까지 보강하였습니다.
 외부 툴 의존도를 0%로 유지하면서도 기업 환경 및 대규모 네트워크 플릿 환경에서 최고의 응답성과 보안 무결성을 보장합니다.

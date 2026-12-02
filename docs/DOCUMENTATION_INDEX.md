@@ -1,6 +1,6 @@
 # WinPurify Pro Technical Documentation Index
 
-Welcome to the **WinPurify Pro (`v4.71.3`)** technical documentation repository. Below is the complete catalogue of architecture blueprints, Clean Handover & security audits, installation manuals, and release notes.
+Welcome to the **WinPurify Pro (`v4.72.2`)** technical documentation repository. Below is the complete catalogue of architecture blueprints, Clean Handover & security audits, installation manuals, and release notes.
 
 ---
 
@@ -8,7 +8,7 @@ Welcome to the **WinPurify Pro (`v4.71.3`)** technical documentation repository.
 
 | Document | Topic & Focus Area |
 |---|---|
-| **[`README.md`](./README.md)** | **Clean Handover & Fresh Environment Suite 개요 및 전체 문서 허브 (`v4.71.3`)** |
+| **[`README.md`](./README.md)** | **Clean Handover & Fresh Environment Suite 개요 및 전체 문서 허브 (`v4.72.2`)** |
 | **[`WPF_MVVM_ARCHITECTURE_GUIDE.md`](./WPF_MVVM_ARCHITECTURE_GUIDE.md)** | **C# .NET 10 WPF Partial MVVM 아키텍처, `FreshHandoverService`, `HandoverPolicyService`, `modules.manifest.json` 가이드** |
 | **[`REMOTE_COMMANDER_SPEC.md`](./REMOTE_COMMANDER_SPEC.md)** | **Central Commander (WPF/Electron) 규격 — TLS 9874 + TOFU, 6자리 PIN 페어링, Challenge Nonce & `FreshHandover` 원격 배치** |
 | **[`SECURITY_AUDIT_REPORT.md`](./SECURITY_AUDIT_REPORT.md)** | **종합 보안 감사 보고서 — DPAPI/`safeStorage` 금고, Win32 자격증명 직접 소거, 경로 보호 가드 및 Dev-Server 격리** |
@@ -23,7 +23,7 @@ Welcome to the **WinPurify Pro (`v4.71.3`)** technical documentation repository.
 | **[`NATIVE_PERFORMANCE_EXTENSIONS_SPEC.md`](./NATIVE_PERFORMANCE_EXTENSIONS_SPEC.md)** | **네이티브 성능 확장 (Memory Pool 및 Fast Directory Scanner) 기술 명세서** |
 | **[`COMMERCIAL_PRO_TIER_SPEC.md`](./COMMERCIAL_PRO_TIER_SPEC.md)** | **WinPurify Pro 상용(Commercial) 라이선스 티어 및 기능 차별화 명세서** |
 | **[`PATCH_NOTES.md`](./PATCH_NOTES.md)** | **Primary Release History & Semantic Version Changelog** |
-| **[`WorkLog.md`](./WorkLog.md)** | **프로젝트 마일스톤 및 작업 로그 (`v4.71.3`)** |
+| **[`WorkLog.md`](./WorkLog.md)** | **프로젝트 마일스톤 및 작업 로그 (`v4.72.2`)** |
 | **[`LICENSE_KO.md`](./LICENSE_KO.md)** | **WinPurify Pro 최종 사용자 사용권 계약서 (EULA - 한국어 정식판)** |
 | **[`LICENSE_EN.md`](./LICENSE_EN.md)** | **WinPurify Pro End User License Agreement (EULA - English Standard)** |
 

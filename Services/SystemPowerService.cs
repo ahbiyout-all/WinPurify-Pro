@@ -207,9 +207,15 @@ namespace WinPurifyPro.Services
                         };
 
                         using var p = Process.Start(psi);
-                        p?.WaitForExit(4000);
-                        logger?.Invoke("[SystemPower] Tier 3: PowerShell CIM Restart-Computer -Force 실행 완료");
-                        executed = true;
+                        if (p != null && p.WaitForExit(4000) && p.ExitCode == 0)
+                        {
+                            logger?.Invoke("[SystemPower] Tier 3: PowerShell CIM Restart-Computer -Force 실행 완료");
+                            executed = true;
+                        }
+                        else
+                        {
+                            logger?.Invoke($"[SystemPower 경고] Tier 3 PowerShell 비정상 종료(ExitCode={(p?.HasExited == true ? p.ExitCode.ToString() : "Timeout")}) - Tier 4 폴백 시도");
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -340,9 +346,15 @@ namespace WinPurifyPro.Services
                         };
 
                         using var p = Process.Start(psi);
-                        p?.WaitForExit(4000);
-                        logger?.Invoke("[SystemPower] Tier 3: PowerShell CIM Stop-Computer -Force 실행 완료");
-                        executed = true;
+                        if (p != null && p.WaitForExit(4000) && p.ExitCode == 0)
+                        {
+                            logger?.Invoke("[SystemPower] Tier 3: PowerShell CIM Stop-Computer -Force 실행 완료");
+                            executed = true;
+                        }
+                        else
+                        {
+                            logger?.Invoke($"[SystemPower 경고] Tier 3 PowerShell 비정상 종료(ExitCode={(p?.HasExited == true ? p.ExitCode.ToString() : "Timeout")}) - Tier 4 폴백 시도");
+                        }
                     }
                     catch (Exception ex)
                     {

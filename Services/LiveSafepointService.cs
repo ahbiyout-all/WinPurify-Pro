@@ -261,17 +261,19 @@ try {{
     $log += ('SvcErr:' + $_.Exception.Message)
 }}
 
-# 3. C:\ 드라이브 시스템 보호(ComputerRestore) 자동 활성화
+# 3. 시스템 드라이브 보호(ComputerRestore) 자동 활성화
+$sysDrive = if ($env:SystemDrive) {{ $env:SystemDrive }} else {{ 'C:' }}
+$sysDriveRoot = $sysDrive + '\'
 $protectionAutoEnabled = $false
 try {{
-    Enable-ComputerRestore -Drive 'C:\' -ErrorAction Stop
+    Enable-ComputerRestore -Drive $sysDriveRoot -ErrorAction Stop
     $protectionAutoEnabled = $true
     $log += 'ProtectionAutoEnabled'
 }} catch {{
     # 이미 활성화되어 있거나 WMI 폴백
     $log += ('ProtectionInfo:' + $_.Exception.Message)
     try {{
-        $vssProc = Start-Process -FilePath 'vssadmin.exe' -ArgumentList 'resize shadowstorage /for=C: /on=C: /maxsize=5%' -WindowStyle Hidden -PassThru -ErrorAction SilentlyContinue
+        $vssProc = Start-Process -FilePath 'vssadmin.exe' -ArgumentList ""resize shadowstorage /for=$sysDrive /on=$sysDrive /maxsize=5%"" -WindowStyle Hidden -PassThru -ErrorAction SilentlyContinue
         if ($vssProc -and -not $vssProc.WaitForExit(8000)) {{
             try {{ $vssProc.Kill() }} catch {{}}
         }}
@@ -356,10 +358,11 @@ if ($created -or ($latest -ne $null)) {{
 
                     if (stdOut.Contains("RESULT_SUCCESS"))
                     {
+                        string sysDriveTag = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "C:";
                         string details = "복원 지점 생성 성공";
                         if (stdOut.Contains("[시스템 보호 자동 활성화됨]"))
                         {
-                            details += " (비활성화되어 있던 C: 시스템 보호 자동 활성화 완료)";
+                            details += $" (비활성화되어 있던 {sysDriveTag} 시스템 보호 자동 활성화 완료)";
                         }
                         return (true, details);
                     }
@@ -385,8 +388,11 @@ if ($created -or ($latest -ne $null)) {{
             try
             {
                 var task = CreateSnapshotDetailedAsync(description);
-                task.Wait(65000);
-                return task.Result.Item1;
+                if (!task.Wait(65000))
+                {
+                    return false;
+                }
+                return task.GetAwaiter().GetResult().Success;
             }
             catch
             {
@@ -437,7 +443,8 @@ if ($created -or ($latest -ne $null)) {{
             }
             else
             {
-                return (false, $"스냅샷({latest.Id.Substring(0, 8)}) 복원 중 일부 항목 처리 실패");
+                string shortId = latest.Id.Length > 8 ? latest.Id.Substring(0, 8) : latest.Id;
+                return (false, $"스냅샷({shortId}) 복원 중 일부 항목 처리 실패");
             }
         }
     }

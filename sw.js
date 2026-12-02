@@ -1,5 +1,5 @@
 // WinPurify Pro Service Worker for Offline PWA Support
-const CACHE_NAME = 'winpurify-pro-v4.72.0';
+const CACHE_NAME = 'winpurify-pro-v4.72.2';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',

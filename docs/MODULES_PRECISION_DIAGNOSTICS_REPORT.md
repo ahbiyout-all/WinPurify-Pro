@@ -1,8 +1,8 @@
 # 🩺 WinPurify Pro - 카테고리별 143/144개 전수 모듈 정밀 진단 보고서
 # (Category & Full Modules Precision Diagnostics & Audit Report)
 
-> **진단 일자**: 2026-11-29  
-> **진단 버전**: `v4.71.3`  
+> **진단 일자**: 2026-12-02  
+> **진단 버전**: `v4.72.2`  
 > **진단 대상**: WinPurify Pro 코어 엔진, `modules.manifest.json`, `CustomModuleService.cs`, `FreshHandoverService.cs`, `src/modulesData.ts`, `PurifyEngineCore.dll`, `index.tsx`, `MainWindow.xaml`  
 > **총 진단 모듈**: **144개 기본 모듈 (143개 표준 최적화 모듈 + 1개 특수 포렌식 와이핑 모듈) + 사용자 동적 JSON 모듈 + Clean Handover 다중 프로필 엔진**  
 > **개발 및 보안 총괄**: WinPurify Pro (총괄 아키텍트: AhBiYout)  
@@ -17,8 +17,8 @@ WinPurify Pro의 핵심 최적화 및 시스템 정화 파이프라인은 **총 
 
 ### 📊 진단 핵심 요약 지표
 - **모듈 인벤토리 정합성**: **100% 일치 (144개 중 누락 0건, 중복 ID 0건)**
-- **위험도 등급 분포**:
-  - 🟢 **Safe (안전 모듈)**: **110개 (76.4%)** - 기본 선택 활성화, 시스템 부작용 전무
+- **위험도 등급 분포** (앱 기동 시 전 모듈·인수인계·계정정화 대상 **기본 전체 해제** 시작):
+  - 🟢 **Safe (안전 모듈)**: **110개 (76.4%)** - 시스템 부작용 전무, 프리셋(`Safe`/`Deep`/`Gaming`) 또는 수동 선택 시 활성화
   - 🟡 **Deep (심층 모듈)**: **22개 (15.3%)** - 백업 및 안전 확인 권장, Live Safepoint 연동
   - 🔴 **Risky (고위험/파괴적 특수 모듈)**: **12개 (8.3%)** - 기본 선택 완전 해제, 90일 Pro Trial 및 2단계 확인 필수
 - **실행 파이프라인 Failover 커버리지**: **100% 무중단 복원력 확보** (Native ➡️ Fast CLI ➡️ PowerShell Sandbox)
@@ -141,17 +141,18 @@ WinPurify Pro의 핵심 최적화 및 시스템 정화 파이프라인은 **총 
 
 ---
 
-## 🛠️ 4. `v4.69.0` ~ `v4.71.3` 아키텍처 개선 및 정합성 검증 내역
+## 🛠️ 4. `v4.69.0` ~ `v4.72.2` 아키텍처 개선 및 정합성 검증 내역
 
-1. **단일 진실 원천(`modules.manifest.json`) 및 동적 모듈 확장**:
-   - C# 백엔드(`CustomModuleService.cs`)와 TypeScript 프론트엔드(`src/modulesData.ts`)가 `modules.manifest.json` 144개 카탈로그를 공유하도록 단일화하고, 사용자 커스텀 모듈(`custom_modules.json`) 추가·삭제 시 사이드바 카운트와 필터가 즉시 동기화됩니다.
-   - `v4.71.3`에서 `RemoteAgentService` 원격 텔레메트리 `AppliedRulesCount`가 고정값(`118`) 대신 로드된 144개+ 동적 카탈로그 수를 반환하도록 보정되었습니다.
-2. **Clean Handover 다중 사용자·다중 브라우저 프로필 및 19종+ 아티팩트 (`FreshHandoverService.cs`, `electron-ipc-shared.js`)**:
-   - 기존 `Default` 프로필 중심 검사에서 확장하여 모든 Windows 사용자(`ProfileList` SID + 고립 폴더) 및 `Profile *`, `Guest Profile` 등 Chromium/Firefox 다중 프로필, AI 코딩 도구·클라우드·메신저·개발 환경까지 탐지·소거하고 Step 4에서 실제 재스캔 검증을 수행합니다.
-   - `v4.71.1`~`v4.71.3`에서 `ProgramFiles`/`ProgramData`/현재 사용자 루트 보호, NTFS 정션/심볼릭 링크 안전 언링크, 허용된 프로세스 사전 종료(`taskkill.exe`), **하위 파일 우선 Bottom-Up `PendingFileRenameOperations` 예약** 및 WPF·Electron 간 탐지/화이트리스트 일치를 완성했습니다.
-3. **WPF / React 워크스페이스 UI 분리 및 정합성 보정 (`MainWindow.xaml`, `MainViewModel.cs`)**:
-   - 기본 화면을 **새 사용자 환경 초기화(Clean Handover)**로 분리하고 **144개 정밀 최적화 모듈**과 명확히 구분된 사이드바 활성화 표시, 도메인 필터 활성 스타일(`HandoverFilterActive*`), 재부팅 예약 건수 배지 및 검증 배너 상태를 일치시켰습니다.
-   - `v4.71.3`에서 비동기 스캔·최적화·일괄 원격 명령 전반에 `try/catch/finally` 복구 가드를 적용하고 `Dispatcher.BeginInvoke` + 종료 가드(`HasShutdownStarted`)로 UI 잠금/데드락을 차단했습니다.
+1. **단일 진실 원천(`modules.manifest.json`), 기본 전체 해제 & 30개 모듈 멱등성 보완 (`v4.71.4`~`v4.71.5`)**:
+   - C# 백엔드(`CustomModuleService.cs`)와 TypeScript 프론트엔드(`src/modulesData.ts`)가 `modules.manifest.json` 144개 카탈로그를 공유하도록 단일화하고, 앱 기동 시 전 모듈(`isSelected: false`)·인수인계·계정정화·원격 노드 기본 해제 정책을 적용했습니다.
+   - CP949 OEM 디코딩 및 PowerShell CLIXML 스트리핑, `NVIDIA GLCache` 경로 교정, 미설치/이미 정리된 항목 멱등 성공 판별, `RemoteAgentService` 동적 카탈로그 수(`144+`) 반영을 완료했습니다.
+2. **Clean Handover 다중 사용자·다중 브라우저 프로필·고립 바로가기 정밀 소거 (`FreshHandoverService.cs`, `main.cpp`, `electron-ipc-shared.js`, `v4.72.0`~`v4.72.2`)**:
+   - Chrome/Edge/Whale/Brave의 다중 프로필 + `Local State`/`Web Applications`/`PreferenceMACs` 및 Firefox `profiles.ini`/`installs.ini`까지 완전 소거하고 백그라운드 잠금 프로세스를 트리 단위로 종료하며, Native C++ `PurifyApplicationSessionTokens` 역시 `PurgeChromiumProfilesNative`로 전 프로필 소거를 지원합니다.
+   - `os-shortcuts-cleanup`, `includeGlobalPwaAndUrlSweep` 및 공유 `.url` 스코프 가드를 통해 바탕화면·시작 메뉴·작업 표시줄의 고립 `.lnk`/`.url`/PWA 링크를 정밀 정리하고 `SHChangeNotify`로 즉시 셸 아이콘을 새로고침합니다.
+   - `ProgramFiles`/`ProgramData`/현재 사용자 루트 보호, NTFS 정션/심볼릭 링크 안전 차단, **하위 파일 우선 Bottom-Up `PendingFileRenameOperations` 예약** 및 `AccountCredentialPurgeService` 100% 무셸(`ArgumentList` + .NET 직접 I/O) 전환을 완료했습니다.
+3. **조건부 상세 툴팁, 모달 스냅샷 복원 & 비동기/전원/드라이브 안정성 (`MainWindow.xaml`, `MainViewModel*.cs`, `SystemPowerService.cs`, `LiveSafepointService.cs`, `index.tsx`)**:
+   - 전역 `IsDetailTooltipEnabled` / `showDetailTooltips` 토글(기본값 `false`)로 모든 카드·게이지·Commander의 상세 설명 표시를 일관 제어하며, WPF·Commander·React/Electron 전 모달에 취소 시 변경 전 스냅샷 복원 및 `기본값 복원` 버튼을 적용했습니다.
+   - 비동기 스캔·최적화·일괄 원격 명령 전반에 `try/catch/finally` 복구 가드, `RunOnUiThread` 앱 종료 가드, `LiveSafepointService` 35초 파이프 드레인·65초 타임아웃 보호·동적 드라이브 해석 및 `SystemPowerService` Tier 3 종료 코드 검증을 적용했습니다.
 4. **4중 실행 파이프라인 추적 강화 (`MultiEngineDispatcher.cs`)**:
    - Native C++ DLL ➡️ Fast CLI ➡️ Embedded PowerShell ➡️ Fallback 전 단계의 소요 시간, ExitCode 및 실행 출력을 감사 로그로 기록합니다.
 
@@ -159,5 +160,5 @@ WinPurify Pro의 핵심 최적화 및 시스템 정화 파이프라인은 **총 
 
 ## 🏁 5. 종합 결론
 
-WinPurify Pro(`v4.71.3`)의 **8개 카테고리 144개 모듈** 및 **Clean Handover 다중 사용자·세션 초기화 엔진**은 C# WPF, Native C++ DLL, Electron IPC 및 TypeScript UI 전반에서 일관된 정합성과 안전 가드를 갖추고 동작합니다.
+WinPurify Pro(`v4.72.2`)의 **8개 카테고리 144개 모듈** 및 **Clean Handover 다중 사용자·다중 브라우저·세션 초기화 엔진**은 C# WPF, Native C++ DLL, Electron IPC 및 TypeScript UI 전반에서 일관된 정합성과 안전 가드를 갖추고 동작합니다.
 

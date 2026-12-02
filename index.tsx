@@ -1547,6 +1547,7 @@ const App: React.FC = () => {
   }
 
   const [showAccountPurgeModal, setShowAccountPurgeModal] = useState<boolean>(false);
+  const accountPurgeSnapshotRef = useRef<{ terminateProcessesBeforePurge: boolean; selectedIds: string[]; accountPurgeStatus: string } | null>(null);
   const [showLicenseModal, setShowLicenseModal] = useState<boolean>(false);
   const [licenseLang, setLicenseLang] = useState<'ko' | 'en'>('ko');
   const [licenseCopied, setLicenseCopied] = useState<boolean>(false);
@@ -1829,8 +1830,26 @@ const App: React.FC = () => {
   };
 
   const handleOpenAccountPurgeModal = () => {
+    accountPurgeSnapshotRef.current = {
+      terminateProcessesBeforePurge,
+      selectedIds: accountTargets.filter(t => t.selected).map(t => t.id),
+      accountPurgeStatus
+    };
     setShowAccountPurgeModal(true);
     handleScanAccountTargets();
+  };
+
+  const handleCloseAccountPurgeModal = () => {
+    if (isAccountPurging) return;
+    if (accountPurgeSnapshotRef.current) {
+      const snap = accountPurgeSnapshotRef.current;
+      const snapSet = new Set(snap.selectedIds);
+      setTerminateProcessesBeforePurge(snap.terminateProcessesBeforePurge);
+      setAccountTargets(prev => prev.map(t => ({ ...t, selected: snapSet.has(t.id) })));
+      setAccountPurgeStatus(snap.accountPurgeStatus);
+      accountPurgeSnapshotRef.current = null;
+    }
+    setShowAccountPurgeModal(false);
   };
 
   const handleApplyScenarioPreset = (preset: 'workplace' | 'full' | 'public' | 'developer') => {
@@ -1875,6 +1894,7 @@ const App: React.FC = () => {
 
   const handlePurgeSelectedAccounts = () => {
     if (isAccountPurging) return;
+    accountPurgeSnapshotRef.current = null;
     setIsAccountPurging(true);
     setAccountPurgeStatus('선택된 계정 강제 로그아웃 및 자격 증명 정화 진행 중...');
     playAlertSound('warning');
@@ -5343,8 +5363,9 @@ const App: React.FC = () => {
                 </div>
               </div>
               <button
-                onClick={() => setShowAccountPurgeModal(false)}
-                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition"
+                onClick={handleCloseAccountPurgeModal}
+                disabled={isAccountPurging}
+                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition disabled:opacity-40"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -5558,8 +5579,9 @@ const App: React.FC = () => {
                   <span>기본값 복원</span>
                 </button>
                 <button
-                  onClick={() => setShowAccountPurgeModal(false)}
-                  className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition"
+                  onClick={handleCloseAccountPurgeModal}
+                  disabled={isAccountPurging}
+                  className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition disabled:opacity-40"
                 >
                   닫기
                 </button>

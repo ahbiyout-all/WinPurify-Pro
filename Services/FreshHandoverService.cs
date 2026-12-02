@@ -748,7 +748,11 @@ namespace WinPurifyPro.Services
 
             try
             {
-                var found = await FindLeftoverShortcutPathsAsync(userRoots, browserFilterTokens: null, deletedProfileRoots: null);
+                var found = await FindLeftoverShortcutPathsAsync(
+                    userRoots,
+                    browserFilterTokens: null,
+                    deletedProfileRoots: null,
+                    includeGlobalPwaAndUrlSweep: true);
                 foreach (var p in found)
                 {
                     if (!IsPathProtected(p))
@@ -790,11 +794,26 @@ namespace WinPurifyPro.Services
         private static async Task<List<string>> FindLeftoverShortcutPathsAsync(
             IEnumerable<string> userRoots,
             IEnumerable<string>? browserFilterTokens,
-            IEnumerable<string>? deletedProfileRoots)
+            IEnumerable<string>? deletedProfileRoots,
+            bool includeGlobalPwaAndUrlSweep = false)
         {
             var results = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var candidateLnkFiles = new List<string>();
             var browserAppFolderNames = new[] { "Chrome Apps", "Edge Apps", "Brave Apps", "Whale Apps" };
+
+            var deletedRootsSet = (deletedProfileRoots ?? Array.Empty<string>())
+                .Where(r => !string.IsNullOrWhiteSpace(r))
+                .Select(r => Path.GetFullPath(r).TrimEnd('\\'))
+                .ToList();
+
+            bool IsUnderDeletedRoot(string candidatePath)
+            {
+                if (deletedRootsSet.Count == 0) return false;
+                string norm = Path.GetFullPath(candidatePath).TrimEnd('\\');
+                return deletedRootsSet.Any(dr =>
+                    norm.Equals(dr, StringComparison.OrdinalIgnoreCase) ||
+                    norm.StartsWith(dr + "\\", StringComparison.OrdinalIgnoreCase));
+            }
 
             var searchRoots = new List<string>();
             foreach (var root in userRoots.Where(r => !string.IsNullOrWhiteSpace(r) && Directory.Exists(r)))
@@ -818,20 +837,21 @@ namespace WinPurifyPro.Services
             }
 
             var browserFilterSet = browserFilterTokens?.Where(t => !string.IsNullOrWhiteSpace(t)).ToList();
+            bool hasBrowserFilter = browserFilterSet != null && browserFilterSet.Count > 0;
 
             foreach (var dir in searchRoots.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (!Directory.Exists(dir) || IsReparsePointPath(dir)) continue;
 
                 // 1) Start Menu Chrome Apps / Edge Apps / Brave Apps / Whale Apps 폴더 자체 수집
-                if (dir.EndsWith("Programs", StringComparison.OrdinalIgnoreCase))
+                if (dir.EndsWith("Programs", StringComparison.OrdinalIgnoreCase) && (includeGlobalPwaAndUrlSweep || hasBrowserFilter || IsUnderDeletedRoot(dir)))
                 {
                     foreach (var pwaFolder in browserAppFolderNames)
                     {
-                        if (browserFilterSet != null && browserFilterSet.Count > 0)
+                        if (hasBrowserFilter && !includeGlobalPwaAndUrlSweep)
                         {
                             string tokenMatch = pwaFolder.Split(' ')[0];
-                            if (!browserFilterSet.Any(t => tokenMatch.Contains(t, StringComparison.OrdinalIgnoreCase) || t.Contains(tokenMatch, StringComparison.OrdinalIgnoreCase)))
+                            if (!browserFilterSet!.Any(t => tokenMatch.Contains(t, StringComparison.OrdinalIgnoreCase) || t.Contains(tokenMatch, StringComparison.OrdinalIgnoreCase)))
                                 continue;
                         }
                         string pwaPath = Path.Combine(dir, pwaFolder);
@@ -858,7 +878,7 @@ namespace WinPurifyPro.Services
                                 string ext = Path.GetExtension(f).ToLowerInvariant();
                                 if (ext == ".url")
                                 {
-                                    if (browserFilterSet == null || browserFilterSet.Count == 0)
+                                    if (includeGlobalPwaAndUrlSweep || IsUnderDeletedRoot(f))
                                     {
                                         results.Add(f);
                                     }
@@ -885,11 +905,11 @@ namespace WinPurifyPro.Services
                 catch { }
             }
 
-            // 3) PowerShell WScript.Shell 일괄 검사 (broken target, --profile-directory=, --app-id=, 삭제된 사용자 경로)
+            // 3) PowerShell WScript.Shell 일괄 검사 (broken target, --profile-directory, --app-id, 삭제된 사용자 경로, IconLocation)
             if (candidateLnkFiles.Count > 0)
             {
-                string filterJoined = browserFilterSet != null && browserFilterSet.Count > 0 ? string.Join("|", browserFilterSet) : "";
-                string deletedRootsJoined = deletedProfileRoots != null ? string.Join("|", deletedProfileRoots) : "";
+                string filterJoined = hasBrowserFilter ? string.Join("|", browserFilterSet!) : "";
+                string deletedRootsJoined = deletedRootsSet.Count > 0 ? string.Join("|", deletedRootsSet) : "";
                 string tempListFile = Path.Combine(Path.GetTempPath(), $"wpp_lnk_{Guid.NewGuid():N}.txt");
                 try
                 {
@@ -900,6 +920,9 @@ $ErrorActionPreference = 'SilentlyContinue'
 $listPath = $env:WPP_LNK_LIST
 $filterCsv = $env:WPP_BROWSER_TOKENS
 $delRootsCsv = $env:WPP_DELETED_ROOTS
+$globalSweep = ($env:WPP_GLOBAL_SWEEP -eq '1')
+$sysDrive = if ($env:SystemDrive) { $env:SystemDrive } else { 'C:' }
+$usersPrefix = $sysDrive + '\Users\'
 $tokens = @()
 if (-not [string]::IsNullOrWhiteSpace($filterCsv)) { $tokens = $filterCsv.Split('|') | Where-Object { $_ } }
 $delRoots = @()
@@ -913,24 +936,32 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
     $tgt = [string]$sc.TargetPath
     $scArgs = [string]$sc.Arguments
     $wd = [string]$sc.WorkingDirectory
+    $icon = [string]$sc.IconLocation
     $combined = ($tgt + ' ' + $scArgs).ToLowerInvariant()
     if ($combined -like '*winpurify*') { continue }
-    $isBrowserProfileArg = ($scArgs -match '--profile-directory=' -or $scArgs -match '--app-id=' -or $scArgs -match '--app=' -or $scArgs -match '--user-data-dir=')
-    if ($tokens.Count -gt 0) {
-      $matchesTok = $false
-      foreach ($t in $tokens) { if ($combined.Contains($t.ToLowerInvariant())) { $matchesTok = $true; break } }
-      if ($matchesTok -and $isBrowserProfileArg) { [Console]::Out.WriteLine($lnk) }
-      continue
+    $isBrowserProfileArg = ($scArgs -match '(?i)--(?:profile-directory|app-id|app|user-data-dir)(?:=|\s+)')
+    if ($isBrowserProfileArg) {
+      if ($tokens.Count -gt 0) {
+        $matchesTok = $false
+        foreach ($t in $tokens) { if ($combined.Contains($t.ToLowerInvariant())) { $matchesTok = $true; break } }
+        if ($matchesTok) { [Console]::Out.WriteLine($lnk); continue }
+      } elseif ($globalSweep) {
+        [Console]::Out.WriteLine($lnk); continue
+      }
     }
-    if ($isBrowserProfileArg) { [Console]::Out.WriteLine($lnk); continue }
     $pointsDeleted = $false
     foreach ($dr in $delRoots) {
-      if ($tgt.StartsWith($dr, [System.StringComparison]::OrdinalIgnoreCase) -or $wd.StartsWith($dr, [System.StringComparison]::OrdinalIgnoreCase)) { $pointsDeleted = $true; break }
+      if ($tgt.StartsWith($dr, [System.StringComparison]::OrdinalIgnoreCase) -or
+          $wd.StartsWith($dr, [System.StringComparison]::OrdinalIgnoreCase) -or
+          $icon.StartsWith($dr, [System.StringComparison]::OrdinalIgnoreCase) -or
+          $scArgs.IndexOf($dr, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        $pointsDeleted = $true; break
+      }
     }
     if ($pointsDeleted) { [Console]::Out.WriteLine($lnk); continue }
     if (-not [string]::IsNullOrWhiteSpace($tgt) -and ($tgt -match '^[A-Za-z]:\\')) {
       $exeName = [System.IO.Path]::GetFileName($tgt).ToLowerInvariant()
-      if ($tgt.StartsWith('C:\Users\', [System.StringComparison]::OrdinalIgnoreCase) -and -not (Test-Path -LiteralPath $tgt)) {
+      if ($tgt.StartsWith($usersPrefix, [System.StringComparison]::OrdinalIgnoreCase) -and -not (Test-Path -LiteralPath $tgt)) {
         [Console]::Out.WriteLine($lnk); continue
       }
       if (-not ($sysHosts -contains $exeName) -and -not (Test-Path -LiteralPath $tgt)) {
@@ -953,6 +984,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     psi.Environment["WPP_LNK_LIST"] = tempListFile;
                     psi.Environment["WPP_BROWSER_TOKENS"] = filterJoined;
                     psi.Environment["WPP_DELETED_ROOTS"] = deletedRootsJoined;
+                    psi.Environment["WPP_GLOBAL_SWEEP"] = includeGlobalPwaAndUrlSweep ? "1" : "0";
 
                     using var proc = Process.Start(psi);
                     if (proc != null)
@@ -1081,10 +1113,17 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
                 foreach (var path in shellTargets)
                 {
-                    if (Directory.Exists(path))
+                    if (Directory.Exists(path) && !IsPathProtected(path) && !IsReparsePointPath(path))
                     {
-                        matchedPaths.Add(path);
-                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(path);
+                        try
+                        {
+                            if (Directory.EnumerateFileSystemEntries(path).Any())
+                            {
+                                matchedPaths.Add(path);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(path);
+                            }
+                        }
+                        catch { }
                     }
                 }
             }
@@ -1561,8 +1600,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
                         var orphanShortcuts = await FindLeftoverShortcutPathsAsync(
                             activeRoots,
-                            browserTokens.Count > 0 && !purgedShortcutsArt ? browserTokens : null,
-                            selectedProfiles.Select(p => p.ProfilePath));
+                            browserTokens.Count > 0 ? browserTokens : null,
+                            selectedProfiles.Select(p => p.ProfilePath),
+                            includeGlobalPwaAndUrlSweep: purgedShortcutsArt);
 
                         int cleanedLnk = 0;
                         foreach (var sp in orphanShortcuts)

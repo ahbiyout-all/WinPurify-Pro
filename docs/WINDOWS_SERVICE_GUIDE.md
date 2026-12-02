@@ -1,4 +1,4 @@
-# WinPurifyAgentService Architecture & Management Guide (`v4.71.3`)
+# WinPurifyAgentService Architecture & Management Guide (`v4.72.2`)
 
 This document details the background **Windows Service (`WinPurifyAgentService`)** architecture in WinPurify Pro, enabling 24/7 autonomous fleet maintenance and Zero-Trust remote management from **WinPurify Central Commander** (WPF or Electron Desktop Console).
 

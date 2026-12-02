@@ -1156,6 +1156,32 @@ namespace WinPurifyPro.ViewModels
             catch { }
         }
 
+        private static void RunOnUiThread(Action action, bool asyncDispatch = false)
+        {
+            try
+            {
+                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                {
+                    return;
+                }
+
+                if (dispatcher.CheckAccess())
+                {
+                    action();
+                }
+                else if (asyncDispatch)
+                {
+                    dispatcher.BeginInvoke(action);
+                }
+                else
+                {
+                    dispatcher.Invoke(action);
+                }
+            }
+            catch { }
+        }
+
         public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string? propertyName = null)
         {

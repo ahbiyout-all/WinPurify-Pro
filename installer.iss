@@ -5,7 +5,7 @@
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.72.0"
+#define MyAppVersion "4.72.2"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "WinPurifyPro.exe"
@@ -430,12 +430,17 @@ end;
 // Prepare to install event: 파일 잠금 방지용 서비스 안전 중지
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
+  ScExe: String;
   ResultCode: Integer;
 begin
   Result := '';
   // 덮어쓰기 시 WinPurifyAgentService가 실행 중이면 파일 잠금이 발생하므로 사전 중지
-  Exec('sc.exe', 'stop WinPurifyAgentService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Sleep(500);
+  ScExe := ExpandConstant('{sys}\sc.exe');
+  if FileExists(ScExe) then
+  begin
+    Exec(ScExe, 'stop WinPurifyAgentService', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Sleep(500);
+  end;
 end;
 
 // Next button click event (Directory Selection Page fallback check)

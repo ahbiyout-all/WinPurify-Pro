@@ -21,7 +21,7 @@ namespace WinPurifyPro.ViewModels
 
         private void OnRemoteCommandExecuting(object? sender, RemoteCommandActionEventArgs e)
         {
-            System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+            RunOnUiThread(() =>
             {
                 _remoteActionCloseTimer?.Stop();
 
@@ -42,7 +42,7 @@ namespace WinPurifyPro.ViewModels
 
         private void OnRemoteCommandCompleted(object? sender, RemoteCommandActionEventArgs e)
         {
-            System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+            RunOnUiThread(() =>
             {
                 try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
 
@@ -436,7 +436,7 @@ namespace WinPurifyPro.ViewModels
             {
                 var results = await SelfDiagnosticTester.RunFullSelfDiagnosticsAsync();
 
-                System.Windows.Application.Current?.Dispatcher?.Invoke(() =>
+                RunOnUiThread(() =>
                 {
                     DiagnosticResults.Clear();
                     foreach (var res in results)
@@ -578,11 +578,20 @@ namespace WinPurifyPro.ViewModels
 
         public async Task ScanAccountTargetsAsync()
         {
-            CredentialPurgeStatus = "시스템 계정 및 로그인 세션 검사 중...";
-            await AccountCredentialPurgeService.ScanAllTargetsAsync(AccountTargets);
-            int detectedCount = AccountTargets.Count(t => t.IsDetected);
-            CredentialPurgeStatus = $"검사 완료: {detectedCount}개 서비스에서 활성 자격 증명 및 세션이 감지되었습니다.";
-            AddLog($"[계정 정화] 계정 세션 스캔 완료 ({detectedCount}개 서비스 감지)");
+            if (IsCredentialPurging) return;
+            try
+            {
+                CredentialPurgeStatus = "시스템 계정 및 로그인 세션 검사 중...";
+                await AccountCredentialPurgeService.ScanAllTargetsAsync(AccountTargets);
+                int detectedCount = AccountTargets.Count(t => t.IsDetected);
+                CredentialPurgeStatus = $"검사 완료: {detectedCount}개 서비스에서 활성 자격 증명 및 세션이 감지되었습니다.";
+                AddLog($"[계정 정화] 계정 세션 스캔 완료 ({detectedCount}개 서비스 감지)");
+            }
+            catch (Exception ex)
+            {
+                CredentialPurgeStatus = $"계정 세션 스캔 중 오류 발생: {ex.Message}";
+                AddLog($"[계정 정화 스캔 오류] {ex.Message}");
+            }
         }
 
         public async Task PurgeSelectedAccountsAsync()
@@ -736,7 +745,7 @@ namespace WinPurifyPro.ViewModels
                 {
                     UpdateStatusText = $"새로운 버전(v{res.LatestVersion})이 발견되었습니다!";
                     AddLog($"[업데이트 발견] 현재: v{res.CurrentVersion} -> 최신: v{res.LatestVersion}.");
-                    System.Windows.Application.Current?.Dispatcher?.Invoke(() => IsUpdateModalOpen = true);
+                    RunOnUiThread(() => IsUpdateModalOpen = true);
                     SystemTrayService.Instance.ShowTrayNotification(
                         "🚀 WinPurify Pro 새 버전 출시",
                         $"새로운 버전 v{res.LatestVersion}이 출시되었습니다.",

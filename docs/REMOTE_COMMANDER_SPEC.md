@@ -1,6 +1,6 @@
-# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.71.3`)
+# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.72.2`)
 
-**Version**: `v4.71.3`  
+**Version**: `v4.72.2`  
 **Target Platform**: Windows 10 / 11 (x64) — Dedicated Desktop Controllers (`.NET 10 WPF` `WinPurifyCommander.exe` & `Electron` Desktop Commander)  
 **Classification**: Small Studio & Enterprise LAN Fleet Management Architecture (Zero-Trust TLS 9874)
 
@@ -69,5 +69,5 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 작업실 �
 - **`/api/v1/batch/apply-preset`** (`ApplyPreset`): `Safe`, `Deep`, `Gaming` 프리셋 배포
 - **`/api/v1/batch/schedule`** / **`/unschedule`**: 자동 유지보수 작업 스케줄러 등록/해제
 - **`/api/v1/batch/restore-point`** / **`/rollback`**: Live Safepoint 생성 및 롤백
-- **`/api/v1/batch/browser-factory-reset`** / **`/forensics-wipe`** / **`/profile-sync`**: 셸 호출 없는 직접 프로세스 종료 및 정션 안전 삭제(`ForceDeleteDirectory`)로 브라우저 초기화 및 특수 정화 제어
+- **`/api/v1/batch/browser-factory-reset`** / **`/forensics-wipe`** / **`/profile-sync`**: 셸 호출 없는 직접 프로세스 트리 종료(`Kill(true)` + `taskkill /F /T`) 및 정션 안전 삭제(`ForceDeleteDirectory`)로 Chromium `User Data`/`Local State`/Firefox `profiles.ini`/PWA 앱 폴더까지 완전 초기화하며 `SHChangeNotify`로 셸 아이콘을 갱신합니다. (`CommanderMainWindow.xaml` 및 `HandoverFleetModal.tsx`는 조건부 상세 툴팁과 모달 스냅샷 복원/기본값 복원을 지원)
 - **`/api/v1/batch/reboot`** / **`/shutdown`** (Challenge 필수): 4-Tier 강제 재부팅/종료

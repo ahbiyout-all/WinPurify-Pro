@@ -1,8 +1,8 @@
 # 🚀 WinPurify Pro - GitHub 공식 운영 규칙, 배포 파이프라인 및 자동 업데이트 명세서
 # (GitHub Rules, CI/CD Actions, Inno Setup Installer & Auto-Updater Specification)
 
-> **문서 버전**: v4.71.3  
-> **최종 갱신일**: 2026-11-29  
+> **문서 버전**: v4.72.2  
+> **최종 갱신일**: 2026-12-02  
 > **공식 개발자**: AhBiYout  
 > **GitHub 조직/사용자명**: `AhBiYout-all`  
 > **공식 저장소**: `https://github.com/AhBiYout-all/WinPurifyPro`  
@@ -51,8 +51,8 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
      - 메인 리포지토리 경로: `https://github.com/AhBiYout-all/WinPurifyPro`
      - 릴리스 배포 경로: `https://github.com/AhBiYout-all/WinPurifyPro/releases`
   3. **버전 정보**:
-     - 현재 설치된 버전 (예: `v4.71.2`)
-     - GitHub 최신 배포 버전 (예: `v4.71.3`)
+     - 현재 설치된 버전 (예: `v4.72.1`)
+     - GitHub 최신 배포 버전 (예: `v4.72.2`)
      - 출시 일자 및 마크다운 패치노트 요약
      - `https://` GitHub 공식 도메인(`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `api.github.com`) 외 다운로드 URL 차단 검증 포함
 
@@ -70,7 +70,7 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
    - 따라서 **이 시스템 구조가 존재하지 않고 동작하지 않는 모바일 APK(Android) 및 iOS 관련 빌드/자산은 전면 배제 및 제거**되었습니다.
 2. **Windows PC 공식 인스톨러 빌드**:
    - `.NET 10.0 SDK` & `.NET 8.0 LTS` 멀티 타깃(`net8.0-windows;net10.0-windows`) 및 Inno Setup 6 연동.
-   - `build.bat` 사전 `validate-xaml.js` 정적 검증 게이트(오류 시 즉시 중단) 및 초경량 언팩 개별 어셈블리 빌드 후 `Output/WinPurifyPro-Setup.exe` 생성.
+   - `build_dll.bat` (`PurifyEngineCore.dll` 자동 컴파일, CRLF 강제), `build.bat` 사전 `validate-xaml.js` 정적 검증 게이트(오류 시 즉시 중단) 및 초경량 언팩 개별 어셈블리 빌드 후 `Output/WinPurifyPro-Setup.exe` 생성.
 3. **GitHub Release 배포 규칙 (인스톨 파일만 첨부)**:
    - **릴리스 자산에는 오직 공식 Windows 인스톨러 파일만 생성 및 첨부**:
      - `WinPurifyPro-Setup.exe` (Windows PC 공식 Inno Setup 정식 인스톨러)
@@ -100,7 +100,7 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
   - **기본 이름 규칙**: `WinPurify Pro` (Inbound & Outbound)
   - **버전 표기 규칙**: `WinPurify Pro v{#MyAppVersion}` (Inbound & Outbound)
   - **Central Commander 기본/버전 규칙**: `WinPurify Central Commander` 및 `WinPurify Central Commander v{#MyAppVersion}`
-  - **설치 직후 자동 실행(UAC Error 740 방지)**: 관리자 매니페스트(`requireAdministrator`)가 적용된 `WinPurifyPro.exe`를 `shellexec` 및 `ShellExec`로 안전 실행합니다.
+  - **설치 직후 자동 실행(UAC Error 740 방지)**: 관리자 매니페스트(`requireAdministrator`)가 적용된 `WinPurifyPro.exe`를 `Verb: "runas"` + `shellexec` 및 `ShellExec('runas', ...)`로 안전 실행합니다.
   - 언인스톨 시 등록된 모든 방화벽 규칙·포트 및 `WinPurifyAgentService`가 자동으로 일괄 삭제됩니다.
 
 ---

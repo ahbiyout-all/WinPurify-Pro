@@ -2,6 +2,66 @@
 
 ---
 
+## 📌 [v4.72.2] - 2026-12-02 (🔍 2차 심층 감사 오류 수정 · Native C++ 다중 프로필/타임아웃 격리 · 전원/Safepoint 폴백 복원 · 문서 전면 갱신)
+
+### 🧠 1. Native C++ 코어 프로세스 누수 차단, 다중 프로필 정화 & 동적 드라이브 해석 (`main.cpp`)
+- **`ExecuteProcessSilent` 타임아웃 고아 프로세스 방지**:
+  - `WaitForSingleObject` 반환값(`WAIT_TIMEOUT` vs `WAIT_OBJECT_0`)을 엄격히 검사하고, 제한 시간 초과 시 즉시 `TerminateProcess`로 자식 프로세스를 정리한 뒤 `false`를 반환해 `STILL_ACTIVE(259)` 오판 및 백그라운드 고아 프로세스 잔류를 차단했습니다.
+- **Chrome/Edge 네이티브 세션 정화 다중 프로필 확장 (`PurgeChromiumProfilesNative`)**:
+  - `PurifyApplicationSessionTokens` Case 4(Edge) · Case 5(Chrome)가 `Default` 폴더만 처리하던 한계를 개선해, `Default`, `Profile *`, `Guest Profile`, `System Profile`, `Person *` 전 프로필의 쿠키·토큰·세션 스토리지와 루트 `Local State`·`Account Web Data`를 Win32 API(`FindFirstFileW` + NTFS 정션 차단 가드)로 직접 소거합니다.
+- **하드코딩 `C:\` 경로 전면 동적화**:
+  - `GetDynamicSystemDriveW()`(`%SystemDrive%` / `GetWindowsDirectoryW`) 및 `CSIDL_PROGRAM_FILESX86`를 적용해 NPKI/GPKI(`Case 12`), Steam(`Case 14`), `QuerySystemFleetHealthNative` 디스크 여유 공간 조회가 `D:\` 등 비표준 Windows 설치 드라이브에서도 정확히 동작합니다.
+
+### ⚡ 2. 전원 제어 4-Tier 폴백, Live Safepoint & 원격 에이전트 안정성 보강 (`SystemPowerService.cs`, `LiveSafepointService.cs`, `RemoteAgentService.cs`, `installer.iss`)
+- **`SystemPowerService` Tier 3 종료 코드 검증 (`ScheduleForceReboot` / `ScheduleForceShutdown`)**:
+  - Tier 3 PowerShell(`Win32Shutdown`)이 타임아웃되거나 비정상 종료(`ExitCode != 0`)해도 무조건 `executed = true`로 간주해 Tier 4(`cmd.exe` 승격 폴백)를 건너뛰던 결함을 수정했습니다.
+- **`LiveSafepointService` 타임아웃 블록 & `Substring` 경계 보호**:
+  - `CreateSnapshot`에서 65초 `task.Wait` 초과 시 `.Result`가 영구 블록되던 문제를 조기 `return false`로 해결하고, PowerShell 시스템 보호 활성화(`Enable-ComputerRestore`, `vssadmin`) 대상 드라이브를 동적 `$env:SystemDrive`로 통일했습니다.
+  - `RollbackLatestSafepointAsync` 및 `MainViewModel.Optimization.cs`의 `Safepoint.Id.Substring(0, 8)` 호출에 길이 가드를 추가했습니다.
+- **`RemoteAgentService`·`CommanderViewModel`·`electron-ipc-shared.js`·`installer.iss` 하드닝**:
+  - 원격 `/profile-sync` (`Users\Default`), `/forensics-wipe` 폴백 및 `CommanderViewModel.ForensicsTargetDrive` 기본값/초기화에 `Environment.SystemDirectory` 루트 동적 해석을 적용했습니다.
+  - `electron-ipc-shared.js`의 공유 폴더(`Public\Desktop`, `ProgramData\...\Programs`) `.url` 바로가기 스캔에 스코프 가드를 추가해 게임 링크(`steam://` 등) 오삭제를 차단하고 동적 드라이브 루트 보호를 보강했습니다.
+  - `installer.iss` `PrepareToInstall`에서 `ExpandConstant('{sys}\sc.exe')` 명시 경로와 `FileExists` 검증을 적용했습니다.
+
+### 🛡️ 3. WPF ViewModel UI 스레드 종료 가드 & 계정 스캔 예외 보호 (`MainViewModel*.cs`, `CommanderViewModel.cs`)
+- `MainViewModel.RunOnUiThread` 통합 헬퍼(`Dispatcher.HasShutdownStarted || HasShutdownFinished` 가드)를 도입해 `MainViewModel.Diagnostics.cs`, `MainViewModel.Optimization.cs`, `MainViewModel.Handover.cs`, `CommanderViewModel.AddCommanderLog`에서 앱 종료 중 백그라운드 스레드 `Dispatcher.Invoke`로 발생할 수 있는 `TaskCanceledException`을 원천 차단했습니다.
+- `ScanAccountTargetsAsync`에 동시 실행 방지(`IsCredentialPurging`) 및 `try/catch` 예외 진단 처리를 보강했습니다.
+
+### 📚 4. `/docs/` 및 `README.md` 전수 `v4.72.2` 최신화
+- `PATCH_NOTES.md`, `WorkLog.md`, `README.md`, `docs/README.md`, `docs/DOCUMENTATION_INDEX.md`, `SECURITY_AUDIT_REPORT.md`, `WPF_MVVM_ARCHITECTURE_GUIDE.md`, `MODULES_PRECISION_DIAGNOSTICS_REPORT.md`, `NATIVE_PURIFY_ENGINE_CORE_ORIGINAL_SPEC.md`, `NATIVE_PERFORMANCE_EXTENSIONS_SPEC.md`, `PURE_CREATION_COMMANDER_DLL_SPEC.md`, `GOOGLE_BLOGGER_POST_*` 문서를 `v4.72.2` 기준으로 일괄 업데이트했습니다.
+
+---
+
+## 📌 [v4.72.1] - 2026-12-02 (🔍 심층 감사 오류 수정 · 바로가기 스코프 가드 · 무셸 자격정화 · 모달 스냅샷 복원 · 문서 전면 최신화)
+
+### 🛠️ 1. 클린 인수인계 고립 바로가기 스코프 및 셸 검사 정밀화 (`Services/FreshHandoverService.cs`, `electron-ipc-shared.js`)
+- **과잉 바로가기 정리 차단 (`includeGlobalPwaAndUrlSweep` 스코프 가드)**:
+  - `os-shortcuts-cleanup` 및 브라우저 항목을 선택하지 않고 이전 사용자 프로필만 제거한 경우 Step 3-1 후처리에서 정상 사용자의 `Chrome/Edge/Brave/Whale Apps`, `.url`, `--profile-directory=` 바로가기까지 일괄 스캔·정리하던 스코프 누수를 수정했습니다.
+  - 이제 전역 PWA/`.url`/프로필 플래그 스위프는 `os-shortcuts-cleanup` 선택(또는 초기 스캔) 시에만 동작하며, 그 외에는 선택된 브라우저 토큰 또는 삭제된 프로필 루트(`deletedProfileRoots`) 관련 대상만 정확히 정리합니다.
+- **`.lnk` 바로가기 검사 정밀도 및 다중 드라이브 지원 강화**:
+  - PowerShell WMI/Shell 바로가기 검사에서 브라우저 토큰 불일치 시 조기 `continue`로 삭제된 프로필 경로(`$delRoots`)·깨진 대상 검사가 건너뛰어지던 로직을 교정했습니다.
+  - `--profile-directory`, `--app-id`, `--app`, `--user-data-dir`의 공백 구분 인자(`(?:=|\s+)`)와 `IconLocation`·인자 내 삭제된 프로필 경로까지 함께 검출하며, 하드코딩 `C:\Users\` 대신 동적 `$env:SystemDrive\Users\` 경로를 사용하도록 `FreshHandoverService.cs`와 `electron-ipc-shared.js`를 동시에 보완했습니다.
+- **빈 Jump List 폴더 오탐 제거 (`ScanSystemCredentialAndHistoryAsync`)**:
+  - `AutomaticDestinations`·`CustomDestinations` 폴더가 비어 있거나 보호/리파스 포인트인 경우 Step 4 잔여 항목으로 오탐되지 않도록 실제 엔트리 존재 여부를 검증합니다.
+
+### 🔒 2. 통합 계정 정화 무셸(Shell-Free) 실행 전면 전환 (`Services/AccountCredentialPurgeService.cs`)
+- **`cmd.exe /c` 호출(`SafeExecuteCli`) 제거 및 `ArgumentList` / 직접 .NET I/O 전환**:
+  - `taskkill.exe`, `reg.exe`, `net.exe` 호출을 `ProcessStartInfo.ArgumentList` 기반 직접 실행(`RunDirectProcess`)으로 교체했습니다.
+  - New Teams(`MSTeams_*\LocalCache`), Steam(`ssfn*`, `loginusers.vdf`), OpenSSH(`.ssh/id_*`, `known_hosts`), `NPKI/GPKI` 정리를 중첩 PowerShell/`cmd del` 없이 순수 .NET API와 `%ProgramFiles(x86)%`·`%SystemDrive%` 동적 경로로 처리하도록 개선했습니다.
+
+### 🔄 3. React/Electron 모달 스냅샷 롤백 및 상태 보존 보완 (`index.tsx`, `src/components/HandoverWorkspace.tsx`, `src/components/HandoverFleetModal.tsx`)
+- **계정 정화 모달(`AccountPurgeModal`) 취소 시 변경 전 상태 복원 (`index.tsx`)**:
+  - 모달 열기 시 선택 항목·선행 종료 토글 스냅샷을 저장하고, `닫기` 또는 `✕` 클릭 시 미실행 변경 사항을 열기 직전 상태로 되돌립니다(`handleCloseAccountPurgeModal`).
+- **인수인계 확인 모달(`HandoverWorkspace`) 취소 복원 보정**:
+  - 확인 모달의 `취소` 버튼이 무조건 `true` 기본값으로 덮어쓰던 문제를 수정하여, 모달이 열리기 직전 사용자 옵션 스냅샷으로 정확히 복원되도록 교정했습니다(`기본값 복원` 버튼은 전체 `true` 유지).
+- **원격 플릿 모달(`HandoverFleetModal`) 백그라운드 갱신 보호**:
+  - `wasOpenRef` 열기 전환 가드를 추가해 모달이 열린 상태에서 백그라운드 노드 목록이 갱신되더라도 사용자의 노드 선택 및 실행 결과가 초기화되지 않도록 수정했습니다.
+
+### 📚 4. `/docs/` 및 `README.md` 문서 센터 `v4.72.1` 전면 동기화
+- `README.md`, `docs/README.md`, `docs/DOCUMENTATION_INDEX.md`, `docs/SECURITY_AUDIT_REPORT.md`, `docs/WPF_MVVM_ARCHITECTURE_GUIDE.md`, `docs/REMOTE_COMMANDER_SPEC.md`, `docs/MODULES_PRECISION_DIAGNOSTICS_REPORT.md`, `docs/NATIVE_PERFORMANCE_EXTENSIONS_SPEC.md`, `docs/NATIVE_PURIFY_ENGINE_CORE_ORIGINAL_SPEC.md`, `docs/PURE_CREATION_COMMANDER_DLL_SPEC.md`, `docs/CLI_AUTOMATION_GUIDE.md`, `docs/WINDOWS_SERVICE_GUIDE.md`, `docs/GITHUB_RULES_AND_DEPLOYMENT_GUIDE.md`, `docs/COMMERCIAL_PRO_TIER_SPEC.md`, `docs/WorkLog.md`, `docs/GOOGLE_BLOGGER_POST_*` 문서를 `v4.72.1` 기준으로 최신화했습니다.
+
+---
+
 ## 📌 [v4.72.0] - 2026-12-01 (🌐 브라우저 다중 프로필 완전 소거 · 고립 바로가기 일괄 정리 · 전체 모달 기본값 복원 엔진)
 
 ### 🌐 1. 브라우저 프로필 및 백그라운드 잠금 프로세스 완전 소거 (`Services/FreshHandoverService.cs`, `Services/AccountCredentialPurgeService.cs`, `Services/RemoteAgentService.cs`, `electron-ipc-shared.js`)

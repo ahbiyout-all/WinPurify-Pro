@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Play, Radio, RotateCcw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import { FleetHandoverNodeResult, HandoverPresetMode } from '../handoverData';
 import type { ThemeId } from './HandoverWorkspace';
@@ -50,14 +50,17 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     setResults([]);
   };
 
+  const wasOpenRef = useRef(false);
+
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
       setPreset(defaultPreset);
       setTerminateProcesses(true);
       setSchedulePendingReboot(true);
       setSelectedIds(new Set(nodes.filter(n => n.online && n.selected).map(n => n.id)));
       setResults([]);
     }
+    wasOpenRef.current = isOpen;
   }, [isOpen, defaultPreset, nodes]);
 
   const isLight = theme === 'white' || theme === 'beige';

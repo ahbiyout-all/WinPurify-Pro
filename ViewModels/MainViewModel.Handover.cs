@@ -468,7 +468,7 @@ namespace WinPurifyPro.ViewModels
         private void ReloadExclusionCollection()
         {
             var rules = HandoverPolicyService.LoadExclusions();
-            Application.Current?.Dispatcher?.Invoke(() =>
+            RunOnUiThread(() =>
             {
                 HandoverExclusions.Clear();
                 foreach (var r in rules) HandoverExclusions.Add(r);
@@ -479,7 +479,7 @@ namespace WinPurifyPro.ViewModels
         {
             if (IsHandoverBusy) return;
 
-            Application.Current?.Dispatcher?.Invoke(() =>
+            RunOnUiThread(() =>
             {
                 HandoverPhase = HandoverScanPhase.Scanning;
                 HasHandoverVerification = false;
@@ -497,7 +497,7 @@ namespace WinPurifyPro.ViewModels
                     FreshHandoverService.ApplyHandoverPreset(profiles, artifacts, HandoverPreset);
                 }
 
-                Application.Current?.Dispatcher?.Invoke(() =>
+                RunOnUiThread(() =>
                 {
                     HandoverProfiles.Clear();
                     foreach (var p in profiles)
@@ -526,7 +526,7 @@ namespace WinPurifyPro.ViewModels
             }
             catch (Exception ex)
             {
-                Application.Current?.Dispatcher?.Invoke(() =>
+                RunOnUiThread(() =>
                 {
                     HandoverPhase = HandoverScanPhase.Ready;
                     HandoverStatusBanner = $"스캔 중 예외 발생: {ex.Message}";
@@ -573,7 +573,7 @@ namespace WinPurifyPro.ViewModels
                     progress: progress
                 );
 
-                Application.Current?.Dispatcher?.Invoke(() =>
+                RunOnUiThread(() =>
                 {
                     if (HandoverCreateSafepoint)
                     {
@@ -604,7 +604,7 @@ namespace WinPurifyPro.ViewModels
             }
             catch (Exception ex)
             {
-                Application.Current?.Dispatcher?.Invoke(() =>
+                RunOnUiThread(() =>
                 {
                     HandoverPhase = HandoverScanPhase.Ready;
                     HandoverStatusBanner = $"초기화 중 오류: {ex.Message}";
@@ -673,10 +673,7 @@ namespace WinPurifyPro.ViewModels
             OnPropertyChanged(nameof(SelectedHandoverArtifactsCount));
             OnPropertyChanged(nameof(DetectedSessionArtifactsCount));
             OnPropertyChanged(nameof(HandoverEstimatedSpaceText));
-            Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-            {
-                CommandManager.InvalidateRequerySuggested();
-            }));
+            RunOnUiThread(() => CommandManager.InvalidateRequerySuggested(), asyncDispatch: true);
         }
     }
 }

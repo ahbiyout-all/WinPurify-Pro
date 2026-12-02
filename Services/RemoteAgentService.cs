@@ -959,7 +959,10 @@ namespace WinPurifyPro.Services
                 }
                 else if (path.EndsWith("/profile-sync") || string.Equals(req.CommandType, "ProfileSync", StringComparison.OrdinalIgnoreCase) || string.Equals(req.CommandType, "DefaultProfileReplication", StringComparison.OrdinalIgnoreCase))
                 {
-                    string script = @"cmd /c ""if not exist ""C:\Users\Default_Backup_WinPurify"" (robocopy ""C:\Users\Default"" ""C:\Users\Default_Backup_WinPurify"" /E /ZB /R:1 /W:1 2>nul & copy /y ""C:\Users\Default\NTUSER.DAT"" ""C:\Users\Default_Backup_WinPurify\NTUSER.DAT"" 2>nul) & reg save HKCU ""%TEMP%\winpurify_ntuser.dat"" /y & attrib -h -s -r ""C:\Users\Default\NTUSER.DAT"" 2>nul & copy /y ""%TEMP%\winpurify_ntuser.dat"" ""C:\Users\Default\NTUSER.DAT"" & attrib +h +s ""C:\Users\Default\NTUSER.DAT"" & del /f /q ""%TEMP%\winpurify_ntuser.dat"" 2>nul & robocopy ""%APPDATA%\Microsoft\Windows\Themes"" ""C:\Users\Default\AppData\Roaming\Microsoft\Windows\Themes"" /E /ZB /R:1 /W:1 2>nul & icacls ""C:\Users\Default"" /grant ""SYSTEM:(OI)(CI)F"" /grant ""BUILTIN\Administrators:(OI)(CI)F"" /grant ""BUILTIN\Users:(OI)(CI)RX"" /inheritance:e /T /C /Q 2>nul & icacls ""C:\Users\Default\NTUSER.DAT"" /grant ""SYSTEM:F"" /grant ""BUILTIN\Administrators:F"" /grant ""BUILTIN\Users:R"" /inheritance:e /C /Q 2>nul""";
+                    string sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+                    string defaultUserDir = Path.Combine(sysRoot, "Users", "Default");
+                    string defaultBackupDir = Path.Combine(sysRoot, "Users", "Default_Backup_WinPurify");
+                    string script = $@"cmd /c ""if not exist ""{defaultBackupDir}"" (robocopy ""{defaultUserDir}"" ""{defaultBackupDir}"" /E /ZB /R:1 /W:1 2>nul & copy /y ""{defaultUserDir}\NTUSER.DAT"" ""{defaultBackupDir}\NTUSER.DAT"" 2>nul) & reg save HKCU ""%TEMP%\winpurify_ntuser.dat"" /y & attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""%TEMP%\winpurify_ntuser.dat"" ""{defaultUserDir}\NTUSER.DAT"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" & del /f /q ""%TEMP%\winpurify_ntuser.dat"" 2>nul & robocopy ""%APPDATA%\Microsoft\Windows\Themes"" ""{defaultUserDir}\AppData\Roaming\Microsoft\Windows\Themes"" /E /ZB /R:1 /W:1 2>nul & icacls ""{defaultUserDir}"" /grant ""SYSTEM:(OI)(CI)F"" /grant ""BUILTIN\Administrators:(OI)(CI)F"" /grant ""BUILTIN\Users:(OI)(CI)RX"" /inheritance:e /T /C /Q 2>nul & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""SYSTEM:F"" /grant ""BUILTIN\Administrators:F"" /grant ""BUILTIN\Users:R"" /inheritance:e /C /Q 2>nul""";
                     var psi = new ProcessStartInfo
                     {
                         FileName = "cmd.exe",
@@ -971,7 +974,7 @@ namespace WinPurifyPro.Services
                     p?.WaitForExit(20000);
                     sw.Stop();
                     response.Message = "Windows 기본 프로필(Default) 복제 및 권한 상속 완료";
-                    response.ExecutionDetails = "Backup: C:\\Users\\Default_Backup_WinPurify, Hive: NTUSER.DAT";
+                    response.ExecutionDetails = $"Backup: {defaultBackupDir}, Hive: NTUSER.DAT";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
                 else if (path.EndsWith("/browser-factory-reset") || string.Equals(req.CommandType, "BrowserFactoryReset", StringComparison.OrdinalIgnoreCase))
@@ -1077,9 +1080,10 @@ namespace WinPurifyPro.Services
                 }
                 else if (path.EndsWith("/forensics-wipe") || string.Equals(req.CommandType, "ForensicsWipe", StringComparison.OrdinalIgnoreCase))
                 {
-                    string rawDrive = req.ForensicsTargetDrive ?? "C:";
+                    string fallbackDrive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "C:";
+                    string rawDrive = req.ForensicsTargetDrive ?? fallbackDrive;
                     string drive = rawDrive.Trim().ToUpperInvariant();
-                    if (!System.Text.RegularExpressions.Regex.IsMatch(drive, @"^[A-Z]:$")) drive = "C:";
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(drive, @"^[A-Z]:$")) drive = fallbackDrive;
 
                     _ = Task.Run(() =>
                     {

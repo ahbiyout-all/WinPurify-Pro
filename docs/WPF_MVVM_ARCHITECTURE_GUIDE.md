@@ -1,6 +1,6 @@
-# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.71.3`)
+# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.72.2`)
 
-본 문서는 **WinPurify Pro (`v4.71.3` — Clean Handover & Fresh Environment Suite)**의 C# .NET 10.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`) 및 컴파일/패키징 방법을 상세히 설명합니다.
+본 문서는 **WinPurify Pro (`v4.72.2` — Clean Handover & Fresh Environment Suite)**의 C# .NET 10.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`) 및 컴파일/패키징 방법을 상세히 설명합니다.
 
 ---
 
@@ -72,14 +72,16 @@ WinPurifyPro/
 
 1. **Partial ViewModel 분할 패턴**:
    - 비대해지기 쉬운 `MainViewModel`을 핵심 상태(`MainViewModel.cs`), 클린 인수인계(`MainViewModel.Handover.cs`), 모듈 실행(`MainViewModel.Optimization.cs`), 진단·업데이트(`MainViewModel.Diagnostics.cs`) 4개 파일로 분리하여 유지보수성과 XAML 바인딩 일관성을 확보했습니다.
-2. **Clean Handover 기본 워크스페이스 & 비파괴 자동 스캔 (`v4.71.1` 강화)**:
-   - `MainViewModel` 생성 시 UI가 먼저 렌더링된 직후 백그라운드에서 `FreshHandoverService.ScanUserProfilesAsync()` 및 `ScanSessionArtifactsAsync()`를 비파괴 실행합니다.
-   - 실제 삭제는 사용자의 1-Click 확인 모달 승인 후에만 진행되며, `Advapi32.dll` P/Invoke(`CredEnumerateW`/`CredDeleteW`) 및 `userenv.dll`(`DeleteProfileW`)를 직접 호출합니다. 또한 `IsReparsePointPath` 검사로 심볼릭 링크·정션을 따라 외부 폴더가 삭제되는 것을 차단하고, 사용 중인 항목은 **하위 파일 → 상위 디렉터리 순(Bottom-Up)**으로 `PendingFileRenameOperations`에 예약한 뒤 Step 4에서 **실제 디스크/자격증명 2차 검증 재스캔**을 수행합니다.
-3. **단일 진실 원천 (`modules.manifest.json`)**:
+2. **Clean Handover 기본 워크스페이스 & 다중 브라우저/바로가기 정밀 소거 (`v4.72.2` 강화)**:
+   - `MainViewModel` 생성 시 UI가 먼저 렌더링된 직후 백그라운드에서 `FreshHandoverService.ScanUserProfilesAsync()` 및 `ScanSessionArtifactsAsync()`를 비파괴 실행합니다. 앱 기동 시 모든 모듈·인수인계·계정정화·원격 노드 체크박스는 기본 전체 해제(`false`) 상태로 시작합니다.
+   - 실제 삭제는 사용자의 1-Click 확인 모달 승인 후에만 진행되며, `Advapi32.dll` P/Invoke(`CredEnumerateW`/`CredDeleteW`) 및 `userenv.dll`(`DeleteProfileW`)를 직접 호출하고, Chromium/Firefox 다중 프로필·`Local State`·`profiles.ini`·`os-shortcuts-cleanup`(고립 `.lnk`/`.url`/PWA 바로가기, `includeGlobalPwaAndUrlSweep` 및 공유 `.url` 스코프 가드 적용) 정리 후 Win32 `SHChangeNotify`로 셸 아이콘 캐시를 즉시 새로고침합니다.
+   - `IsReparsePointPath` 검사로 심볼릭 링크·정션 내부 삭제를 차단하고, 사용 중인 잠금 항목은 **하위 파일 → 상위 디렉터리 순(Bottom-Up)**으로 `PendingFileRenameOperations`에 예약한 뒤 Step 4에서 **실제 디스크/자격증명 2차 검증 재스캔**을 수행합니다.
+3. **단일 진실 원천 (`modules.manifest.json`) & 조건부 상세 툴팁 / 모달 스냅샷 복원**:
    - 144개 표준·특수 모듈 정의를 JSON 매니페스트로 통합하고 `CustomModuleService.cs`와 프론트엔드 TypeScript가 동일 소스를 참조합니다.
-4. **비동기 ViewModel 회복력 및 XAML 리소스 무결성 (`v4.71.3` 보완)**:
-   - `MainViewModel.AddLog`는 워커 스레드에서 `Dispatcher.BeginInvoke` + 종료 상태 검사를 통해 교착/종료 시 예외를 방지하며, `MainViewModel.Optimization.cs`, `MainViewModel.Diagnostics.cs` 및 `CommanderViewModel.cs`(17개 배치 작업) 모두 `try/catch/finally`로 `IsBusy`/`IsExecutingBatch` 영구 잠금을 차단합니다.
-   - `CommanderApp.xaml`에 `WindowDropShadow` 리소스를 포함하여 독립 커맨더 실행 시 리소스 참조 오류를 방지하며, 정식 설치 모드에서 `RemoteExecutionAuditService` 이력을 쓰기 가능한 `%LocalAppData%\WinPurifyPro` 경로에 저장합니다.
+   - 전역 `IsDetailTooltipEnabled`(기본값 `false`) 토글에 따라 카드/게이지/Commander 항목의 호버 상세 설명이 제어되며, WPF 메인·Central Commander·React/Electron 전 모달은 열기 스냅샷을 유지해 취소 시 편집 내용을 원복하고 `기본값 복원` 버튼을 제공합니다.
+4. **비동기 ViewModel 회복력 및 XAML/Safepoint/전원 폴백 안정성 (`v4.71.4`~`v4.72.2`)**:
+   - `MainViewModel.RunOnUiThread` 및 `AddLog`/`CommanderViewModel.AddCommanderLog`는 `Dispatcher.HasShutdownStarted || HasShutdownFinished` 가드를 통해 앱 종료 시 `TaskCanceledException`을 방지하며, `MainViewModel.Optimization.cs`, `MainViewModel.Diagnostics.cs` 및 `CommanderViewModel.cs` 모두 `try/catch/finally`로 `IsBusy`/`IsExecutingBatch` 영구 잠금을 차단합니다.
+   - `LiveSafepointService`는 비동기 파이프 드레인 + 35초 프로세스 트리 타임아웃, `CreateSnapshot` 65초 타임아웃 조기 반환, 동적 `$env:SystemDrive` 보호 및 `Id.Substring` 경계 가드를 제공하며, `SystemPowerService` Tier 3은 `ExitCode == 0` 검증으로 Tier 4 폴백 연계를 보장합니다.
 
 ---
 
@@ -97,5 +99,5 @@ dotnet build WinPurifyPro.csproj -c Release
 dotnet build WinPurifyCommander.csproj -c Release
 ```
 
-### C. 원클릭 통합 빌드 스크립트 (`build.bat` / `build.ps1`)
-루트 디렉터리의 `build.bat` 또는 `build.ps1`을 실행하면 `node sync-version.js` 버전 동기화, C++ Native DLL 빌드, WPF Slim/Self-Contained 단일 실행 파일 및 Inno Setup 설치 프로그램 패키징이 자동 실행됩니다.
+### C. 원클릭 통합 빌드 스크립트 (`build.bat` / `build.ps1` / `build_dll.bat`)
+루트 디렉터리의 `build.bat` 또는 `build.ps1`을 실행하면 `node sync-version.js` 버전 동기화(CRLF 자동 정규화 포함), `build_dll.bat` C++ Native DLL 빌드, WPF Unpacked/Slim 실행 파일 및 Inno Setup 설치 프로그램 패키징(`Verb: "runas"` + `shellexec` UAC 승격)이 자동 실행됩니다.

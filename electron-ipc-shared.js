@@ -1,6 +1,6 @@
 /**
  * WinPurify Pro - Shared Electron Cluster Security, Discovery & Telemetry IPC Module
- * Version: v4.72.0
+ * Version: v4.72.2
  *
  * Shared by both electron-main.js (Unified Desktop App) and electron-remote-center.js (Standalone Commander).
  */
@@ -726,7 +726,9 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
     ipcMain.handle('scan-handover', async () => {
       const protectedNames = new Set(['default', 'default user', 'public', 'all users', 'defaultuser0', 'wdagutilityaccount']);
       const currentUser = (os.userInfo().username || '').toLowerCase();
-      const usersRoot = process.platform === 'win32' ? 'C:\\Users' : path.dirname(os.homedir());
+      const usersRoot = process.platform === 'win32'
+        ? path.join(process.env.SystemDrive || 'C:', 'Users')
+        : path.dirname(os.homedir());
       const exclusions = loadHandoverExclusions();
       const profiles = [];
       const artifacts = [];
@@ -1024,6 +1026,30 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
           const candidateLnks = [];
           const pwaDirNames = new Set(['Chrome Apps', 'Edge Apps', 'Brave Apps', 'Whale Apps']);
 
+          const publicDesktopDir = path.join(usersRoot, 'Public', 'Desktop').toLowerCase();
+          const commonProgramsDir = path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs').toLowerCase();
+          const sysUsersPrefixLower = path.join(process.env.SystemDrive || 'C:', 'Users').toLowerCase() + path.sep;
+
+          function isScopedUrlShortcut(filePath, searchRoot) {
+            const rootLower = searchRoot.toLowerCase();
+            const isShared = rootLower === publicDesktopDir || rootLower === commonProgramsDir;
+            if (!isShared) return true;
+            try {
+              const raw = fs.readFileSync(filePath, 'utf8');
+              const urlMatch = raw.match(/^URL\s*=\s*(.+)$/im);
+              const iconMatch = raw.match(/^IconFile\s*=\s*(.+)$/im);
+              const urlVal = urlMatch ? urlMatch[1].trim().toLowerCase() : '';
+              const iconPath = iconMatch ? iconMatch[1].trim() : '';
+              if (/^https?:\/\//.test(urlVal)) return true;
+              if (iconPath && iconPath.toLowerCase().startsWith(sysUsersPrefixLower) && !fs.existsSync(iconPath)) {
+                return true;
+              }
+              return false;
+            } catch {
+              return false;
+            }
+          }
+
           for (const rootDir of [...new Set(searchDirs)]) {
             try {
               if (!fs.existsSync(rootDir) || fs.lstatSync(rootDir).isSymbolicLink()) continue;
@@ -1045,7 +1071,9 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
                   } else if (ent.isFile()) {
                     const ext = path.extname(ent.name).toLowerCase();
                     if (ext === '.url') {
-                      shortcutTargets.add(full);
+                      if (isScopedUrlShortcut(full, rootDir)) {
+                        shortcutTargets.add(full);
+                      }
                     } else if (ext === '.lnk') {
                       candidateLnks.push(full);
                     }
@@ -1061,18 +1089,24 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
               fs.writeFileSync(tempList, candidateLnks.join('\n'), 'utf8');
               const psCmd = [
                 "$ErrorActionPreference = 'SilentlyContinue'",
+                "$sysDrive = if ($env:SystemDrive) { $env:SystemDrive } else { 'C:' }",
+                "$usersPrefix = $sysDrive + '\\Users\\'",
                 "$sys = @('cmd.exe','powershell.exe','pwsh.exe','explorer.exe','rundll32.exe','control.exe','mmc.exe','msiexec.exe','conhost.exe','wt.exe')",
                 "$ws = New-Object -ComObject WScript.Shell",
                 "foreach ($lnk in (Get-Content -LiteralPath $env:WPP_LNK_LIST -Encoding UTF8)) {",
                 "  if ([string]::IsNullOrWhiteSpace($lnk) -or -not (Test-Path -LiteralPath $lnk)) { continue }",
                 "  try {",
                 "    $sc = $ws.CreateShortcut($lnk)",
-                "    $tgt = [string]$sc.TargetPath; $scArgs = [string]$sc.Arguments",
+                "    $tgt = [string]$sc.TargetPath; $scArgs = [string]$sc.Arguments; $icon = [string]$sc.IconLocation",
                 "    if (($tgt + ' ' + $scArgs).ToLowerInvariant() -like '*winpurify*') { continue }",
-                "    if ($scArgs -match '--profile-directory=' -or $scArgs -match '--app-id=' -or $scArgs -match '--app=' -or $scArgs -match '--user-data-dir=') { [Console]::Out.WriteLine($lnk); continue }",
+                "    if ($scArgs -match '(?i)--(?:profile-directory|app-id|app|user-data-dir)(?:=|\\s+)') { [Console]::Out.WriteLine($lnk); continue }",
+                "    if (-not [string]::IsNullOrWhiteSpace($icon) -and $icon.StartsWith($usersPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {",
+                "      $iconFile = ($icon -split ',')[0].Trim()",
+                "      if ($iconFile -and -not (Test-Path -LiteralPath $iconFile)) { [Console]::Out.WriteLine($lnk); continue }",
+                "    }",
                 "    if (-not [string]::IsNullOrWhiteSpace($tgt) -and ($tgt -match '^[A-Za-z]:\\\\')) {",
                 "      $exe = [System.IO.Path]::GetFileName($tgt).ToLowerInvariant()",
-                "      if ($tgt.StartsWith('C:\\Users\\', [System.StringComparison]::OrdinalIgnoreCase) -and -not (Test-Path -LiteralPath $tgt)) { [Console]::Out.WriteLine($lnk); continue }",
+                "      if ($tgt.StartsWith($usersPrefix, [System.StringComparison]::OrdinalIgnoreCase) -and -not (Test-Path -LiteralPath $tgt)) { [Console]::Out.WriteLine($lnk); continue }",
                 "      if (-not ($sys -contains $exe) -and -not (Test-Path -LiteralPath $tgt)) { [Console]::Out.WriteLine($lnk); continue }",
                 "    }",
                 "  } catch {}",
@@ -1175,8 +1209,10 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
       const commonProgramsLower = path.join(programDataLower, 'Microsoft', 'Windows', 'Start Menu', 'Programs').toLowerCase();
       const pwaSubFoldersLower = ['chrome apps', 'edge apps', 'brave apps', 'whale apps'].map(n => path.join(commonProgramsLower, n));
 
+      const sysRootParsed = path.parse(usersRoot).root.toLowerCase();
       const protectedExactLower = new Set([
-        path.parse(usersRoot).root.toLowerCase().replace(/[\\/]+$/, '') || '/',
+        sysRootParsed.replace(/[\\/]+$/, '') || '/',
+        sysRootParsed || '/',
         '/',
         'c:',
         'c:\\',

@@ -1,8 +1,8 @@
 # 🧠 WinPurify Pro - 순수 창작 Native DLL 코어 동작 원리 및 정밀 명세서
 # (Pure Original Native C++ Core Engine: Architecture, Mechanics & Diagnostics)
 
-> **문서 버전**: v4.71.3  
-> **갱신 일자**: 2026-11-29  
+> **문서 버전**: v4.72.2  
+> **갱신 일자**: 2026-12-02  
 > **대상 모듈**: `PurifyEngineCore.dll` (Pure Native C++ x64 Dynamic Link Library)  
 > **소스 파일**: `/main.cpp`, `/version.rc`, `/build_dll.bat`, `Services/NativeEngineService.cs`  
 > **개발 및 아키텍트**: WinPurify Pro (개발 총괄: AhBiYout)  
@@ -206,7 +206,8 @@ public static extern int FlushIconAndFontCacheNative();
    - DLL이 빌드되지 않았거나 백신에 의해 차단된 환경에서도 C# 자체 EnumerateFiles 및 Fast CLI로 자동 안전 전환(Graceful Fallback)됩니다.
 2. **커널 안전 마진 보장**:
    - 디스크 포렌식 와이핑 시 최소 100MB 이상의 안전 여유 공간을 남겨두어 Windows Paging File 및 레지스트리 쓰기 오류를 방지합니다.
-3. **스택 메모리 무결성 및 입력 경계 방어 (`v4.71.3` 보안 강화)**:
+3. **스택 메모리 무결성, 프로세스 타임아웃 & 다중 프로필 Win32 정화 (`v4.71.3` ~ `v4.72.2` 보안·빌드 강화)**:
    - 모든 경로 버퍼는 `std::wstring`과 힙 동적 할당을 사용하며, 정적 버퍼 오버플로 취약점이 원천 차단되어 있습니다.
    - `VerifyCommanderPayloadNative`에서 `strnlen(expectedSignatureHex, 65) != 64` 검사 및 `(unsigned char)` 캐스팅으로 64바이트 미만 입력 시 대역 외 메모리 접근을 차단합니다.
-   - `SendMagicPacketNative`에서 `port (1..65535)` 범위 및 `inet_pton == 1` IPv4 구문 검증을 강제하며, `CreateNativeRestorePoint`는 복원 지점 설명 문자열의 제어문자/인용부호(`" ; $ \``)를 필터링하고 최대 120자로 제한합니다.
+   - `SendMagicPacketNative`에서 `port (1..65535)` 범위 및 `inet_pton == 1` IPv4 구문 검증을 강제하며, `CreateNativeRestorePoint`는 복원 지점 설명 문자열의 제어문자/인용부호(`" ; $ \``)를 필터링하고 최대 120자로 제한합니다(PowerShell 폴백 20초 타임아웃 및 `build_dll.bat` CRLF/CI 자동 빌드 포함).
+   - `v4.72.2`에서 `ExecuteProcessSilent` 타임아웃(`WAIT_TIMEOUT`) 시 `TerminateProcess`로 고아 프로세스를 즉시 종료·회수하고, `PurgeChromiumProfilesNative`를 통해 Chrome/Edge 다중 프로필(`Default`, `Profile *`, `Guest Profile`, `Local State`)을 정션 차단 Win32 API로 직접 소거하며, `GetDynamicSystemDriveW()`/`CSIDL_PROGRAM_FILESX86`로 비표준 Windows 드라이브 환경까지 지원합니다.

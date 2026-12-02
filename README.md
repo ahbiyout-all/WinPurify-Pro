@@ -1,6 +1,6 @@
-# WinPurify Pro (`v4.71.3`)
+# WinPurify Pro (`v4.72.2`)
 
-**Clean Handover & Fresh Environment Suite** — 이전 Windows 사용자 프로필, 다중 브라우저 세션, 메신저/개발·AI 도구 자격 증명 및 시스템 흔적을 안전하고 투명하게 정화하고 144개 최적화 모듈과 Central Commander 원격 플릿 관제를 제공하는 Windows 10/11(x64) 전용 솔루션입니다.
+**Clean Handover & Fresh Environment Suite** — 이전 Windows 사용자 프로필, 다중 브라우저 프로필(Chrome·Edge·Whale·Brave·Firefox), 메신저/개발·AI 도구 자격 증명 및 고립 바로가기를 안전하고 투명하게 정화하고 144개 최적화 모듈(기본 전체 해제 시작 · 선택형 상세 툴팁 · 모달 기본값/취소 복원)과 Central Commander 원격 플릿 관제를 제공하는 Windows 10/11(x64) 전용 솔루션입니다.
 
 - **공식 GitHub 저장소**: https://github.com/AhBiYout-all/WinPurifyPro
 - **개발자 블로그**: https://ahbiyoutvibe.blogspot.com/
@@ -10,8 +10,8 @@
 
 ## 주요 구성 요소
 
-- **WPF 네이티브 데스크톱 앱 (`WinPurifyPro.csproj` / `WinPurifyCommander.csproj`)**: .NET 10.0 Windows 기반 Clean Handover 워크스페이스, 144개 모듈(`modules.manifest.json`), Live Safepoint `.reg` 롤백, 트레이 HUD 및 Central Commander 콘솔.
-- **Native C++ 커널 코어 (`main.cpp` → `PurifyEngineCore.dll`)**: Standby List 정화, Restart Manager 잠금 해제, CNG HMAC-SHA256 가속, 하드웨어 WOL, 고속 디렉터리 스캐너.
+- **WPF 네이티브 데스크톱 앱 (`WinPurifyPro.csproj` / `WinPurifyCommander.csproj`)**: .NET 10.0 Windows 기반 Clean Handover 워크스페이스, 144개 모듈(`modules.manifest.json`, 기본 전체 해제), 조건부 상세 설명 툴팁(`IsDetailTooltipEnabled`), 전체 모달 스냅샷 복원/기본값 초기화, Live Safepoint `.reg` 롤백, 트레이 HUD 및 Central Commander 콘솔.
+- **Native C++ 커널 코어 (`main.cpp` → `PurifyEngineCore.dll`)**: Standby List 정화, Restart Manager 잠금 해제, CNG HMAC-SHA256 가속, 하드웨어 WOL, 고속 디렉터리 스캐너 (`build_dll.bat` CI 자동 컴파일).
 - **Zero-Trust 원격 관제 (`TLS 9874` + `TOFU` + `DPAPI`)**: 6자리 일회용 PIN 페어링, Challenge-Response Nonce 서명, `WinPurifyAgentService` 백그라운드 서비스.
 - **웹 대시보드 & Electron 데스크톱 콘솔 (`index.tsx`, `electron-main.js`, `electron-remote-center.js`)**: React + Tailwind CSS UI 프리뷰 및 독립 실행형 Electron 관제 콘솔.
 

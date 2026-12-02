@@ -477,7 +477,9 @@ namespace WinPurifyPro.Services
 
                         case "gaming":
                             int gameCount = 0;
-                            var steamVdf = @"C:\Program Files (x86)\Steam\config\loginusers.vdf";
+                            var progFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                            if (string.IsNullOrWhiteSpace(progFilesX86)) progFilesX86 = @"C:\Program Files (x86)";
+                            var steamVdf = Path.Combine(progFilesX86, "Steam", "config", "loginusers.vdf");
                             if (File.Exists(steamVdf)) { details.Add("Steam 로그인 세션"); gameCount++; }
                             if (Directory.Exists(Path.Combine(localAppData, "Riot Games", "Riot Client", "Data"))) { details.Add("Riot Client"); gameCount++; }
                             if (Directory.Exists(Path.Combine(localAppData, "EpicGamesLauncher"))) { details.Add("Epic Games"); gameCount++; }
@@ -561,7 +563,7 @@ namespace WinPurifyPro.Services
                                         catch { }
                                     }
                                 }
-                                SafeExecuteCli($@"taskkill.exe /F /T /IM ""{procName}.exe"" >nul 2>&1");
+                                RunDirectProcess("taskkill.exe", "/F", "/T", "/IM", $"{procName}.exe");
                             }
                             catch { }
                         }
@@ -593,7 +595,7 @@ namespace WinPurifyPro.Services
                                 SafeDeleteDirectory(Path.Combine(localAppData, "Microsoft", "IdentityCache"));
                                 SafeDeleteDirectory(Path.Combine(localAppData, "Microsoft", "OneAuth"));
                                 SafeDeleteDirectory(Path.Combine(localAppData, "Microsoft", "TokenBroker"));
-                                SafeExecuteCli(@"reg delete ""HKCU\Software\Microsoft\Office\16.0\Common\Identity"" /f");
+                                RunDirectProcess("reg.exe", "delete", @"HKCU\Software\Microsoft\Office\16.0\Common\Identity", "/f");
                                 totalPurged++;
                                 break;
 
@@ -634,7 +636,7 @@ namespace WinPurifyPro.Services
                                 SafeDeleteDirectory(Path.Combine(edgeRoot, "Web Applications"));
                                 SafeDeleteDirectory(Path.Combine(appData, "Microsoft", "Edge"));
                                 SafeDeleteDirectory(Path.Combine(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Edge Apps"));
-                                SafeExecuteCli(@"reg delete ""HKCU\Software\Microsoft\Edge\PreferenceMACs"" /f");
+                                RunDirectProcess("reg.exe", "delete", @"HKCU\Software\Microsoft\Edge\PreferenceMACs", "/f");
                                 FreshHandoverService.RefreshShellIcons();
                                 totalPurged++;
                                 break;
@@ -652,7 +654,7 @@ namespace WinPurifyPro.Services
                                 SafeDeleteDirectory(Path.Combine(chromeRoot, "Web Applications"));
                                 SafeDeleteDirectory(Path.Combine(appData, "Google", "Chrome"));
                                 SafeDeleteDirectory(Path.Combine(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Chrome Apps"));
-                                SafeExecuteCli(@"reg delete ""HKCU\Software\Google\Chrome\PreferenceMACs"" /f");
+                                RunDirectProcess("reg.exe", "delete", @"HKCU\Software\Google\Chrome\PreferenceMACs", "/f");
                                 FreshHandoverService.RefreshShellIcons();
                                 totalPurged++;
                                 break;
@@ -661,8 +663,8 @@ namespace WinPurifyPro.Services
                                 NativeEngineService.TryPurifyAppSession(8);
                                 SafeDeleteDirectory(Path.Combine(localAppData, "Kakao", "KakaoTalk", "users"));
                                 SafeDeleteDirectory(Path.Combine(appData, "Kakao", "KakaoTalk"));
-                                SafeExecuteCli(@"reg delete ""HKCU\Software\Kakao\KakaoTalk"" /v ""AutoLogin"" /f");
-                                SafeExecuteCli(@"reg delete ""HKCU\Software\Kakao\KakaoTalk"" /v ""SavePassword"" /f");
+                                RunDirectProcess("reg.exe", "delete", @"HKCU\Software\Kakao\KakaoTalk", "/v", "AutoLogin", "/f");
+                                RunDirectProcess("reg.exe", "delete", @"HKCU\Software\Kakao\KakaoTalk", "/v", "SavePassword", "/f");
                                 totalPurged++;
                                 break;
 
@@ -685,7 +687,14 @@ namespace WinPurifyPro.Services
                                 SafeDeleteDirectory(Path.Combine(appData, "Slack", "Local Storage"));
                                 SafeDeleteDirectory(Path.Combine(appData, "Zoom", "data"));
                                 SafeDeleteDirectory(Path.Combine(appData, "Microsoft", "Teams"));
-                                SafeExecuteCli(@"powershell -Command ""Get-ChildItem -Path $env:LOCALAPPDATA\Packages -Filter MSTeams_* | ForEach-Object { Remove-Item -Path $_.FullName\LocalCache -Recurse -Force -ErrorAction SilentlyContinue }""");
+                                var packagesDir = Path.Combine(localAppData, "Packages");
+                                if (Directory.Exists(packagesDir))
+                                {
+                                    foreach (var teamsPkg in Directory.GetDirectories(packagesDir, "MSTeams_*"))
+                                    {
+                                        SafeDeleteDirectory(Path.Combine(teamsPkg, "LocalCache"));
+                                    }
+                                }
                                 totalPurged++;
                                 break;
 
@@ -693,8 +702,10 @@ namespace WinPurifyPro.Services
                                 NativeEngineService.TryPurifyAppSession(12);
                                 SafeDeleteDirectory(Path.Combine(userProfile, "AppData", "LocalLow", "NPKI"));
                                 SafeDeleteDirectory(Path.Combine(userProfile, "AppData", "LocalLow", "GPKI"));
-                                SafeDeleteDirectory(@"C:\NPKI");
-                                SafeDeleteDirectory(@"C:\GPKI");
+                                var sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
+                                if (string.IsNullOrWhiteSpace(sysDrive)) sysDrive = "C:";
+                                SafeDeleteDirectory(Path.Combine(sysDrive + @"\", "NPKI"));
+                                SafeDeleteDirectory(Path.Combine(sysDrive + @"\", "GPKI"));
                                 totalPurged++;
                                 break;
 
@@ -709,9 +720,18 @@ namespace WinPurifyPro.Services
 
                             case "gaming":
                                 NativeEngineService.TryPurifyAppSession(14);
-                                SafeDeleteFile(@"C:\Program Files (x86)\Steam\config\loginusers.vdf");
-                                SafeExecuteCli(@"del /f /q ""C:\Program Files (x86)\Steam\ssfn*""");
-                                SafeExecuteCli(@"reg delete ""HKCU\Software\Valve\Steam"" /v ""AutoLoginUser"" /f");
+                                var pfX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                                if (string.IsNullOrWhiteSpace(pfX86)) pfX86 = @"C:\Program Files (x86)";
+                                var steamDir = Path.Combine(pfX86, "Steam");
+                                SafeDeleteFile(Path.Combine(steamDir, "config", "loginusers.vdf"));
+                                if (Directory.Exists(steamDir))
+                                {
+                                    foreach (var ssfnFile in Directory.GetFiles(steamDir, "ssfn*"))
+                                    {
+                                        SafeDeleteFile(ssfnFile);
+                                    }
+                                }
+                                RunDirectProcess("reg.exe", "delete", @"HKCU\Software\Valve\Steam", "/v", "AutoLoginUser", "/f");
                                 SafeDeleteDirectory(Path.Combine(localAppData, "Riot Games", "Riot Client", "Data"));
                                 SafeDeleteDirectory(Path.Combine(localAppData, "EpicGamesLauncher", "Saved", "Config"));
                                 totalPurged++;
@@ -722,8 +742,15 @@ namespace WinPurifyPro.Services
                                 DeleteWindowsCredentialsByKeyword("git");
                                 DeleteWindowsCredentialsByKeyword("github");
                                 SafeDeleteDirectory(Path.Combine(appData, "GitHub Desktop"));
-                                SafeExecuteCli(@"del /f /q """ + Path.Combine(userProfile, ".ssh", "id_*") + @"""");
-                                SafeExecuteCli(@"del /f /q """ + Path.Combine(userProfile, ".ssh", "known_hosts") + @"""");
+                                var sshPath = Path.Combine(userProfile, ".ssh");
+                                if (Directory.Exists(sshPath))
+                                {
+                                    foreach (var keyFile in Directory.GetFiles(sshPath, "id_*"))
+                                    {
+                                        SafeDeleteFile(keyFile);
+                                    }
+                                    SafeDeleteFile(Path.Combine(sshPath, "known_hosts"));
+                                }
                                 SafeDeleteDirectory(Path.Combine(userProfile, ".aws"));
                                 SafeDeleteDirectory(Path.Combine(appData, "gcloud"));
                                 totalPurged++;
@@ -737,7 +764,7 @@ namespace WinPurifyPro.Services
 
                             case "netshares":
                                 NativeEngineService.TryPurifyAppSession(6);
-                                SafeExecuteCli("net use * /delete /y");
+                                RunDirectProcess("net.exe", "use", "*", "/delete", "/y");
                                 totalPurged++;
                                 break;
                         }
@@ -962,15 +989,22 @@ namespace WinPurifyPro.Services
             return list;
         }
 
-        private static void SafeExecuteCli(string arguments)
+        private static void RunDirectProcess(string fileName, params string[] arguments)
         {
             try
             {
-                var psi = new ProcessStartInfo("cmd.exe", $"/c {arguments}")
+                var psi = new ProcessStartInfo(fileName)
                 {
                     CreateNoWindow = true,
                     UseShellExecute = false
                 };
+                foreach (var arg in arguments)
+                {
+                    if (!string.IsNullOrEmpty(arg))
+                    {
+                        psi.ArgumentList.Add(arg);
+                    }
+                }
                 using var p = Process.Start(psi);
                 p?.WaitForExit(4000);
             }

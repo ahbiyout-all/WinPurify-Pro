@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -93,6 +93,23 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   const [terminateProcesses, setTerminateProcesses] = useState(true);
   const [createSafepoint, setCreateSafepoint] = useState(true);
   const [schedulePendingReboot, setSchedulePendingReboot] = useState(true);
+  const confirmSnapshotRef = useRef<{
+    terminateProcesses: boolean;
+    createSafepoint: boolean;
+    schedulePendingReboot: boolean;
+  } | null>(null);
+  const wasConfirmOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (isConfirmModalOpen && !wasConfirmOpenRef.current) {
+      confirmSnapshotRef.current = {
+        terminateProcesses,
+        createSafepoint,
+        schedulePendingReboot
+      };
+    }
+    wasConfirmOpenRef.current = isConfirmModalOpen;
+  }, [isConfirmModalOpen, terminateProcesses, createSafepoint, schedulePendingReboot]);
   const [inspectedArtifactId, setInspectedArtifactId] = useState<string | null>(null);
   const [isExclusionModalOpen, setIsExclusionModalOpen] = useState(false);
   const [newExPath, setNewExPath] = useState('');
@@ -1026,9 +1043,12 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setTerminateProcesses(true);
-                    setCreateSafepoint(true);
-                    setSchedulePendingReboot(true);
+                    const snap = confirmSnapshotRef.current;
+                    if (snap) {
+                      setTerminateProcesses(snap.terminateProcesses);
+                      setCreateSafepoint(snap.createSafepoint);
+                      setSchedulePendingReboot(snap.schedulePendingReboot);
+                    }
                     onCloseConfirmModal();
                   }}
                   className={`px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}

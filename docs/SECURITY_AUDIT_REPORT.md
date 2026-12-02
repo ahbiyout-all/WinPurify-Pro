@@ -1,8 +1,8 @@
 # 🛡️ WinPurify Pro - 종합 보안 점검 및 아키텍처 강화 보고서
 # (Security Audit & Vulnerability Assessment Report)
 
-> **문서 버전**: `v4.71.3`  
-> **최종 점검 일자**: 2026-11-29  
+> **문서 버전**: `v4.72.2`  
+> **최종 점검 일자**: 2026-12-02  
 > **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`), 원격 에이전트(`RemoteAgentService`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), Electron IPC(`electron-ipc-shared.js`), 웹 개발 서버(`dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
 > **개발 총괄**: AhBiYout  
 > **공식 링크**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
@@ -11,11 +11,11 @@
 
 ## 📌 1. 개요 및 점검 목적 (Executive Summary)
 
-WinPurify Pro(`v4.71.3`)는 PC 양도·초기화를 위한 **이전 사용자 프로필 및 로그인 세션 완전 소거(Clean Handover)** 기능과 사내/작업실 LAN 원격 관제 시스템(**TLS 9874 / HTTP 9870 / UDP 9871**)을 함께 제공합니다. 본 보고서는 인증·키 보관, 원격 명령 검증, 파일시스템 및 자격증명 소거 안전성, 네이티브 C++ 경계 검증, 자동 업데이터 및 인스톨러 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
+WinPurify Pro(`v4.72.2`)는 PC 양도·초기화를 위한 **이전 사용자 프로필 및 로그인 세션 완전 소거(Clean Handover)** 기능과 사내/작업실 LAN 원격 관제 시스템(**TLS 9874 / HTTP 9870 / UDP 9871**)을 함께 제공합니다. 본 보고서는 인증·키 보관, 원격 명령 검증, 파일시스템 및 자격증명 소거 안전성, 네이티브 C++ 경계 검증, 자동 업데이터 및 인스톨러 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
 
 ---
 
-## 🔍 2. 핵심 보안 통제 및 조치 내역 (v4.69.0 ~ v4.71.3)
+## 🔍 2. 핵심 보안 통제 및 조치 내역 (v4.69.0 ~ v4.72.2)
 
 ### ✅ 1. 클러스터 키 암호화 볼트 및 평문 비밀키 전송 전면 차단
 - **적용 위치**: `Services/ClusterSecurityVault.cs`, `Services/RemoteAuthValidator.cs`, `electron-ipc-shared.js`, `src/securityVault.ts`
@@ -40,24 +40,26 @@ WinPurify Pro(`v4.71.3`)는 PC 양도·초기화를 위한 **이전 사용자 �
   - Nonce 재생 방지 캐시 보존 주기를 시계 허용 오차(300초)보다 긴 360초로 확장했습니다.
   - CORS `Origin` 검사 시 부분 문자열(`Contains("localhost")`) 대신 `Uri.TryCreate` 기반 정밀 루프백 호스트 검증(`IsAllowedLoopbackOrigin`)을 적용하고, HTTP `HttpListener` 수신 본문을 2MB로 제한(`413 Payload Too Large`)했습니다.
 
-### ✅ 4. OS 자격증명 `CredFree` 예외 안전성 & 무셸(Shell-Free) 실행 (`v4.71.3` 강화)
+### ✅ 4. OS 자격증명 `CredFree` 예외 안전성 & 100% 무셸(Shell-Free) 실행 (`v4.72.1` 강화)
 - **적용 위치**: `Services/FreshHandoverService.cs`, `Services/AccountCredentialPurgeService.cs`, `Services/LiveSafepointService.cs`, `Services/RemoteAgentService.cs`
 - **구현 내용**:
   - `AccountCredentialPurgeService`의 `CredEnumerateW` 네이티브 포인터 해제를 `try/finally`로 보장해 예외 발생 시에도 `CredFree`가 누락되지 않도록 했으며, 열거와 삭제(`CredDeleteW`)를 2단계로 분리했습니다.
-  - `LiveSafepointService`의 `reg.exe import/export` 호출을 문자열 보간(`Arguments`)에서 `ProcessStartInfo.ArgumentList` 직접 인자 전달 방식으로 전환했습니다.
+  - `v4.72.1`에서 `AccountCredentialPurgeService`의 잔여 `cmd.exe /c` 호출(`SafeExecuteCli`)을 전면 제거하고, `ProcessStartInfo.ArgumentList` 직접 인자 전달(`RunDirectProcess`) 및 .NET 직접 API(Teams `LocalCache`, Steam `ssfn*`, `.ssh/id_*`)로 전환했습니다.
+  - `LiveSafepointService`는 비동기 파이프 드레인 + 35초 프로세스 트리 타임아웃 가드 및 `reg.exe import/export` `ArgumentList` 직접 인자 전달 방식으로 동작합니다.
   - 원격 `/browser-factory-reset` 및 `/zero-trace-reset`에서도 `cmd.exe /c` 셸 실행 없이 직접 API 및 `ArgumentList`를 사용하며, SID 정리는 정규식(`^S-1-5-21-\d+(-\d+)+$`) 검증을 거칩니다.
 
-### ✅ 5. 자기 보호(`IsPathProtected`), NTFS Junction 차단 및 재부팅 예약 가드
-- **적용 위치**: `Services/FreshHandoverService.cs`, `Services/HandoverPolicyService.cs`, `electron-ipc-shared.js`
+### ✅ 5. 자기 보호(`IsPathProtected`), NTFS Junction 차단, 바로가기 스코프 및 재부팅 예약 가드 (`v4.72.2` 강화)
+- **적용 위치**: `Services/FreshHandoverService.cs`, `Services/HandoverPolicyService.cs`, `electron-ipc-shared.js`, `installer.iss`
 - **구현 내용**:
-  - C# 및 Electron 소거 엔진 모두 현재 `WinPurify Pro` 실행 디렉터리, `%ProgramData%\WinPurifyPro`, `ProgramData`, `userData`, 드라이브 루트(`C:\`, `/`), `Windows`, `ProgramFiles`, `ProgramFiles(x86)`, 시스템 보호 프로필(`Public`, `Default`, `Default User`, `All Users`, `defaultuser0`, `WDAGUtilityAccount`) 및 현재 로그인 사용자 홈 루트 자체 삭제를 차단합니다.
-  - C# `IsReparsePointPath` 및 Electron `fs.lstatSync().isSymbolicLink()` 검사로 NTFS Junction 및 심볼릭 링크 내부로 재귀 탐색/삭제하지 않도록 방어합니다.
-  - 잠금 파일은 하위 파일 먼저·상위 폴더 나중의 상향식 순서로 `PendingFileRenameOperations`에 등록합니다.
+  - C# 및 Electron 소거 엔진 모두 현재 `WinPurify Pro` 실행 디렉터리, `%ProgramData%\WinPurifyPro`, `ProgramData`, `userData`, 동적 시스템 드라이브 루트(`%SystemDrive%\`, `/`), `Windows`, `ProgramFiles`, `ProgramFiles(x86)`, 시스템 보호 프로필(`Public`, `Default`, `Default User`, `All Users`, `defaultuser0`, `WDAGUtilityAccount`) 및 현재 로그인 사용자 홈 루트 자체 삭제를 차단합니다.
+  - `v4.72.0`~`v4.72.2`에서 공유 위치(`Public\Desktop`, `ProgramData\...\Programs`) 바로가기 정리 시 `WinPurify` 자기 보호, `os-shortcuts-cleanup`·브라우저 토큰·삭제 프로필 루트 기준 스코프 가드(`includeGlobalPwaAndUrlSweep`) 및 공유 `.url` HTTP/고립 아이콘 필터를 적용해 정상 사용자 바로가기/게임 링크 오삭제를 차단했습니다.
+  - C# `IsReparsePointPath`, Electron `isSymbolicLink()` 및 Native C++ `FILE_ATTRIBUTE_REPARSE_POINT` 검사로 NTFS Junction 및 심볼릭 링크 내부로 재귀 탐색/삭제하지 않도록 방어합니다.
+  - 잠금 파일은 하위 파일 먼저·상위 폴더 나중의 상향식 순서로 `PendingFileRenameOperations`에 등록하며, `installer.iss` 서비스 제어는 `{sys}\sc.exe` 명시 경로를 사용합니다.
 
-### ✅ 6. Native C++ DLL 경계 검증, 상수 시간 HMAC 폴백 & 자동 업데이트 URL Allowlist (`v4.71.3` 강화)
+### ✅ 6. Native C++ DLL 경계·타임아웃 검증, 상수 시간 HMAC 폴백 & 자동 업데이트 URL Allowlist (`v4.72.2` 강화)
 - **적용 위치**: `main.cpp`, `Services/NativeEngineService.cs`, `Services/GitHubUpdateService.cs`, `Services/RemoteExecutionAuditService.cs`
 - **구현 내용**:
-  - `main.cpp`의 `VerifyCommanderPayloadNative`에 `strnlen(expectedSignatureHex, 65) != 64` 검사와 `(unsigned char)` 캐스팅을 추가해 짧은 서명 입력 시 메모리 초과 읽기를 원천 차단했습니다.
+  - `main.cpp`의 `VerifyCommanderPayloadNative`에 `strnlen(expectedSignatureHex, 65) != 64` 검사와 `(unsigned char)` 캐스팅을 추가해 짧은 서명 입력 시 메모리 초과 읽기를 원천 차단했고, `ExecuteProcessSilent` 타임아웃 시 `TerminateProcess`로 고아 프로세스를 즉시 회수합니다.
   - `SendMagicPacketNative` 및 C# WOL 폴백에 포트 범위(`1..65535`)와 IPv4 구문(`inet_pton`/`IPAddress.TryParse`) 검증을 추가했고, `CreateNativeRestorePoint` PowerShell 폴백 설명 문자열에서 메타문자(`\r`, `\n`, `"`, `;`, `$`, `` ` ``)를 살균하고 길이를 120자로 제한했습니다.
   - C# HMAC 검증 폴백은 `CryptographicOperations.FixedTimeEquals` 상수 시간 비교로 전환했고, `GitHubUpdateService` 다운로드 URL은 HTTPS + 공식 GitHub 도메인(`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `api.github.com`)만 허용하도록 검증합니다.
 

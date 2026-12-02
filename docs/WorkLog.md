@@ -2,13 +2,49 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.71.3`  
+> **현재 공식 버전**: `v4.72.2`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-02] v4.72.2 2차 자아성찰 심층 감사 · Native C++ 다중 프로필/타임아웃 격리 · 전원/Safepoint 폴백 · ViewModel 종료 가드 & `/docs/` 갱신
+1. **Native C++ 코어 타임아웃/다중 프로필/동적 드라이브 정합성 보강 (`main.cpp`)**:
+   - `ExecuteProcessSilent`에서 `WAIT_TIMEOUT` 시 `TerminateProcess`로 고아 프로세스를 즉시 정리하고 `false` 반환하도록 교정.
+   - `PurifyApplicationSessionTokens` Chrome/Edge가 `Default` 외 `Profile *`, `Guest Profile`, `Local State`까지 Win32 API로 전수 소거하도록 `PurgeChromiumProfilesNative` 도입(정션 차단 가드 포함).
+   - NPKI/GPKI, Steam(`CSIDL_PROGRAM_FILESX86`), `QuerySystemFleetHealthNative` 디스크 조회의 하드코딩 `C:\`를 동적 `GetDynamicSystemDriveW()`로 전환.
+2. **전원 제어 4-Tier, Safepoint, 원격 에이전트 & Electron IPC 하드닝 (`SystemPowerService.cs`, `LiveSafepointService.cs`, `RemoteAgentService.cs`, `electron-ipc-shared.js`, `installer.iss`)**:
+   - `SystemPowerService` Tier 3 PowerShell 실패/타임아웃 시 Tier 4 `runas` 폴백이 정상 이어지도록 `ExitCode == 0` 조건 검사 적용.
+   - `LiveSafepointService.CreateSnapshot` 65초 타임아웃 시 `.Result` 영구 블록 해소, 동적 `$env:SystemDrive` VSS/복원 지점 활성화, `Id.Substring(0, 8)` 길이 가드 적용.
+   - `RemoteAgentService`(`/profile-sync`, `/forensics-wipe`)·`CommanderViewModel.ForensicsTargetDrive` 동적 드라이브 해석, `electron-ipc-shared.js` 공유 `.url` 스코프 가드, `installer.iss` `{sys}\sc.exe` 경로 명시.
+3. **WPF ViewModel 종료 시 디스패처 예외 차단 (`MainViewModel*.cs`, `CommanderViewModel.cs`)**:
+   - `RunOnUiThread` 통합 헬퍼(`HasShutdownStarted`/`HasShutdownFinished` 가드) 적용 및 `ScanAccountTargetsAsync` 예외/동시 실행 보호 추가.
+
+### [2026-12-02] v4.72.1 전수 자아성찰 심층 감사 · 바로가기 스코프/무셸/모달 스냅샷 수정 & `/docs/` 최신화
+1. **클린 인수인계 바로가기 정리 가드 & 셸 검사 정밀화 (`FreshHandoverService.cs`, `electron-ipc-shared.js`)**:
+   - `FindLeftoverShortcutPathsAsync`에 `includeGlobalPwaAndUrlSweep` 분리 가드를 적용해 `os-shortcuts-cleanup` 미선택·프로필 단독 제거 시 정상 사용자 바로가기/PWA가 과잉 정리되지 않도록 수정.
+   - PowerShell `.lnk` 검사에서 `$delRoots`/깨진 경로 검사 누락 제거, 공백 구분 Chromium 플래그(`(?:=|\s+)`)·`IconLocation` 확인, 동적 `$env:SystemDrive\Users\` 경로 및 빈 Jump List 폴더 오탐 제외 적용.
+2. **계정 정화 무셸 전환 & React 모달 스냅샷/상태 보호 (`AccountCredentialPurgeService.cs`, `index.tsx`, `HandoverWorkspace.tsx`, `HandoverFleetModal.tsx`)**:
+   - `AccountCredentialPurgeService`의 `cmd.exe /c`를 `ArgumentList` 기반 `RunDirectProcess` 및 순수 .NET 파일/폴더 삭제로 전면 대체.
+   - `AccountPurgeModal` 취소 시 스냅샷 복원, `HandoverWorkspace` 확인 모달 취소 스냅샷 원복, `HandoverFleetModal` `wasOpenRef` 초기화 가드 적용.
+3. **`/docs/` 및 `README.md` 전면 동기화**:
+   - 아키텍처·보안·모듈·네이티브·블로그·운영 문서 전수를 `v4.72.1` 및 최신 기능(전체 해제 기본값, 조건부 상세 툴팁, 다중 브라우저·바로가기 소거, 모달 복원, 무셸 정화) 기준으로 업데이트.
+
+### [2026-12-01] v4.72.0 브라우저 다중 프로필 완전 소거 · 고립 바로가기 일괄 정리 · 전체 모달 기본값 복원
+1. **브라우저 다중 프로필·계정 메타데이터(`Local State`/`profiles.ini`) 및 백그라운드 잠금 프로세스 트리 완전 소거**.
+2. **`os-shortcuts-cleanup` 고립 바로가기/PWA 정리 및 Win32 `SHChangeNotify` 셸 아이콘 캐시 즉시 갱신**.
+3. **WPF 메인·Central Commander·React/Electron 전체 모달 취소 스냅샷 복원 및 `기본값 복원` 지원**.
+
+### [2026-12-01] v4.71.7 ~ v4.71.9 상세 설명 툴팁 조건부 토글 통합 & 인스톨러 Error 740 승격 실행 보강
+1. **전역 상세 설명 툴팁(`IsDetailTooltipEnabled` / `showDetailTooltips`, 기본값 `false`) 도입 및 전 카드/게이지/Commander 일원화**.
+2. **Inno Setup `postinstall` / `/AUTORUN`에 `Verb: "runas"` + `shellexec` 명시로 UAC Error 740 차단**.
+
+### [2026-11-29] v4.71.4 ~ v4.71.6 Safepoint 행(Hang) 해소 · CI DLL 자동 빌드 · 전체 해제 기본값 · `build_dll.bat` CRLF 수정
+1. **`LiveSafepointService` 비동기 파이프 드레인 + 35초 프로세스 트리 타임아웃으로 Safepoint 무한 대기 교착 해소**.
+2. **GitHub Actions CI `build_dll.bat` 통합, `build_dll.bat` Exit Code 255 수정 및 `.bat`/`.ps1`/`.iss` CRLF 정규화**.
+3. **앱 시작 시 144개 모듈·인수인계·계정정화·원격 노드 기본 선택 전체 해제(`false`) 통일 및 CP949/CLIXML 디코딩·30개 모듈 멱등성 보완**.
 
 ### [2026-11-29] v4.71.3 전수 자아성찰 심층 감사 · 인스톨러/XAML/보안/ViewModel 수정 & 문서 최신화
 1. **인스톨러·빌드·XAML 안정화 (`installer.iss`, `build.bat`, `CommanderApp.xaml`, `MainWindow.xaml`)**:

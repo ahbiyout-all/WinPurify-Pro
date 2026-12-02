@@ -244,7 +244,12 @@ namespace WinPurifyPro.ViewModels
             set { if (_browserResetTarget != value) { _browserResetTarget = value; OnPropertyChanged(); } }
         }
 
-        private string _forensicsTargetDrive = "C:";
+        private static string GetDefaultSystemDrive()
+        {
+            return System.IO.Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "C:";
+        }
+
+        private string _forensicsTargetDrive = GetDefaultSystemDrive();
         public string ForensicsTargetDrive
         {
             get => _forensicsTargetDrive;
@@ -412,7 +417,7 @@ namespace WinPurifyPro.ViewModels
             {
                 SpecialOpCategory = "All";
                 BrowserResetTarget = "all";
-                ForensicsTargetDrive = "C:";
+                ForensicsTargetDrive = GetDefaultSystemDrive();
                 BackupDefaultProfile = true;
                 AccountPurgeScenario = "workplace";
                 TerminateProcessesBeforePurge = true;
@@ -1485,14 +1490,15 @@ namespace WinPurifyPro.ViewModels
                 LoggerService.Instance.LogCommander(msg);
             }
 
-            // 2. UI 실시간 콘솔 갱신
-            var app = System.Windows.Application.Current;
-            string timestamp = DateTime.Now.ToString("HH:mm:ss");
-            string entry = $"[{timestamp}] {msg}";
-
-            if (app?.Dispatcher != null && !app.Dispatcher.CheckAccess())
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
             {
-                app.Dispatcher.BeginInvoke(() =>
+                return;
+            }
+
+            if (!dispatcher.CheckAccess())
+            {
+                dispatcher.BeginInvoke(() =>
                 {
                     CommanderLogs.Insert(0, entry);
                     if (CommanderLogs.Count > 120) CommanderLogs.RemoveAt(CommanderLogs.Count - 1);

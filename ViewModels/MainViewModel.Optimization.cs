@@ -236,11 +236,11 @@ namespace WinPurifyPro.ViewModels
                         task.Status = Models.TaskStatus.Scanned;
                         scanned++;
 
-                        System.Windows.Application.Current?.Dispatcher?.BeginInvoke(() =>
+                        RunOnUiThread(() =>
                         {
                             ProgressValue = scanned;
                             TotalReclaimableBytes = totalBytes;
-                        });
+                        }, asyncDispatch: true);
                     }
                 });
 
@@ -340,7 +340,8 @@ namespace WinPurifyPro.ViewModels
             if (LastSafepoint == null || IsBusy) return;
             IsBusy = true;
             StatusText = "세이프포인트 복원(Undo Rollback) 실행 중...";
-            AddLog($"[Rollback] 스냅샷({LastSafepoint.Id.Substring(0, 8)}) 복원 개시...");
+            string shortSafepointId = LastSafepoint.Id.Length > 8 ? LastSafepoint.Id.Substring(0, 8) : LastSafepoint.Id;
+            AddLog($"[Rollback] 스냅샷({shortSafepointId}) 복원 개시...");
 
             try
             {

@@ -2,7 +2,7 @@
 
 WinPurify Pro 프로젝트의 주요 아키텍처, 클린 환경 인수인계 파이프라인, 원격 관제 규격 및 보안 감사 문서 모음입니다.
 
-> **현재 공식 버전**: `v4.71.3`  
+> **현재 공식 버전**: `v4.72.2`  
 > **앱 정체성**: **Clean Handover & Fresh Environment Suite** (이전 사용자 프로필·앱 데이터·로그인 세션 완전 소거 및 새 사용자 클린 환경 초기화)  
 > **공식 GitHub 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 개발자 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
@@ -46,7 +46,8 @@ WinPurify Pro 프로젝트의 주요 아키텍처, 클린 환경 인수인계 �
 
 ## 🛠️ 주요 하이라이트 기능 (Key Features)
 
-- **새 사용자 클린 환경 인수인계 (`Clean Handover`, 기본 워크스페이스)**: 앱 실행 즉시 이전 Windows 사용자 프로필(`ProfileList` SID + 고립 폴더), 다중 브라우저 프로필, 카카오톡/Discord/Teams/Adobe/Git/NPKI 및 **Cursor·VS Code·GitHub CLI·Docker·Postman·Figma** 세션을 비파괴 자동 탐지하고, **Whitelist 보존 예외 관리**, **잠금 파일 재부팅 예약(`PendingFileRenameOperations`)**, **실시간 4단계 진행률**, **HTML/JSON 검증 인증서 발급**까지 제공.
+- **새 사용자 클린 환경 인수인계 (`Clean Handover`, 기본 워크스페이스)**: 앱 실행 즉시 이전 Windows 사용자 프로필(`ProfileList` SID + 고립 폴더), **Chrome·Edge·Whale·Brave·Firefox 다중 프로필(`Default`/`Profile *`/`Local State`/`profiles.ini`)**, 카카오톡/Discord/Teams/Adobe/Git/NPKI, **Cursor·VS Code·GitHub CLI·Docker·Postman·Figma** 세션 및 **고립 바로가기·PWA 링크(`os-shortcuts-cleanup` + `SHChangeNotify`)**를 비파괴 자동 탐지(초기 전체 해제)하고, **Whitelist 보존 예외 관리**, **잠금 파일 재부팅 예약(`PendingFileRenameOperations`)**, **실시간 4단계 진행률**, **HTML/JSON 검증 인증서 발급**까지 제공.
+- **선택형 상세 툴팁 & 모달 안전 복원 UX**: 앱 시작 시 전체 항목 기본 해제(`false`) 및 상세 설명 툴팁(`IsDetailTooltipEnabled`) 비활성화 상태를 유지하며, 툴팁 활성화 시에만 모든 카드/게이지/Commander 항목에 상세 설명이 표시됩니다. 또한 WPF·React/Electron 전 모달에서 `취소` 시 변경 전 스냅샷 복원 및 `기본값 복원`을 지원합니다.
 - **LAN 일괄 인수인계 오케스트레이션 & 검증 매트릭스 (`HandoverFleetModal`, `Central Commander`)**: ECDSA P-256 TLS 9874 + TOFU 피닝, DPAPI/`safeStorage` 키 금고, 6자리 PIN 페어링, Challenge Nonce 서명으로 작업실 다중 PC 클린 인수인계를 동시 배포하고 PC별 검증 상태(`통과` / `재부팅 대기`)를 수집.
 - **단일 진실 원천(`modules.manifest.json`) 기반 144개 + 사용자 동적 모듈**: C# WPF / Electron / React UI가 동일한 JSON 매니페스트를 공유하며 4중 실행 Failover(Native DLL ➡️ Fast CLI ➡️ Embedded PS ➡️ Fallback) 제공.
-- **실시간 Live Safepoint & 시스템 트레이**: 소거 직전 `.reg` 스냅샷 백업 및 1-Click 롤백, `Shell_NotifyIconW` 기반 진행률 툴팁 및 토스트 알림.
+- **실시간 Live Safepoint & 시스템 트레이**: 소거 직전 비동기 `.reg`/VSS 스냅샷 백업(35초 프로세스 트리 타임아웃 가드) 및 1-Click 롤백, `Shell_NotifyIconW` 기반 진행률 툴팁 및 토스트 알림.

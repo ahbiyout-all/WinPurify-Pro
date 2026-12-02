@@ -1,13 +1,13 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.71.3  
-> **생성 일자**: 2026-11-29  
+> **최신 버전**: v4.72.2  
+> **생성 일자**: 2026-12-02  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.71.3 - Zero-Trust TLS 1.3 원격 관제 보안 강화, 144개 정밀 최적화 모듈, Clean Handover 초기화 및 인스톨러 UAC/네이티브 무결성 전면 개선
+WinPurify Pro v4.72.2 - Clean Handover 다중 브라우저·바로가기 완전 소거, 선택형 상세 툴팁, 전 모달 기본값 복원 및 Zero-Trust TLS 1.3 원격 관제
 
 ---
 
@@ -17,13 +17,23 @@ WinPurify Pro v4.71.3 - Zero-Trust TLS 1.3 원격 관제 보안 강화, 144개 �
 
 .NET 런타임 가비지 컬렉션(GC) 지연과 PowerShell 실행 오버헤드를 극복하기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, 기존 C# 관리 코드 대비 최대 15배 빠른 커널 레벨 디렉토리/레지스트리 탐색 속도를 제공합니다.
 
-특히 최신 **v4.71.3**에서는 원격 관제 TLS 1.2/1.3(`:9874`) 채널과 DPAPI 키 볼트 기반 Zero-Trust 인증 모델에 **필수 1회용 Nonce 및 헤더/본문 바인딩 검증, 정밀 루프백 CORS 검증, 2MB 페이로드 상한, C++ 네이티브 경계·입력 살균, 비동기 UI 잠금 방지(`try/finally`), Inno Setup UAC `shellexec` 실행 보정 및 TCP 9874 방화벽 규칙 자동화**를 전면 반영하였습니다.
+특히 최신 **v4.72.2**에서는 새 사용자 환경 초기화(Clean Handover) 시 **Chrome·Edge·Whale·Brave·Firefox 다중 프로필·`Local State`·백그라운드 잠금 프로세스 트리 완전 소거, Native C++ `PurgeChromiumProfilesNative` 및 타임아웃 고아 프로세스 회수, 스코프 보호 고립 바로가기 정리(`os-shortcuts-cleanup` + `SHChangeNotify`), 동적 시스템 드라이브 지원, 전 모달 스냅샷 복원·`기본값 복원` 및 100% 무셸(`ArgumentList`) 통합 계정 정화**까지 전면 완성하였습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.71.3 주요 신규 기능 및 개선 하이라이트
+### ✨ v4.72.2 주요 신규 기능 및 개선 하이라이트
+* **🌐 브라우저 다중 프로필·계정 메타데이터·고립 바로가기 완전 소거 (`FreshHandoverService`, `electron-ipc-shared.js`)**:
+  * Chrome/Edge/Whale/Brave의 `Default`, `Profile *`, `Guest Profile`, `User Data\Local State`, `Web Applications`, `PreferenceMACs` 및 Firefox `profiles.ini`/`installs.ini`까지 정밀 탐지·소거하고 백그라운드 잠금 프로세스를 트리 단위로 선종료합니다.
+  * `os-shortcuts-cleanup` 영역 및 `includeGlobalPwaAndUrlSweep` 스코프 가드로 바탕화면·공용 바탕화면·시작 메뉴·작업 표시줄의 고립 `.lnk`/`.url`/PWA 바로가기를 안전하게 정리한 뒤 `SHChangeNotify`로 아이콘 캐시를 즉시 갱신합니다.
+* **🔄 전체 해제 시작 · 선택형 상세 툴팁 · 전 모달 스냅샷 복원 (`MainWindow.xaml`, `CommanderMainWindow.xaml`, `index.tsx`)**:
+  * 앱 시작 시 144개 모듈·인수인계·계정정화·원격 노드 기본 선택을 모두 해제 상태로 통일해 안전성을 높였습니다.
+  * 상단 `💬 상세 설명 툴팁` 토글 활성화 시에만 전 영역 카드/게이지/Commander 항목의 상세 설명 툴팁을 표시하며, WPF·Commander·React/Electron 전 모달에 취소 시 변경 전 스냅샷 복원 및 `기본값 복원` 버튼을 적용했습니다.
+* **🔒 100% 무셸(Shell-Free) 통합 계정 정화 & Safepoint 행(Hang) 해소 (`AccountCredentialPurgeService`, `LiveSafepointService`)**:
+  * 잔여 `cmd.exe /c` 호출을 `ProcessStartInfo.ArgumentList` 직접 실행 및 .NET API로 전면 전환하고, Safepoint 스냅샷 생성에 비동기 파이프 드레인 + 35초 타임아웃 가드를 도입했습니다.
+* **🛠️ GitHub Actions `build_dll.bat` 네이티브 DLL 자동 빌드 & 인스톨러 UAC Error 740 해결**:
+  * CRLF 정규화 및 `vswhere.exe` 파이프라인으로 `PurifyEngineCore.dll`이 릴리스에 자동 포함되며, Inno Setup `Verb: "runas"` + `shellexec`로 설치 직후 관리자 실행 오류(Error 740)를 차단했습니다.
 * **🔒 Zero-Trust 원격 관제 보안 전면 강화 (`RemoteAuthValidator`, `RemoteTlsServer`, `RemoteAgentService`)**:
   * `TLS 1.2/1.3 (:9874)` + `DPAPI/safeStorage` 256-bit 키 금고 + 6자리 1회용 PIN 페어링 적용 및 평문 `SecretKey` 완전 차단.
   * 모든 서명 요청에 필수 `X-WinPurify-Nonce`(≥8자)·헤더/본문 Timestamp/Nonce 일치 검증, 360초 리플레이 캐시, 정밀 루프백 CORS 검증 및 2MB HTTP 바디 상한 적용.
@@ -98,11 +108,11 @@ WinPurify Pro v4.71.3 - Zero-Trust TLS 1.3 원격 관제 보안 강화, 144개 �
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.71.3`
-* **어셈블리 버전**: `4.71.3.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.71.3)
+* **공식 애플리케이션 버전**: `v4.72.2`
+* **어셈블리 버전**: `4.72.2.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.72.2)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File)
-* **릴리스 일자**: 2026년 11월 29일
+* **릴리스 일자**: 2026년 12월 02일
 
 ---
 
@@ -128,6 +138,11 @@ WinPurify Pro v4.71.3 - Zero-Trust TLS 1.3 원격 관제 보안 강화, 144개 �
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.72.2 (2026-12-02)**: 2차 심층 감사 수정 (Native C++ `ExecuteProcessSilent` 타임아웃 회수·다중 Chromium 프로필 소거·동적 드라이브 해석, `SystemPowerService` Tier 3 종료 코드 검증, `LiveSafepointService` 타임아웃/동적 드라이브/길이 가드, ViewModel UI 종료 가드, 공유 `.url` 스코프 가드, `installer.iss` `{sys}\sc.exe` 명시).
+* **v4.72.1 (2026-12-02)**: 심층 감사 수정 (고립 바로가기 `includeGlobalPwaAndUrlSweep` 스코프 가드·`IconLocation` 검사·동적 `SystemDrive`, `AccountCredentialPurgeService` 100% 무셸 전환, React 전 모달 스냅샷 복원/초기화 가드, `/docs/` 전면 최신화).
+* **v4.72.0 (2026-12-01)**: 브라우저 다중 프로필·`Local State`·잠금 프로세스 트리 완전 소거, `os-shortcuts-cleanup`·`SHChangeNotify` 및 WPF·Commander·React 전 모달 기본값 복원/취소 롤백 도입.
+* **v4.71.7 ~ v4.71.9 (2026-12-01)**: 전 영역 카드·게이지·Commander `IsDetailTooltipEnabled` 조건부 상세 설명 툴팁 토글 통일 및 Inno Setup `Verb: "runas"` UAC Error 740 해결.
+* **v4.71.4 ~ v4.71.6 (2026-11-29)**: `LiveSafepointService` 35초 비동기 파이프 드레인 타임아웃, `build_dll.bat` CI CRLF/자동 빌드, 앱 시작 시 전체 체크박스 기본 해제(`false`) 및 30개 모듈 멱등성 보완.
 * **v4.71.3 (2026-11-29)**: 전방위 보안·안정성 심층 감사 반영 (원격 Nonce/Challenge 바인딩·루프백 CORS·2MB 상한·GitHub HTTPS 제한·네이티브 OOB/IP/문자열 살균·ViewModel `try/finally`·인스톨러 UAC `shellexec` 및 TCP 9874 방화벽 규칙·144모듈 표기 통일).
 * **v4.71.2 (2026-11-28)**: Clean Handover 다중 사용자·브라우저 프로필 소거 고도화, Re-scan 무결성 검증 및 Electron IPC 연동 강화.
 * **v4.63.3 (2026-11-01)**: 원격 관제 REST API 동적 시계 오차 보정(`_clientClockOffsets`) 및 HTTP 401 5대 실패 사유 진단 로깅.

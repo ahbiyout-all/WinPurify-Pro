@@ -66,15 +66,22 @@ static bool ExecuteProcessSilent(const std::wstring& applicationPath, const std:
         return false;
     }
 
-    WaitForSingleObject(pi.hProcess, timeoutMs);
+    DWORD waitRes = WaitForSingleObject(pi.hProcess, timeoutMs);
+    if (waitRes == WAIT_TIMEOUT) {
+        TerminateProcess(pi.hProcess, 1);
+        WaitForSingleObject(pi.hProcess, 500);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        return false;
+    }
 
-    DWORD exitCode = 0;
+    DWORD exitCode = 1;
     GetExitCodeProcess(pi.hProcess, &exitCode);
 
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
 
-    return (exitCode == 0);
+    return (waitRes == WAIT_OBJECT_0 && exitCode == 0);
 }
 
 // Internal Helper: Enable Windows NT Privilege (SeDebugPrivilege, SeBackupPrivilege, SeRestorePrivilege, etc.)
@@ -1098,18 +1105,129 @@ extern "C" {
         return deletedCount;
     }
 
+    static std::wstring GetDynamicSystemDriveW() {
+        wchar_t buf[MAX_PATH] = {0};
+        DWORD len = GetEnvironmentVariableW(L"SystemDrive", buf, MAX_PATH);
+        if (len >= 2 && len < MAX_PATH && buf[1] == L':') {
+            return std::wstring(buf, 2);
+        }
+        if (GetWindowsDirectoryW(buf, MAX_PATH) >= 2 && buf[1] == L':') {
+            return std::wstring(buf, 2);
+        }
+        return L"C:";
+    }
+
+    static bool DeleteDirectoryRecursiveNative(const std::wstring& dirPath) {
+        DWORD attrs = GetFileAttributesW(dirPath.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES) return false;
+        if (attrs & FILE_ATTRIBUTE_REPARSE_POINT) return false; // Never traverse NTFS junctions/symlinks
+
+        WIN32_FIND_DATAW fd;
+        HANDLE hFind = FindFirstFileW((dirPath + L"\\*").c_str(), &fd);
+        if (hFind != INVALID_HANDLE_VALUE) {
+            do {
+                if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+                std::wstring child = dirPath + L"\\" + fd.cFileName;
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                    DeleteDirectoryRecursiveNative(child);
+                } else {
+                    SetFileAttributesW(child.c_str(), FILE_ATTRIBUTE_NORMAL);
+                    DeleteFileW(child.c_str());
+                }
+            } while (FindNextFileW(hFind, &fd));
+            FindClose(hFind);
+        }
+        SetFileAttributesW(dirPath.c_str(), FILE_ATTRIBUTE_NORMAL);
+        return RemoveDirectoryW(dirPath.c_str()) != FALSE;
+    }
+
+    static int DeleteFilesByPatternNative(const std::wstring& dirPath, const std::wstring& pattern) {
+        int removed = 0;
+        WIN32_FIND_DATAW fd;
+        HANDLE hFind = FindFirstFileW((dirPath + L"\\" + pattern).c_str(), &fd);
+        if (hFind != INVALID_HANDLE_VALUE) {
+            do {
+                if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+                if (fd.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) continue;
+                std::wstring file = dirPath + L"\\" + fd.cFileName;
+                SetFileAttributesW(file.c_str(), FILE_ATTRIBUTE_NORMAL);
+                if (DeleteFileW(file.c_str())) removed++;
+            } while (FindNextFileW(hFind, &fd));
+            FindClose(hFind);
+        }
+        return removed;
+    }
+
+    static bool IsChromiumProfileFolderName(const wchar_t* name) {
+        if (!name) return false;
+        if (_wcsicmp(name, L"Default") == 0 ||
+            _wcsicmp(name, L"Guest Profile") == 0 ||
+            _wcsicmp(name, L"System Profile") == 0) {
+            return true;
+        }
+        return _wcsnicmp(name, L"Profile ", 8) == 0 || _wcsnicmp(name, L"Person ", 7) == 0;
+    }
+
+    static int PurgeChromiumProfilesNative(const std::wstring& userDataDir) {
+        DWORD attrs = GetFileAttributesW(userDataDir.c_str());
+        if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY) || (attrs & FILE_ATTRIBUTE_REPARSE_POINT)) {
+            return 0;
+        }
+        int cleaned = 0;
+
+        // Clear root Chromium account/profile registry metadata
+        const wchar_t* rootFiles[] = { L"Local State", L"First Run", L"Last Version", L"Account Web Data", L"Account Web Data-journal" };
+        for (const auto* rf : rootFiles) {
+            std::wstring p = userDataDir + L"\\" + rf;
+            if (GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES) {
+                SetFileAttributesW(p.c_str(), FILE_ATTRIBUTE_NORMAL);
+                if (DeleteFileW(p.c_str())) cleaned++;
+            }
+        }
+
+        WIN32_FIND_DATAW fd;
+        HANDLE hFind = FindFirstFileW((userDataDir + L"\\*").c_str(), &fd);
+        if (hFind != INVALID_FILE_VALUE) {
+            do {
+                if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+                if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+                if (!IsChromiumProfileFolderName(fd.cFileName)) continue;
+
+                std::wstring profDir = userDataDir + L"\\" + fd.cFileName;
+                cleaned += DeleteFilesByPatternNative(profDir + L"\\Network", L"Cookies*");
+                cleaned += DeleteFilesByPatternNative(profDir, L"Cookies*");
+                cleaned += DeleteFilesByPatternNative(profDir, L"Login Data*");
+                cleaned += DeleteFilesByPatternNative(profDir, L"Web Data*");
+                cleaned += DeleteFilesByPatternNative(profDir, L"Token Service*");
+                cleaned += DeleteFilesByPatternNative(profDir, L"Accounts*");
+                if (DeleteDirectoryRecursiveNative(profDir + L"\\Sessions")) cleaned++;
+                if (DeleteDirectoryRecursiveNative(profDir + L"\\Session Storage")) cleaned++;
+                if (DeleteDirectoryRecursiveNative(profDir + L"\\Local Storage")) cleaned++;
+            } while (FindNextFileW(hFind, &fd));
+            FindClose(hFind);
+        }
+        return cleaned > 0 ? 1 : 0;
+    }
+
     __declspec(dllexport) int __cdecl PurifyApplicationSessionTokens(int appType) {
         if (!g_IsEngineInitialized.load()) InitializeEngine();
 
         wchar_t localAppData[MAX_PATH] = {0};
         wchar_t appData[MAX_PATH] = {0};
         wchar_t commonProgramFiles[MAX_PATH] = {0};
+        wchar_t programFilesX86[MAX_PATH] = {0};
         wchar_t userProfile[MAX_PATH] = {0};
 
         SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, localAppData);
         SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, appData);
         SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES_COMMONX86, NULL, 0, commonProgramFiles);
+        if (FAILED(SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILESX86, NULL, 0, programFilesX86)) || programFilesX86[0] == L'\0') {
+            std::wstring fallbackX86 = GetDynamicSystemDriveW() + L"\\Program Files (x86)";
+            wcsncpy_s(programFilesX86, MAX_PATH, fallbackX86.c_str(), _TRUNCATE);
+        }
         SHGetFolderPathW(NULL, CSIDL_PROFILE, NULL, 0, userProfile);
+        std::wstring sysDrive = GetDynamicSystemDriveW();
 
         int result = 0;
 
@@ -1147,27 +1265,13 @@ extern "C" {
                 break;
             }
             case 4: {
-                // Microsoft Edge Session & Cookies & Account Token
-                std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Microsoft\\Edge\\User Data\\Default\\Network\\Cookies*\" >nul 2>&1 & ";
-                cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Microsoft\\Edge\\User Data\\Default\\Login Data*\" >nul 2>&1 & ";
-                cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Microsoft\\Edge\\User Data\\Default\\Web Data*\" >nul 2>&1 & ";
-                cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Microsoft\\Edge\\User Data\\Default\\Token Service*\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Microsoft\\Edge\\User Data\\Default\\Sessions\" >nul 2>&1";
-                bool ok = ExecuteProcessSilent(L"", cmd, 6000);
-                result = ok ? 1 : 0;
+                // Microsoft Edge Multi-Profile Session, Cookies, Account Tokens & Local State
+                result = PurgeChromiumProfilesNative(std::wstring(localAppData) + L"\\Microsoft\\Edge\\User Data");
                 break;
             }
             case 5: {
-                // Google Chrome Session & Cookies & Account Token
-                std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Google\\Chrome\\User Data\\Default\\Network\\Cookies*\" >nul 2>&1 & ";
-                cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Google\\Chrome\\User Data\\Default\\Login Data*\" >nul 2>&1 & ";
-                cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Google\\Chrome\\User Data\\Default\\Web Data*\" >nul 2>&1 & ";
-                cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Google\\Chrome\\User Data\\Default\\Accounts*\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Google\\Chrome\\User Data\\Default\\Sessions\" >nul 2>&1";
-                bool ok = ExecuteProcessSilent(L"", cmd, 6000);
-                result = ok ? 1 : 0;
+                // Google Chrome Multi-Profile Session, Cookies, Account Tokens & Local State
+                result = PurgeChromiumProfilesNative(std::wstring(localAppData) + L"\\Google\\Chrome\\User Data");
                 break;
             }
             case 6: {
@@ -1229,8 +1333,8 @@ extern "C" {
                 std::wstring cmd = L"cmd.exe /c ";
                 cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\AppData\\LocalLow\\NPKI\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\AppData\\LocalLow\\GPKI\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"C:\\NPKI\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"C:\\GPKI\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + sysDrive + L"\\NPKI\" >nul 2>&1 & ";
+                cmd += L"rd /s /q \"" + sysDrive + L"\\GPKI\" >nul 2>&1";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -1248,9 +1352,10 @@ extern "C" {
             }
             case 14: {
                 // Gaming: Steam, Riot Games, Epic Games
+                std::wstring steamRoot = std::wstring(programFilesX86) + L"\\Steam";
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"del /f /q \"C:\\Program Files (x86)\\Steam\\config\\loginusers.vdf\" >nul 2>&1 & ";
-                cmd += L"del /f /q \"C:\\Program Files (x86)\\Steam\\ssfn*\" >nul 2>&1 & ";
+                cmd += L"del /f /q \"" + steamRoot + L"\\config\\loginusers.vdf\" >nul 2>&1 & ";
+                cmd += L"del /f /q \"" + steamRoot + L"\\ssfn*\" >nul 2>&1 & ";
                 cmd += L"reg delete \"HKCU\\Software\\Valve\\Steam\" /v \"AutoLoginUser\" /f >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Riot Games\\Riot Client\\Data\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\EpicGamesLauncher\\Saved\\Config\" >nul 2>&1";
@@ -1571,7 +1676,8 @@ extern "C" {
 
         if (outFreeDiskBytes) {
             ULARGE_INTEGER freeBytes, totalBytes, totalFreeBytes;
-            if (GetDiskFreeSpaceExW(L"C:\\", &freeBytes, &totalBytes, &totalFreeBytes)) {
+            std::wstring sysRoot = GetDynamicSystemDriveW() + L"\\";
+            if (GetDiskFreeSpaceExW(sysRoot.c_str(), &freeBytes, &totalBytes, &totalFreeBytes)) {
                 *outFreeDiskBytes = (INT64)freeBytes.QuadPart;
             }
         }
