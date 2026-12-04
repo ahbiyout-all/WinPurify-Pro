@@ -1,13 +1,13 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.72.2  
-> **생성 일자**: 2026-12-02  
+> **최신 버전**: v4.74.0  
+> **생성 일자**: 2026-12-04  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.72.2 - Clean Handover 다중 브라우저·바로가기 완전 소거, 선택형 상세 툴팁, 전 모달 기본값 복원 및 Zero-Trust TLS 1.3 원격 관제
+WinPurify Pro v4.74.0 - Clean Handover 4대 영역 고도화(드라이런·세이프포인트·OS 환경 초기화·새 계정 전환 마법사·SHA-256 인증서), 사용자 확인 셀프 업데이트 & Zero-Trust TLS 1.3 원격 관제
 
 ---
 
@@ -17,13 +17,20 @@ WinPurify Pro v4.72.2 - Clean Handover 다중 브라우저·바로가기 완전 
 
 .NET 런타임 가비지 컬렉션(GC) 지연과 PowerShell 실행 오버헤드를 극복하기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, 기존 C# 관리 코드 대비 최대 15배 빠른 커널 레벨 디렉토리/레지스트리 탐색 속도를 제공합니다.
 
-특히 최신 **v4.72.2**에서는 새 사용자 환경 초기화(Clean Handover) 시 **Chrome·Edge·Whale·Brave·Firefox 다중 프로필·`Local State`·백그라운드 잠금 프로세스 트리 완전 소거, Native C++ `PurgeChromiumProfilesNative` 및 타임아웃 고아 프로세스 회수, 스코프 보호 고립 바로가기 정리(`os-shortcuts-cleanup` + `SHChangeNotify`), 동적 시스템 드라이브 지원, 전 모달 스냅샷 복원·`기본값 복원` 및 100% 무셸(`ArgumentList`) 통합 계정 정화**까지 전면 완성하였습니다.
+특히 최신 **v4.74.0**에서는 **새 사용자 클린 환경 인수인계 4대 영역 전면 강화(현재 계정 보존 원칙 · 3단계 새 로컬 계정 안전 전환 마법사 · OS 작업표시줄/자동실행/활동기록/Wi-Fi 초기화 · 사전 드라이런 미리보기 & Live SafePoint 게이트 · SHA-256 검증 인증서 & Fleet CSV/HTML 감사 리포트)**를 WPF 데스크톱과 Electron/React 콘솔 양쪽에 완벽 동기화하였습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.72.2 주요 신규 기능 및 개선 하이라이트
+### ✨ v4.74.0 주요 신규 기능 및 개선 하이라이트
+* **🧹 Clean Handover 4대 영역 고도화 (`OsEnvironment`, 드라이런 & Live SafePoint, 새 계정 전환 마법사, SHA-256 감사)**:
+  * 현재 로그인 계정은 안전하게 보존하면서 시작프로그램(`Run/RunOnce` 자기보호 제외)·작업표시줄(`Taskband`)·시작메뉴(`CloudStore`)·활동 타임라인·알림 DB·클립보드 및 Wi-Fi/RDP/.pbk 프로파일(`IncludeWlanReset` 안전 토글)까지 일괄 초기화합니다.
+  * 실행 전 **무삭제 사전 드라이런(Dry-Run) 시뮬레이션 모달**에서 소거 예정/보존 보호 목록과 실행 중 잠금 프로세스를 미리 검증하고 **Live SafePoint 백업** 후 실행하며, Step 4 검증 시 **SHA-256 `VerificationDigest` 인증서** 및 원격 **Fleet `DryRunOnly` · CSV/HTML 감사 리포트**를 생성합니다.
+  * 3단계 **새 사용자 계정 생성 및 안전 전환 마법사**는 암호 비저장·비로깅·무셸(`net.exe`) 방식으로 새 표준/관리자 계정을 준비하고 `logoff.exe`로 즉시 전환합니다.
+* **🔄 사용자 확인 기반 셀프 업데이트 & 무결성 검증 파이프라인 (`GitHubUpdateService`, `installer.iss`, `electron-ipc-shared.js`)**:
+  * 릴리스에 실제 `.exe` 인스톨러 자산(`hasInstallerAsset`)이 있을 때만 자동 설치를 허용하고, 2단계 사용자 확인 및 `업데이트 완료 후 앱 자동 재실행` 옵션을 제공합니다.
+  * GitHub 공식 도메인 HTTPS 검증·`3xx` 리다이렉트 검증·PE(`MZ`) 헤더·SHA-256 해시 검증 후 무소음 교체(`/SELFUPDATE=1`)를 수행하며, 트레이 종료 가드(`_isDisposed`) 해제 및 `Sleep(1500)` 대기로 파일 잠금 없이 깔끔히 전환됩니다.
 * **🌐 브라우저 다중 프로필·계정 메타데이터·고립 바로가기 완전 소거 (`FreshHandoverService`, `electron-ipc-shared.js`)**:
   * Chrome/Edge/Whale/Brave의 `Default`, `Profile *`, `Guest Profile`, `User Data\Local State`, `Web Applications`, `PreferenceMACs` 및 Firefox `profiles.ini`/`installs.ini`까지 정밀 탐지·소거하고 백그라운드 잠금 프로세스를 트리 단위로 선종료합니다.
   * `os-shortcuts-cleanup` 영역 및 `includeGlobalPwaAndUrlSweep` 스코프 가드로 바탕화면·공용 바탕화면·시작 메뉴·작업 표시줄의 고립 `.lnk`/`.url`/PWA 바로가기를 안전하게 정리한 뒤 `SHChangeNotify`로 아이콘 캐시를 즉시 갱신합니다.
@@ -108,11 +115,11 @@ WinPurify Pro v4.72.2 - Clean Handover 다중 브라우저·바로가기 완전 
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.72.2`
-* **어셈블리 버전**: `4.72.2.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.72.2)
+* **공식 애플리케이션 버전**: `v4.74.0`
+* **어셈블리 버전**: `4.74.0.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.74.0)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File)
-* **릴리스 일자**: 2026년 12월 02일
+* **릴리스 일자**: 2026년 12월 04일
 
 ---
 
@@ -138,6 +145,10 @@ WinPurify Pro v4.72.2 - Clean Handover 다중 브라우저·바로가기 완전 
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.74.0 (2026-12-04)**: Clean Handover 4대 영역 고도화 (WPF+Electron/React 동기화 — `OsEnvironment` 작업표시줄/자동실행/활동기록/클립보드 초기화, Wi-Fi/RDP `IncludeWlanReset` 안전 토글, 무셸 3단계 새 로컬 계정 전환 마법사, 사전 드라이런 미리보기 & Live SafePoint 게이트, SHA-256 인증 다이제스트 & 원격 Fleet `DryRunOnly`·CSV/HTML 감사 리포트).
+* **v4.73.2 (2026-12-03)**: 3차 심층 감사 수정 (트레이 `CloseToTray` 종료 차단 `_isDisposed` 해제, SemVer `-prerelease`/`+build` 비교 및 다운로드 취소 IOException 처리, Electron `hasInstallerAsset` 자산 게이트·리스너 누수/임시파일 정리·인수 쿼팅 보강, 포터블 `AppEnvironment.IsInstalled` 서비스 등록 격리 및 `{sys}\sc.exe` 절대 경로 호출).
+* **v4.73.0 ~ v4.73.1 (2026-12-02)**: 사용자 확인 기반 셀프 업데이트 아키텍처(WPF/Electron/React — PE/SHA-256 무결성 검증, 무소음 교체 `/SELFUPDATE=1` & `--post-update` 자동 재실행), `MainViewModel.Diagnostics.cs` `CS0246` 컴파일 오류 수정 및 `WinPurifyCommander` 트레이 의존성 분리.
+* **v4.72.3 ~ v4.72.4 (2026-12-02)**: Native C++ `main.cpp` MSVC `C2065`/`C4190` 수정 및 인스톨러 설치 직후 `ShellExecuteEx 코드 2` 파일 검증 근본 수정.
 * **v4.72.2 (2026-12-02)**: 2차 심층 감사 수정 (Native C++ `ExecuteProcessSilent` 타임아웃 회수·다중 Chromium 프로필 소거·동적 드라이브 해석, `SystemPowerService` Tier 3 종료 코드 검증, `LiveSafepointService` 타임아웃/동적 드라이브/길이 가드, ViewModel UI 종료 가드, 공유 `.url` 스코프 가드, `installer.iss` `{sys}\sc.exe` 명시).
 * **v4.72.1 (2026-12-02)**: 심층 감사 수정 (고립 바로가기 `includeGlobalPwaAndUrlSweep` 스코프 가드·`IconLocation` 검사·동적 `SystemDrive`, `AccountCredentialPurgeService` 100% 무셸 전환, React 전 모달 스냅샷 복원/초기화 가드, `/docs/` 전면 최신화).
 * **v4.72.0 (2026-12-01)**: 브라우저 다중 프로필·`Local State`·잠금 프로세스 트리 완전 소거, `os-shortcuts-cleanup`·`SHChangeNotify` 및 WPF·Commander·React 전 모달 기본값 복원/취소 롤백 도입.

@@ -691,15 +691,18 @@
                                           Margin="0,0,8,0"
                                           ToolTip="활성화 시 각 항목에 마우스를 올리면 상세 설명 툴팁이 표시됩니다." />
 
+                            <Button Style="{StaticResource ScanWhiteButton}" Content="🆕 새 계정 마법사" Command="{Binding OpenAccountWizardCommand}" Margin="0,0,8,0"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                    ToolTip="현재 계정을 유지한 채 새 사용자에게 인계할 깨끗한 로컬 계정을 안전하게 생성하고 전환합니다." />
                             <Button Style="{StaticResource ScanWhiteButton}" Content="🛡️ 예외 관리" Command="{Binding OpenHandoverExclusionModalCommand}" Margin="0,0,8,0"
                                     ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                     ToolTip="보존 예외(Whitelist) 목록을 관리하여 특정 앱 세션이나 로컬 폴더를 소거 대상에서 영구 제외합니다." />
-                            <Button Style="{StaticResource ScanWhiteButton}" Content="🔍 환경 다시 스캔" Command="{Binding ScanHandoverCommand}" Margin="0,0,8,0"
+                            <Button Style="{StaticResource ScanWhiteButton}" Content="🔍 다시 스캔" Command="{Binding ScanHandoverCommand}" Margin="0,0,8,0"
                                     ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                     ToolTip="이전 Windows 사용자 프로필, 브라우저 다중 프로필, 메신저/오피스 토큰 및 자격 증명 저장소를 재탐지합니다." />
-                            <Button Style="{StaticResource ActionPrimaryButton}" Background="#E11D48" Content="🧹 새 환경으로 완전 초기화" Command="{Binding OpenHandoverConfirmModalCommand}"
+                            <Button Style="{StaticResource ActionPrimaryButton}" Background="#E11D48" Content="🧹 드라이런 및 클린 초기화" Command="{Binding OpenHandoverConfirmModalCommand}"
                                     ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
-                                    ToolTip="선택된 이전 사용자 프로필, 로그인 세션, 자격 증명 및 개인 폴더를 소거하고 잔여물 검증을 수행합니다." />
+                                    ToolTip="실행 전 드라이런 미리보기 및 세이프포인트 확인 후 선택된 이전 사용자 프로필·세션·OS 환경을 안전하게 초기화합니다." />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -772,23 +775,28 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding HandoverVerificationTitle}" FontWeight="Bold" FontSize="12">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="#4ADE80" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsHandoverCleanVerified}" Value="False">
-                                                    <Setter Property="Foreground" Value="#FBBF24" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <TextBlock Text="{Binding HandoverVerificationMessage}" Foreground="#F8FAFC" FontSize="12" TextWrapping="Wrap" />
-                                <TextBlock Text="{Binding HandoverPendingRebootCount, StringFormat=' ({0}건 예약)'}"
-                                           Visibility="{Binding HasPendingRebootItems, Converter={StaticResource BoolToVis}}"
-                                           Foreground="#FBBF24" FontWeight="Bold" FontSize="11.5" VerticalAlignment="Center" Margin="4,0,0,0" />
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding HandoverVerificationTitle}" FontWeight="Bold" FontSize="12">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="#4ADE80" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsHandoverCleanVerified}" Value="False">
+                                                        <Setter Property="Foreground" Value="#FBBF24" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding HandoverVerificationMessage}" Foreground="#F8FAFC" FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding HandoverPendingRebootCount, StringFormat=' ({0}건 예약)'}"
+                                               Visibility="{Binding HasPendingRebootItems, Converter={StaticResource BoolToVis}}"
+                                               Foreground="#FBBF24" FontWeight="Bold" FontSize="11.5" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding HandoverVerificationDigestShort}"
+                                           Visibility="{Binding HasHandoverDigest, Converter={StaticResource BoolToVis}}"
+                                           FontFamily="Consolas" FontSize="10" Foreground="#94A3B8" Margin="0,3,0,0" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
                                 <Button Content="📄 인증서 저장" Command="{Binding ExportHandoverCertificateCommand}"
@@ -910,10 +918,15 @@
                                                 Foreground="{Binding HandoverDomainFilter, Converter={StaticResource HandoverFilterFg}, ConverterParameter=AppSession}"
                                                 BorderBrush="{Binding HandoverDomainFilter, Converter={StaticResource HandoverFilterBorder}, ConverterParameter=AppSession}"
                                                 Padding="7,3" FontSize="10.5" />
-                                        <Button Content="자격증명" Command="{Binding SetHandoverDomainFilterCommand}" CommandParameter="CredentialAndNetwork" Style="{StaticResource PresetButton}"
+                                        <Button Content="자격·네트워크" Command="{Binding SetHandoverDomainFilterCommand}" CommandParameter="CredentialAndNetwork" Style="{StaticResource PresetButton}"
                                                 Background="{Binding HandoverDomainFilter, Converter={StaticResource HandoverFilterBg}, ConverterParameter=CredentialAndNetwork}"
                                                 Foreground="{Binding HandoverDomainFilter, Converter={StaticResource HandoverFilterFg}, ConverterParameter=CredentialAndNetwork}"
                                                 BorderBrush="{Binding HandoverDomainFilter, Converter={StaticResource HandoverFilterBorder}, ConverterParameter=CredentialAndNetwork}"
+                                                Padding="7,3" FontSize="10.5" />
+                                        <Button Content="OS 환경" Command="{Binding SetHandoverDomainFilterCommand}" CommandParameter="OsEnvironment" Style="{StaticResource PresetButton}"
+                                                Background="{Binding HandoverDomainFilter, Converter={StaticResource HandoverFilterBg}, ConverterParameter=OsEnvironment}"
+                                                Foreground="{Binding HandoverDomainFilter, Converter={StaticResource HandoverFilterFg}, ConverterParameter=OsEnvironment}"
+                                                BorderBrush="{Binding HandoverDomainFilter, Converter={StaticResource HandoverFilterBorder}, ConverterParameter=OsEnvironment}"
                                                 Padding="7,3" FontSize="10.5" />
                                         <Button Content="개인폴더" Command="{Binding SetHandoverDomainFilterCommand}" CommandParameter="PersonalFolder" Style="{StaticResource PresetButton}"
                                                 Background="{Binding HandoverDomainFilter, Converter={StaticResource HandoverFilterBg}, ConverterParameter=PersonalFolder}"
@@ -2524,38 +2537,105 @@
         </Grid>
 
         <!-- ================================================================= -->
-        <!-- MODAL: FRESH HANDOVER EXPLICIT CONFIRMATION DIALOG                -->
+        <!-- MODAL: FRESH HANDOVER DRY-RUN PREVIEW & SAFEPOINT CONFIRMATION    -->
         <!-- ================================================================= -->
         <Grid Grid.Column="0" Grid.ColumnSpan="2" Visibility="{Binding IsHandoverConfirmModalOpen, Converter={StaticResource BoolToVis}}"
               Panel.ZIndex="1400" Background="#CC020617">
-            <Border Width="540" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#0F172A" BorderBrush="#E11D48" BorderThickness="1.5" CornerRadius="12" Padding="22" Effect="{DynamicResource WindowDropShadow}">
+            <Border Width="680" MaxHeight="720" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#0F172A" BorderBrush="#E11D48" BorderThickness="1.5" CornerRadius="12" Padding="22" Effect="{DynamicResource WindowDropShadow}">
                 <StackPanel>
-                    <TextBlock Text="🧹 새 사용자 클린 환경 초기화 실행 확인" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" />
-                    <TextBlock Text="선택된 이전 Windows 사용자 프로필·앱 로그인 세션·자격 증명이 영구적으로 소거됩니다. Windows 시스템 필수 계정(SYSTEM, Public, Default)과 현재 실행 중인 WinPurify Pro 파일은 안전 가드에 의해 자동 보호됩니다."
-                               FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,8,0,12" LineHeight="17" />
+                    <TextBlock Text="🧹 사전 드라이런 시뮬레이션 및 세이프포인트 실행 확인" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" />
+                    <TextBlock Text="실제 소거 전에 변경될 대상과 보호·예외 항목, 실행 중 잠금 프로세스 충돌 여부를 검증했습니다. 현재 로그인 계정과 WinPurify Pro 시스템 경로는 자동 보존됩니다."
+                               FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,6,0,12" LineHeight="17" />
 
-                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
-                        <StackPanel>
-                            <TextBlock FontSize="12" Foreground="#F1F5F9" Margin="0,0,0,4">
-                                <Run Text="• 제거 대상 이전 사용자 프로필: " Foreground="#94A3B8" />
-                                <Run Text="{Binding SelectedHandoverProfilesCount, Mode=OneWay}" FontWeight="Bold" Foreground="#F43F5E" />
-                                <Run Text="개" Foreground="#F43F5E" />
-                            </TextBlock>
-                            <TextBlock FontSize="12" Foreground="#F1F5F9" Margin="0,0,0,4">
-                                <Run Text="• 로그아웃/초기화 대상 세션·폴더: " Foreground="#94A3B8" />
-                                <Run Text="{Binding SelectedHandoverArtifactsCount, Mode=OneWay}" FontWeight="Bold" Foreground="#38BDF8" />
-                                <Run Text="개 영역" Foreground="#38BDF8" />
-                            </TextBlock>
-                            <TextBlock FontSize="12" Foreground="#F1F5F9">
-                                <Run Text="• 예상 확보 공간: " Foreground="#94A3B8" />
-                                <Run Text="{Binding HandoverEstimatedSpaceText, Mode=OneWay}" FontWeight="Bold" Foreground="#4ADE80" />
-                            </TextBlock>
-                        </StackPanel>
+                    <!-- Dry-Run Summary Strip -->
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="7" Padding="10,8">
+                            <StackPanel>
+                                <TextBlock Text="소거 예정 항목" FontSize="10" Foreground="#94A3B8" />
+                                <TextBlock Text="{Binding DryRunTargetsCount, StringFormat='{}{0}건'}" FontSize="14" FontWeight="Bold" Foreground="#F43F5E" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="7" Padding="10,8">
+                            <StackPanel>
+                                <TextBlock Text="보존·예외 보호" FontSize="10" Foreground="#94A3B8" />
+                                <TextBlock Text="{Binding DryRunExcludedCount, StringFormat='{}{0}건'}" FontSize="14" FontWeight="Bold" Foreground="#38BDF8" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="4" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="7" Padding="10,8">
+                            <StackPanel>
+                                <TextBlock Text="잠금 경고" FontSize="10" Foreground="#94A3B8" />
+                                <TextBlock Text="{Binding DryRunLockedWarningCount, StringFormat='{}{0}건'}" FontSize="14" FontWeight="Bold" Foreground="#FBBF24" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="6" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="7" Padding="10,8">
+                            <StackPanel>
+                                <TextBlock Text="예상 확보 용량" FontSize="10" Foreground="#94A3B8" />
+                                <TextBlock Text="{Binding DryRunEstimatedReclaimText}" FontSize="14" FontWeight="Bold" Foreground="#4ADE80" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <TextBlock Text="{Binding DryRunLockingSummary}"
+                               Visibility="{Binding HasDryRunLockWarnings, Converter={StaticResource BoolToVis}}"
+                               FontSize="11" Foreground="#FBBF24" Margin="0,0,0,8" TextWrapping="Wrap" />
+
+                    <!-- Dry-Run List Filter Tabs & Preview List -->
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Button Content="소거 예정 목록" Command="{Binding SetDryRunPreviewTabCommand}" CommandParameter="Targets" Style="{StaticResource PresetButton}"
+                                Background="{Binding DryRunPreviewTab, Converter={StaticResource HandoverFilterBg}, ConverterParameter=Targets}"
+                                Foreground="{Binding DryRunPreviewTab, Converter={StaticResource HandoverFilterFg}, ConverterParameter=Targets}"
+                                BorderBrush="{Binding DryRunPreviewTab, Converter={StaticResource HandoverFilterBorder}, ConverterParameter=Targets}"
+                                Padding="10,4" FontSize="11" />
+                        <Button Content="보존 · 시스템 보호 목록" Command="{Binding SetDryRunPreviewTabCommand}" CommandParameter="Excluded" Style="{StaticResource PresetButton}"
+                                Background="{Binding DryRunPreviewTab, Converter={StaticResource HandoverFilterBg}, ConverterParameter=Excluded}"
+                                Foreground="{Binding DryRunPreviewTab, Converter={StaticResource HandoverFilterFg}, ConverterParameter=Excluded}"
+                                BorderBrush="{Binding DryRunPreviewTab, Converter={StaticResource HandoverFilterBorder}, ConverterParameter=Excluded}"
+                                Padding="10,4" FontSize="11" />
+                    </StackPanel>
+
+                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Height="180" Margin="0,0,0,12">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding FilteredDryRunItems}" Margin="6">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="9,7" Margin="0,0,0,5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="11.5" Foreground="#F1F5F9" />
+                                                        <TextBlock Text=" · " FontSize="10" Foreground="#64748B" />
+                                                        <TextBlock Text="{Binding ActionLabel}" FontSize="10" Foreground="#38BDF8" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding PathsSummary}" FontFamily="Consolas" FontSize="9.5" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                                    <TextBlock Text="{Binding LockingHint}" FontSize="10" Foreground="#FBBF24" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding ExclusionNote}" FontSize="10" Foreground="#4ADE80" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding FormattedSize}" FontWeight="Bold" FontSize="11" Foreground="#E2E8F0" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </Border>
 
-                    <CheckBox IsChecked="{Binding HandoverTerminateProcesses, Mode=TwoWay}" Content="파일 잠금 해제(브라우저·메신저·개발도구 백그라운드 프로세스 선종료 후 삭제)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,6" />
-                    <CheckBox IsChecked="{Binding HandoverCreateSafepoint, Mode=TwoWay}" Content="실행 직전 Live Safepoint 레지스트리 스냅샷 자동 백업 (권장)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,6" />
-                    <CheckBox IsChecked="{Binding HandoverSchedulePendingReboot, Mode=TwoWay}" Content="잠금 파일 잔존 시 다음 재부팅 자동 삭제 예약 (PendingFileRenameOperations)" Foreground="#FBBF24" FontSize="11.5" Margin="0,0,0,16" />
+                    <CheckBox IsChecked="{Binding HandoverTerminateProcesses, Mode=TwoWay}" Content="파일 잠금 해제(브라우저·메신저·개발도구 백그라운드 프로세스 선종료 후 삭제)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,5" />
+                    <CheckBox IsChecked="{Binding HandoverCreateSafepoint, Mode=TwoWay}" Content="실행 직전 Live Safepoint 레지스트리 스냅샷 자동 백업 (권장)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,5" />
+                    <CheckBox IsChecked="{Binding HandoverSchedulePendingReboot, Mode=TwoWay}" Content="잠금 파일 잔존 시 다음 재부팅 자동 삭제 예약 (PendingFileRenameOperations)" Foreground="#FBBF24" FontSize="11.5" Margin="0,0,0,5" />
+                    <CheckBox IsChecked="{Binding HandoverIncludeWlanReset, Mode=TwoWay}" Content="저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증까지 함께 소거" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,14" />
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Content="🔄 기본값 복원" Command="{Binding ResetHandoverConfirmDefaultsCommand}"
@@ -2566,10 +2646,107 @@
                                 Width="96" Height="34" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" BorderThickness="1" FontWeight="SemiBold" Margin="0,0,8,0" Cursor="Hand">
                             <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
                         </Button>
-                        <Button Content="확인 후 완전 초기화 실행" Command="{Binding ExecuteHandoverPurgeCommand}"
+                        <Button Content="세이프포인트 백업 후 초기화 실행" Command="{Binding ExecuteHandoverPurgeCommand}"
                                 Padding="16,0" Height="34" Background="#E11D48" Foreground="#FFFFFF" BorderThickness="0" FontWeight="Bold" Cursor="Hand">
                             <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
                         </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ================================================================= -->
+        <!-- MODAL: SAFE NEW USER ACCOUNT PROVISIONING & TRANSITION WIZARD     -->
+        <!-- ================================================================= -->
+        <Grid Grid.Column="0" Grid.ColumnSpan="2" Visibility="{Binding IsAccountWizardModalOpen, Converter={StaticResource BoolToVis}}"
+              Panel.ZIndex="1480" Background="#CC020617">
+            <Border Width="560" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#0F172A" BorderBrush="#38BDF8" BorderThickness="1.5" CornerRadius="12" Padding="22" Effect="{DynamicResource WindowDropShadow}">
+                <StackPanel>
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="🆕 새 사용자 계정 생성 및 안전 전환 마법사" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" />
+                        <TextBlock Grid.Column="1" Text="{Binding AccountWizardStep, StringFormat='Step {0} / 3'}" FontFamily="Consolas" FontSize="11.5" Foreground="#38BDF8" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,12">
+                        <TextBlock FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap">
+                            <Run Text="현재 로그인 계정(" Foreground="#94A3B8" />
+                            <Run Text="{Binding CurrentOperatorUserName, Mode=OneWay}" FontWeight="Bold" Foreground="#4ADE80" />
+                            <Run Text=")은 삭제되지 않고 안전하게 유지되며, 선택 시에만 새 로컬 계정을 별도로 생성합니다." Foreground="#94A3B8" />
+                        </TextBlock>
+                    </Border>
+
+                    <!-- Error Banner -->
+                    <Border Visibility="{Binding HasAccountWizardError, Converter={StaticResource BoolToVis}}"
+                            Background="#450A0A" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,10">
+                        <TextBlock Text="{Binding AccountWizardError}" Foreground="#FECACA" FontSize="11.5" TextWrapping="Wrap" />
+                    </Border>
+
+                    <!-- Step 1: Account Name & Role -->
+                    <StackPanel Visibility="{Binding AccountWizardStepStr, Converter={StaticResource StrEqToVis}, ConverterParameter=1}">
+                        <TextBlock Text="새 Windows 계정 이름 (영문·숫자·._- 2~20자)" FontSize="11.5" Foreground="#CBD5E1" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding NewAccountUsername, UpdateSourceTrigger=PropertyChanged}"
+                                 Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" BorderThickness="1" Padding="9,7" FontSize="12" Margin="0,0,0,10" />
+
+                        <TextBlock Text="표시 이름 (선택, 예: New Employee)" FontSize="11.5" Foreground="#CBD5E1" Margin="0,0,0,4" />
+                        <TextBox Text="{Binding NewAccountDisplayName, UpdateSourceTrigger=PropertyChanged}"
+                                 Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" BorderThickness="1" Padding="9,7" FontSize="12" Margin="0,0,0,10" />
+
+                        <CheckBox IsChecked="{Binding NewAccountIsAdmin, Mode=TwoWay}" Content="관리자 그룹(Administrators) 권한 부여 (미선택 시 일반 표준 사용자)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,14" />
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="🔄 기본값 복원" Command="{Binding ResetAccountWizardDefaultsCommand}" CommandParameter="{Binding ElementName=WizardAccountPasswordBox}"
+                                    Padding="12,0" Height="34" Background="#1E293B" Foreground="#CBD5E1" BorderBrush="#475569" BorderThickness="1" FontSize="11" Margin="0,0,8,0" Cursor="Hand" />
+                            <Button Content="취소" Command="{Binding CloseAccountWizardCommand}" CommandParameter="{Binding ElementName=WizardAccountPasswordBox}"
+                                    Width="88" Height="34" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" BorderThickness="1" Margin="0,0,8,0" Cursor="Hand" />
+                            <Button Content="다음 단계 (암호 및 보안 설정)" Command="{Binding NextAccountWizardStepCommand}"
+                                    Padding="14,0" Height="34" Background="#0284C7" Foreground="#FFFFFF" BorderThickness="0" FontWeight="Bold" Cursor="Hand" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Step 2: Ephemeral Password & Provision Execution -->
+                    <StackPanel Visibility="{Binding AccountWizardStepStr, Converter={StaticResource StrEqToVis}, ConverterParameter=2}">
+                        <TextBlock FontSize="12" Foreground="#F1F5F9" Margin="0,0,0,8">
+                            <Run Text="생성 대상 계정: " Foreground="#94A3B8" />
+                            <Run Text="{Binding NewAccountUsername, Mode=OneWay}" FontWeight="Bold" Foreground="#38BDF8" />
+                        </TextBlock>
+
+                        <TextBlock Text="임시 로그인 암호 (6자 이상, 인증서/로그/디스크에 저장되지 않음)" FontSize="11.5" Foreground="#CBD5E1" Margin="0,0,0,4" />
+                        <PasswordBox x:Name="WizardAccountPasswordBox"
+                                     Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" BorderThickness="1" Padding="9,7" FontSize="12" Margin="0,0,0,10" />
+
+                        <CheckBox IsChecked="{Binding NewAccountForcePwdChange, Mode=TwoWay}" Content="새 사용자가 처음 로그인할 때 비밀번호 변경 필수 적용" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,14" />
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="이전" Command="{Binding PrevAccountWizardStepCommand}"
+                                    Width="80" Height="34" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" BorderThickness="1" Margin="0,0,8,0" Cursor="Hand" />
+                            <Button Content="취소" Command="{Binding CloseAccountWizardCommand}" CommandParameter="{Binding ElementName=WizardAccountPasswordBox}"
+                                    Width="80" Height="34" Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" BorderThickness="1" Margin="0,0,8,0" Cursor="Hand" />
+                            <Button Content="새 계정 안전 생성 실행" Command="{Binding ExecuteProvisionLocalAccountCommand}" CommandParameter="{Binding ElementName=WizardAccountPasswordBox}"
+                                    Padding="16,0" Height="34" Background="#16A34A" Foreground="#FFFFFF" BorderThickness="0" FontWeight="Bold" Cursor="Hand" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Step 3: Completion & Safe Sign-Out Transition -->
+                    <StackPanel Visibility="{Binding AccountWizardStepStr, Converter={StaticResource StrEqToVis}, ConverterParameter=3}">
+                        <Border Background="#052E16" BorderBrush="#16A34A" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="✅ 새 로컬 사용자 계정 준비 완료" FontWeight="Bold" FontSize="13" Foreground="#4ADE80" />
+                                <TextBlock Text="{Binding LastProvisionedAccountResult.Message}" FontSize="11.5" Foreground="#E2E8F0" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="권장 전환 순서: ① 초기화 아직 전이라면 닫고 '드라이런 및 클린 초기화' 실행 → ② 'Windows 로그아웃하여 계정 전환' 클릭 후 새 계정으로 로그인"
+                                   FontSize="11.5" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,0,0,14" LineHeight="17" />
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button Content="🚪 Windows 로그아웃하여 계정 전환" Command="{Binding SignOutForHandoverCommand}"
+                                    Padding="14,0" Height="34" Background="#D97706" Foreground="#FFFFFF" BorderThickness="0" FontWeight="Bold" Margin="0,0,8,0" Cursor="Hand" />
+                            <Button Content="완료 (닫기)" Command="{Binding CloseAccountWizardCommand}" CommandParameter="{Binding ElementName=WizardAccountPasswordBox}"
+                                    Width="100" Height="34" Background="#0284C7" Foreground="#FFFFFF" BorderThickness="0" FontWeight="Bold" Cursor="Hand" />
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
             </Border>

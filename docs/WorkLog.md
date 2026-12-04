@@ -2,13 +2,28 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.73.1`  
+> **현재 공식 버전**: `v4.74.0`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-04] v4.74.0 새 사용자 클린 환경 인수인계 4대 영역 고도화 (WPF + Electron/React 동시 동기화)
+1. **OS 환경/자동실행/활동기록 초기화 (`OsEnvironment`) & 네트워크/Wi-Fi 심층 소거 (`FreshHandoverService.cs`, `electron-ipc-shared.js`, `handoverData.ts`)**:
+   - `os-environment-reset`(HKCU Run/RunOnce, Taskband, CloudStore, Explorer TypedPaths/WordWheelQuery, ConnectedDevicesPlatform, wpndatabase.db, Clipboard) 및 `os-network-wifi-profiles`(.rdp/.pbk/`netsh wlan`) 추가와 원격 안전용 `IncludeWlanReset` 토글 도입.
+2. **현재 계정 보존 · 3단계 새 사용자 계정 안전 전환 마법사 (`MainViewModel.Handover.cs`, `MainWindow.xaml`, `HandoverAccountWizardModal.tsx`)**:
+   - 엄격한 계정명 화이트리스트 및 무셸 `net.exe` 실행 + `S-1-5-32-544` SID 조회로 표준/관리자 로컬 계정 생성(`logoff.exe` 전환 옵션), 비밀번호 비저장·비로깅·즉시 메모리 소거 적용.
+3. **사전 드라이런 미리보기 + 세이프포인트 게이트 & SHA-256 감사 리포트 (`HandoverPolicyService.cs`, `RemoteAgentService.cs`, `HandoverWorkspace.tsx`, `HandoverFleetModal.tsx`, `index.tsx`)**:
+   - 삭제 전 `BuildDryRunReport`/`dry-run-handover` 시뮬레이션 모달, `VerificationDigest` SHA-256 인증서 내장, 원격 `DryRunOnly` 모드 및 Fleet CSV/HTML 일괄 리포트 내보내기 구현.
+
+### [2026-12-03] v4.73.2 3차 자아성찰 심층 감사 · 트레이 종료 가드·셀프 업데이트 안정화·포터블 서비스 격리 & `/docs/` 전수 갱신
+1. **셀프 업데이트 종료·무결성·취소 엣지 케이스 수정 (`SystemTrayService.cs`, `GitHubUpdateService.cs`, `installer.iss`, `electron-ipc-shared.js`, `index.tsx`)**:
+   - `SystemTrayService.Dispose()` 시 `_isDisposed = true` 및 `CloseToTray = false` 설정으로 셀프 업데이트 직전 `CloseToTray`가 `Application.Current.Shutdown(0)`을 가로채던 문제를 해결.
+   - `index.tsx` `hasInstallerAsset` 체크로 `.exe` 자산 누락 릴리스 오동작을 차단하고, Electron `downloadWithValidatedRedirects` `settled`/리스너 정리 + `windowsVerbatimArguments` `/DIR` 인용 + `installer.iss` `Sleep(1500)` 보강.
+2. **포터블 모드 Windows 서비스 오등록 차단 (`WindowsServiceHost.cs`)**: `EnsureServiceRegisteredAsync`에 `AppEnvironment.IsInstalled` 가드 및 `Environment.SystemDirectory\sc.exe` 명시 경로 적용.
+3. **`/docs/` 전수 21종 문서 `v4.73.2` 최신화**: 아키텍처, 보안 감사, CLI/무인설치/서비스, 네이티브/커맨더, 블로그 홍보 문서 일괄 동기화.
 
 ### [2026-12-02] v4.73.1 `MainViewModel.Diagnostics.cs` `CS0246` 컴파일 오류 수정 & `GitHubUpdateService` 트레이 의존성 분리
 1. **`using System.Collections.Generic;` 복구**: `_credentialPurgeSnapshot` (`Dictionary<string, bool>`) 컴파일 오류(`CS0246`) 해결.

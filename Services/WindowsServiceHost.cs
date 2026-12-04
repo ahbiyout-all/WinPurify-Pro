@@ -256,6 +256,8 @@ namespace WinPurifyPro.Services
             {
                 try
                 {
+                    if (!AppEnvironment.IsInstalled) return;
+
                     if (!IsServiceInstalled())
                     {
                         string currentExe = Process.GetCurrentProcess().MainModule?.FileName 
@@ -270,6 +272,12 @@ namespace WinPurifyPro.Services
             });
         }
 
+        private static string GetScExecutablePath()
+        {
+            string sysSc = Path.Combine(Environment.SystemDirectory, "sc.exe");
+            return File.Exists(sysSc) ? sysSc : "sc.exe";
+        }
+
         /// <summary>
         /// sc.exe를 통한 윈도우 서비스 설치 및 시작
         /// </summary>
@@ -282,27 +290,29 @@ namespace WinPurifyPro.Services
 
                 if (!File.Exists(exePath)) return false;
 
+                string scExe = GetScExecutablePath();
+
                 // 기존 잔여 서비스 삭제
                 UninstallService();
                 Thread.Sleep(300);
 
                 string binPath = $"\\\"{exePath}\\\" --service";
                 string createArgs = $"create {AppEnvironment.ServiceName} binPath= \"{binPath}\" start= auto DisplayName= \"{AppEnvironment.ServiceDisplayName}\"";
-                var psi = new ProcessStartInfo("sc.exe", createArgs)
+                var psi = new ProcessStartInfo(scExe, createArgs)
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
-                var p = Process.Start(psi);
+                using var p = Process.Start(psi);
                 p?.WaitForExit(5000);
 
                 // 설명 설정
                 string descArgs = $"description {AppEnvironment.ServiceName} \"{AppEnvironment.ServiceDescription}\"";
-                var pDesc = Process.Start(new ProcessStartInfo("sc.exe", descArgs) { UseShellExecute = false, CreateNoWindow = true });
+                using var pDesc = Process.Start(new ProcessStartInfo(scExe, descArgs) { UseShellExecute = false, CreateNoWindow = true });
                 pDesc?.WaitForExit(3000);
 
                 // 서비스 시작
-                var pStart = Process.Start(new ProcessStartInfo("sc.exe", $"start {AppEnvironment.ServiceName}") { UseShellExecute = false, CreateNoWindow = true });
+                using var pStart = Process.Start(new ProcessStartInfo(scExe, $"start {AppEnvironment.ServiceName}") { UseShellExecute = false, CreateNoWindow = true });
                 pStart?.WaitForExit(5000);
 
                 return true;
@@ -320,10 +330,11 @@ namespace WinPurifyPro.Services
         {
             try
             {
-                var pStop = Process.Start(new ProcessStartInfo("sc.exe", $"stop {AppEnvironment.ServiceName}") { UseShellExecute = false, CreateNoWindow = true });
+                string scExe = GetScExecutablePath();
+                using var pStop = Process.Start(new ProcessStartInfo(scExe, $"stop {AppEnvironment.ServiceName}") { UseShellExecute = false, CreateNoWindow = true });
                 pStop?.WaitForExit(5000);
 
-                var pDel = Process.Start(new ProcessStartInfo("sc.exe", $"delete {AppEnvironment.ServiceName}") { UseShellExecute = false, CreateNoWindow = true });
+                using var pDel = Process.Start(new ProcessStartInfo(scExe, $"delete {AppEnvironment.ServiceName}") { UseShellExecute = false, CreateNoWindow = true });
                 pDel?.WaitForExit(5000);
 
                 return true;

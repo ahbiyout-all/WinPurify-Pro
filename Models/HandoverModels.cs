@@ -35,6 +35,7 @@ namespace WinPurifyPro.Models
         BrowserSession,
         AppSession,
         CredentialAndNetwork,
+        OsEnvironment,
         PersonalFolder
     }
 
@@ -63,6 +64,51 @@ namespace WinPurifyPro.Models
         public long EstimatedBytes { get; set; }
         public string Status { get; set; } = string.Empty;
         public string PathsSummary { get; set; } = string.Empty;
+    }
+
+    public class HandoverDryRunItem
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string CategoryLabel { get; set; } = string.Empty;
+        public string ActionLabel { get; set; } = string.Empty;
+        public string ScopeLabel { get; set; } = string.Empty;
+        public int ItemCount { get; set; }
+        public long EstimatedBytes { get; set; }
+        public string FormattedSize => DetectedUserProfile.FormatBytes(EstimatedBytes);
+        public string PathsSummary { get; set; } = string.Empty;
+        public string LockingHint { get; set; } = string.Empty;
+        public string ExclusionNote { get; set; } = string.Empty;
+        public bool IsLockedRisk { get; set; }
+        public bool IsExcluded { get; set; }
+    }
+
+    public class HandoverDryRunReport
+    {
+        public DateTime GeneratedAt { get; set; } = DateTime.Now;
+        public string PresetName { get; set; } = string.Empty;
+        public int ProfilesToRemoveCount { get; set; }
+        public int ArtifactsToPurgeCount { get; set; }
+        public int ExcludedItemsCount { get; set; }
+        public int ProtectedSystemCount { get; set; }
+        public int LockedWarningCount { get; set; }
+        public long EstimatedReclaimBytes { get; set; }
+        public string FormattedEstimatedReclaim => DetectedUserProfile.FormatBytes(EstimatedReclaimBytes);
+        public bool IsSafepointRecommended { get; set; } = true;
+        public List<string> ActiveLockingProcesses { get; set; } = new();
+        public List<HandoverDryRunItem> PlannedTargets { get; set; } = new();
+        public List<HandoverDryRunItem> ProtectedOrExcluded { get; set; } = new();
+    }
+
+    public class LocalAccountProvisionResult
+    {
+        public bool Success { get; set; }
+        public string Username { get; set; } = string.Empty;
+        public string DisplayName { get; set; } = string.Empty;
+        public bool IsAdministrator { get; set; }
+        public bool CurrentAccountPreserved { get; set; } = true;
+        public string Message { get; set; } = string.Empty;
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
     }
 
     public class DetectedUserProfile : INotifyPropertyChanged
@@ -262,6 +308,10 @@ namespace WinPurifyPro.Models
         public int RemainingPreviousProfiles { get; set; }
         public int RemainingActiveSessions { get; set; }
         public int ExcludedItemsCount { get; set; }
+        public int DryRunPlannedCount { get; set; }
+        public long DryRunEstimatedBytes { get; set; }
+        public string ProvisionedAccountName { get; set; } = string.Empty;
+        public string VerificationDigest { get; set; } = string.Empty;
         public bool IsCleanHandoverVerified { get; set; }
         public string SummaryMessage { get; set; } = string.Empty;
         public List<string> PendingRebootPaths { get; set; } = new();

@@ -1,4 +1,4 @@
-# WinPurify Pro Command-Line Interface (CLI) Guide (`v4.72.2`)
+# WinPurify Pro Command-Line Interface (CLI) Guide (`v4.74.0`)
 
 WinPurify Pro provides comprehensive command-line switches for **unattended Fresh Handover sanitization**, scheduled system maintenance, Windows Service management, and Central Commander execution.
 
@@ -8,9 +8,9 @@ WinPurify Pro provides comprehensive command-line switches for **unattended Fres
 
 | Switch | Syntax | Description |
 |---|---|---|
-| **Clean Handover (Auto)** | `--handover-auto`, `--zero-trace` | Headless execution: scans and purges previous Windows user profiles, multi-profile browser sessions, messenger/office tokens, and OS Credential Vault, then runs 2nd-pass integrity verification and exits (`0` = clean verified, `2` = residual items remain). |
-| **Handover Preset: Sessions Only** | `--handover-auto --sessions-only` | Preserves local Windows user accounts while force-signing out and wiping all browser/app sessions and credentials. |
-| **Handover Preset: Full Reset** | `--handover-auto --full-reset` | Purges previous user accounts, all app/browser sessions & credentials, AND empties the current user's personal folders (`Desktop`, `Documents`, `Downloads`, `Pictures`, `Videos`). |
+| **Clean Handover (Auto)** | `--handover-auto`, `--zero-trace` | Headless execution: scans and purges previous Windows user profiles (preserving current active session), multi-profile browser sessions, messenger/office tokens, OS environment/autostart traces, Wi-Fi/RDP profiles, and OS Credential Vault, then runs 2nd-pass integrity verification with SHA-256 digest and exits (`0` = clean verified, `2` = residual items remain). |
+| **Handover Preset: Sessions Only** | `--handover-auto --sessions-only` | Preserves local Windows user accounts while force-signing out and wiping all browser/app/OS sessions, autostart non-protected entries, and credentials. |
+| **Handover Preset: Full Reset** | `--handover-auto --full-reset` | Purges previous user accounts, all app/browser/OS sessions & credentials, AND empties the current user's personal folders (`Desktop`, `Documents`, `Downloads`, `Pictures`, `Videos`). |
 | **Scheduled Maintenance Run** | `--schedule-run`, `--silent`, `/silent`, `--automated-run` | Runs the configured Task Scheduler optimization maintenance pass headlessly and exits cleanly. |
 | **Service Mode** | `--service`, `-service`, `/service` | Runs the process as the `WinPurifyAgentService` background daemon (Session 0). |
 | **Install Service** | `--install-service`, `-install-service`, `/install-service` | Registers and starts `WinPurifyAgentService` via Windows SCM. |
@@ -18,6 +18,7 @@ WinPurify Pro provides comprehensive command-line switches for **unattended Fres
 | **Commander Mode** | `--commander`, `-commander`, `/commander` | Launches the dedicated Central Commander Fleet Management GUI (`CommanderMainWindow.xaml`). |
 | **Deep Clean** | `--deep`, `-deep`, `/deep` | Enables Deep-risk optimization modules during automated runs. |
 | **Auto-Exit** | `--auto-exit`, `-auto-exit` | Closes the application automatically upon finishing CLI-triggered work. |
+| **Post-Update Relaunch** | `--post-update`, `/post-update` | Passed automatically by `installer.iss` after `/SELFUPDATE=1 /AUTORUN=1` finishes so the restarted app logs and displays the update completion toast. |
 
 ---
 

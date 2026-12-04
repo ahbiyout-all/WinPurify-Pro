@@ -1,4 +1,4 @@
-# WinPurify Pro Enterprise Unattended Installation Guide
+# WinPurify Pro Enterprise Unattended Installation Guide (`v4.74.0`)
 
 This guide covers silent, non-interactive (unattended) deployment strategies for **WinPurify Pro** across corporate and fleet environments via IT automation tools such as Microsoft Intune, SCCM (MECM), Group Policy (GPO), PDQ Deploy, and Ansible.
 
@@ -16,6 +16,7 @@ This guide covers silent, non-interactive (unattended) deployment strategies for
 | **Portable / No-Service Install** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOSERVICE=1` | Bypasses background Windows Service registration for isolated or kiosk endpoints. |
 | **No Remote Firewall Port Exceptions** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS="!openremoteport"` | Skips opening inbound TCP 9874/9870 and UDP 9871 Windows Firewall ports during install. |
 | **Auto-Launch Post-Install** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /AUTORUN=1` | Automatically launches `WinPurifyPro.exe` via elevated shell execution (`shellexec`) immediately after installation. |
+| **In-Place Self-Update Handoff** | `WinPurifyPro-Setup.exe /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SELFUPDATE=1 /AUTORUN=1` | Waits `1500ms` for the exiting client process to unlock handles, overwrites files in place, and relaunches `WinPurifyPro.exe --post-update`. |
 | **No Desktop Icon** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS="!desktopicon"` | Suppresses creation of the desktop shortcut icon. |
 | **Silent Uninstallation** | `"C:\Program Files\WinPurify Pro\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` | Removes the software and unregisters all services and firewall rules silently. |
 

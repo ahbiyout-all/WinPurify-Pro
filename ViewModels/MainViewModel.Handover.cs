@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 using WinPurifyPro.Models;
@@ -155,6 +159,57 @@ namespace WinPurifyPro.ViewModels
             set { if (_handoverSchedulePendingReboot != value) { _handoverSchedulePendingReboot = value; OnPropertyChanged(); } }
         }
 
+        private bool _handoverIncludeWlanReset = true;
+        public bool HandoverIncludeWlanReset
+        {
+            get => _handoverIncludeWlanReset;
+            set { if (_handoverIncludeWlanReset != value) { _handoverIncludeWlanReset = value; OnPropertyChanged(); } }
+        }
+
+        public ObservableCollection<HandoverDryRunItem> FilteredDryRunItems { get; } = new();
+
+        private HandoverDryRunReport? _currentDryRunReport;
+        public HandoverDryRunReport? CurrentDryRunReport
+        {
+            get => _currentDryRunReport;
+            set
+            {
+                _currentDryRunReport = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(DryRunTargetsCount));
+                OnPropertyChanged(nameof(DryRunExcludedCount));
+                OnPropertyChanged(nameof(DryRunLockedWarningCount));
+                OnPropertyChanged(nameof(DryRunEstimatedReclaimText));
+                OnPropertyChanged(nameof(DryRunLockingSummary));
+                OnPropertyChanged(nameof(HasDryRunLockWarnings));
+                RefreshFilteredDryRunItems();
+            }
+        }
+
+        private string _dryRunPreviewTab = "Targets"; // "Targets" | "Excluded"
+        public string DryRunPreviewTab
+        {
+            get => _dryRunPreviewTab;
+            set
+            {
+                if (_dryRunPreviewTab != value)
+                {
+                    _dryRunPreviewTab = value;
+                    OnPropertyChanged();
+                    RefreshFilteredDryRunItems();
+                }
+            }
+        }
+
+        public int DryRunTargetsCount => CurrentDryRunReport?.PlannedTargets.Count ?? 0;
+        public int DryRunExcludedCount => CurrentDryRunReport?.ProtectedOrExcluded.Count ?? 0;
+        public int DryRunLockedWarningCount => CurrentDryRunReport?.LockedWarningCount ?? 0;
+        public string DryRunEstimatedReclaimText => CurrentDryRunReport?.FormattedEstimatedReclaim ?? "0 MB";
+        public bool HasDryRunLockWarnings => (CurrentDryRunReport?.LockedWarningCount ?? 0) > 0;
+        public string DryRunLockingSummary => CurrentDryRunReport != null && CurrentDryRunReport.ActiveLockingProcesses.Count > 0
+            ? $"실행 중 잠금 프로세스 감지: {string.Join(", ", CurrentDryRunReport.ActiveLockingProcesses)} (선종료 옵션 권장)"
+            : "실행 중 프로세스 충돌 위험 없음";
+
         private bool _hasHandoverVerification;
         public bool HasHandoverVerification
         {
@@ -208,7 +263,112 @@ namespace WinPurifyPro.ViewModels
             set { if (_handoverVerificationMessage != value) { _handoverVerificationMessage = value; OnPropertyChanged(); } }
         }
 
+        private string _handoverVerificationDigestShort = string.Empty;
+        public string HandoverVerificationDigestShort
+        {
+            get => _handoverVerificationDigestShort;
+            set
+            {
+                if (_handoverVerificationDigestShort != value)
+                {
+                    _handoverVerificationDigestShort = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(HasHandoverDigest));
+                }
+            }
+        }
+
+        public bool HasHandoverDigest => !string.IsNullOrEmpty(_handoverVerificationDigestShort);
+
+        private string _provisionedAccountName = string.Empty;
+
         public HandoverVerificationSummary? LastHandoverSummary { get; private set; }
+
+        // Safe New Local User Account Creation & Transition Wizard State
+        private bool _isAccountWizardModalOpen;
+        public bool IsAccountWizardModalOpen
+        {
+            get => _isAccountWizardModalOpen;
+            set { if (_isAccountWizardModalOpen != value) { _isAccountWizardModalOpen = value; OnPropertyChanged(); } }
+        }
+
+        private int _accountWizardStep = 1;
+        public int AccountWizardStep
+        {
+            get => _accountWizardStep;
+            set
+            {
+                if (_accountWizardStep != value)
+                {
+                    _accountWizardStep = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(AccountWizardStepStr));
+                }
+            }
+        }
+
+        public string AccountWizardStepStr => _accountWizardStep.ToString();
+
+        private string _newAccountUsername = string.Empty;
+        public string NewAccountUsername
+        {
+            get => _newAccountUsername;
+            set { if (_newAccountUsername != value) { _newAccountUsername = value; OnPropertyChanged(); } }
+        }
+
+        private string _newAccountDisplayName = string.Empty;
+        public string NewAccountDisplayName
+        {
+            get => _newAccountDisplayName;
+            set { if (_newAccountDisplayName != value) { _newAccountDisplayName = value; OnPropertyChanged(); } }
+        }
+
+        private bool _newAccountIsAdmin;
+        public bool NewAccountIsAdmin
+        {
+            get => _newAccountIsAdmin;
+            set { if (_newAccountIsAdmin != value) { _newAccountIsAdmin = value; OnPropertyChanged(); } }
+        }
+
+        private bool _newAccountForcePwdChange = true;
+        public bool NewAccountForcePwdChange
+        {
+            get => _newAccountForcePwdChange;
+            set { if (_newAccountForcePwdChange != value) { _newAccountForcePwdChange = value; OnPropertyChanged(); } }
+        }
+
+        private bool _isProvisioningAccount;
+        public bool IsProvisioningAccount
+        {
+            get => _isProvisioningAccount;
+            set { if (_isProvisioningAccount != value) { _isProvisioningAccount = value; OnPropertyChanged(); } }
+        }
+
+        private string _accountWizardError = string.Empty;
+        public string AccountWizardError
+        {
+            get => _accountWizardError;
+            set
+            {
+                if (_accountWizardError != value)
+                {
+                    _accountWizardError = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(HasAccountWizardError));
+                }
+            }
+        }
+
+        public bool HasAccountWizardError => !string.IsNullOrEmpty(_accountWizardError);
+
+        private LocalAccountProvisionResult? _lastProvisionedAccountResult;
+        public LocalAccountProvisionResult? LastProvisionedAccountResult
+        {
+            get => _lastProvisionedAccountResult;
+            set { _lastProvisionedAccountResult = value; OnPropertyChanged(); }
+        }
+
+        public string CurrentOperatorUserName => Environment.UserName;
 
         private DetectedSessionArtifact? _selectedInspectArtifact;
         public DetectedSessionArtifact? SelectedInspectArtifact
@@ -277,7 +437,8 @@ namespace WinPurifyPro.ViewModels
         public ICommand? DeselectAllFilteredArtifactsCommand { get; private set; }
         public ICommand? InspectHandoverArtifactCommand { get; private set; }
         public ICommand? CloseHandoverDetailCommand { get; private set; }
-        private (bool TerminateProcesses, bool CreateSafepoint, bool SchedulePendingReboot)? _handoverConfirmSnapshot;
+        private (bool TerminateProcesses, bool CreateSafepoint, bool SchedulePendingReboot, bool IncludeWlanReset)? _handoverConfirmSnapshot;
+        private (string Username, string DisplayName, bool IsAdmin, bool ForcePwdChange)? _accountWizardSnapshot;
 
         public ICommand? OpenHandoverExclusionModalCommand { get; private set; }
         public ICommand? CloseHandoverExclusionModalCommand { get; private set; }
@@ -288,9 +449,18 @@ namespace WinPurifyPro.ViewModels
         public ICommand? OpenHandoverConfirmModalCommand { get; private set; }
         public ICommand? CloseHandoverConfirmModalCommand { get; private set; }
         public ICommand? ResetHandoverConfirmDefaultsCommand { get; private set; }
+        public ICommand? SetDryRunPreviewTabCommand { get; private set; }
         public ICommand? ExecuteHandoverPurgeCommand { get; private set; }
         public ICommand? ExportHandoverCertificateCommand { get; private set; }
         public ICommand? RebootNowForPendingPurgeCommand { get; private set; }
+
+        public ICommand? OpenAccountWizardCommand { get; private set; }
+        public ICommand? CloseAccountWizardCommand { get; private set; }
+        public ICommand? ResetAccountWizardDefaultsCommand { get; private set; }
+        public ICommand? NextAccountWizardStepCommand { get; private set; }
+        public ICommand? PrevAccountWizardStepCommand { get; private set; }
+        public ICommand? ExecuteProvisionLocalAccountCommand { get; private set; }
+        public ICommand? SignOutForHandoverCommand { get; private set; }
 
         private void InitializeHandoverWorkspace()
         {
@@ -410,7 +580,9 @@ namespace WinPurifyPro.ViewModels
 
             OpenHandoverConfirmModalCommand = new RelayCommand(_ =>
             {
-                _handoverConfirmSnapshot = (HandoverTerminateProcesses, HandoverCreateSafepoint, HandoverSchedulePendingReboot);
+                _handoverConfirmSnapshot = (HandoverTerminateProcesses, HandoverCreateSafepoint, HandoverSchedulePendingReboot, HandoverIncludeWlanReset);
+                DryRunPreviewTab = "Targets";
+                CurrentDryRunReport = FreshHandoverService.BuildDryRunReport(HandoverProfiles, HandoverArtifacts, HandoverPreset.ToString());
                 IsHandoverConfirmModalOpen = true;
             }, _ => !IsHandoverBusy && (SelectedHandoverProfilesCount > 0 || SelectedHandoverArtifactsCount > 0));
 
@@ -422,6 +594,7 @@ namespace WinPurifyPro.ViewModels
                     HandoverTerminateProcesses = snap.TerminateProcesses;
                     HandoverCreateSafepoint = snap.CreateSafepoint;
                     HandoverSchedulePendingReboot = snap.SchedulePendingReboot;
+                    HandoverIncludeWlanReset = snap.IncludeWlanReset;
                     _handoverConfirmSnapshot = null;
                 }
                 IsHandoverConfirmModalOpen = false;
@@ -432,7 +605,13 @@ namespace WinPurifyPro.ViewModels
                 HandoverTerminateProcesses = true;
                 HandoverCreateSafepoint = true;
                 HandoverSchedulePendingReboot = true;
+                HandoverIncludeWlanReset = true;
                 AddLog("[클린 인수인계] 실행 확인 옵션을 기본값(모두 활성화)으로 복원했습니다.");
+            });
+
+            SetDryRunPreviewTabCommand = new RelayCommand(param =>
+            {
+                DryRunPreviewTab = param?.ToString() ?? "Targets";
             });
 
             ExecuteHandoverPurgeCommand = new RelayCommand(async _ => await ExecuteHandoverPurgeFromUiAsync(), _ => !IsHandoverBusy);
@@ -451,6 +630,137 @@ namespace WinPurifyPro.ViewModels
                 {
                     AddLog("[인수인계 마무리] PendingFileRenameOperations 완료를 위해 3초 후 안전 재부팅을 시작합니다.");
                     SystemPowerService.ScheduleForceReboot(3, msg => AddLog(msg));
+                }
+            });
+
+            OpenAccountWizardCommand = new RelayCommand(_ =>
+            {
+                _accountWizardSnapshot = (NewAccountUsername, NewAccountDisplayName, NewAccountIsAdmin, NewAccountForcePwdChange);
+                AccountWizardError = string.Empty;
+                AccountWizardStep = 1;
+                IsAccountWizardModalOpen = true;
+            }, _ => !IsHandoverBusy);
+
+            CloseAccountWizardCommand = new RelayCommand(param =>
+            {
+                if (param is PasswordBox pwdBox) pwdBox.Clear();
+                if (_accountWizardSnapshot.HasValue && AccountWizardStep < 3)
+                {
+                    var snap = _accountWizardSnapshot.Value;
+                    NewAccountUsername = snap.Username;
+                    NewAccountDisplayName = snap.DisplayName;
+                    NewAccountIsAdmin = snap.IsAdmin;
+                    NewAccountForcePwdChange = snap.ForcePwdChange;
+                }
+                _accountWizardSnapshot = null;
+                AccountWizardError = string.Empty;
+                IsAccountWizardModalOpen = false;
+            });
+
+            ResetAccountWizardDefaultsCommand = new RelayCommand(param =>
+            {
+                if (param is PasswordBox pwdBox) pwdBox.Clear();
+                NewAccountUsername = string.Empty;
+                NewAccountDisplayName = string.Empty;
+                NewAccountIsAdmin = false;
+                NewAccountForcePwdChange = true;
+                AccountWizardError = string.Empty;
+                AccountWizardStep = 1;
+                AddLog("[새 계정 마법사] 입력 및 권한 옵션을 기본값으로 복원했습니다.");
+            });
+
+            NextAccountWizardStepCommand = new RelayCommand(_ =>
+            {
+                string trimmed = (NewAccountUsername ?? string.Empty).Trim();
+                if (!Regex.IsMatch(trimmed, @"^[a-zA-Z0-9._-]{2,20}$") || trimmed.EndsWith(".", StringComparison.Ordinal))
+                {
+                    AccountWizardError = "계정 이름은 영문·숫자·밑줄(_)·하이픈(-)·점(.) 조합 2~20자여야 합니다.";
+                    return;
+                }
+                if (string.Equals(trimmed, Environment.UserName, StringComparison.OrdinalIgnoreCase))
+                {
+                    AccountWizardError = $"현재 로그인된 계정('{Environment.UserName}')과 동일한 이름은 사용할 수 없습니다.";
+                    return;
+                }
+                AccountWizardError = string.Empty;
+                AccountWizardStep = 2;
+            });
+
+            PrevAccountWizardStepCommand = new RelayCommand(_ =>
+            {
+                AccountWizardError = string.Empty;
+                AccountWizardStep = 1;
+            });
+
+            ExecuteProvisionLocalAccountCommand = new RelayCommand(async param =>
+            {
+                if (IsProvisioningAccount) return;
+                var pwdBox = param as PasswordBox;
+                string password = pwdBox?.Password ?? string.Empty;
+
+                IsProvisioningAccount = true;
+                AccountWizardError = string.Empty;
+
+                try
+                {
+                    var result = await FreshHandoverService.ProvisionLocalHandoverAccountAsync(
+                        NewAccountUsername,
+                        password,
+                        NewAccountDisplayName,
+                        NewAccountIsAdmin,
+                        NewAccountForcePwdChange,
+                        msg => AddLog(msg));
+
+                    RunOnUiThread(() =>
+                    {
+                        LastProvisionedAccountResult = result;
+                        if (result.Success)
+                        {
+                            _provisionedAccountName = result.Username;
+                            AccountWizardStep = 3;
+                        }
+                        else
+                        {
+                            AccountWizardError = result.Message;
+                        }
+                    });
+
+                    if (result.Success)
+                    {
+                        await ScanHandoverEnvironmentAsync();
+                    }
+                }
+                finally
+                {
+                    password = string.Empty;
+                    pwdBox?.Clear();
+                    RunOnUiThread(() => IsProvisioningAccount = false);
+                }
+            }, _ => !IsProvisioningAccount);
+
+            SignOutForHandoverCommand = new RelayCommand(_ =>
+            {
+                string nextUser = !string.IsNullOrEmpty(_provisionedAccountName) ? _provisionedAccountName : "새 사용자";
+                var confirm = MessageBox.Show(
+                    $"현재 Windows 세션을 로그아웃하여 '{nextUser}' 계정으로 전환하시겠습니까?\n(현재 계정은 그대로 보존되며 Windows 로그인 화면으로 이동합니다.)",
+                    "WinPurify Pro - 새 계정 전환 로그아웃",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+
+                if (confirm == MessageBoxResult.Yes)
+                {
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo("logoff.exe")
+                        {
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        AddLog($"[계정 전환 경고] 로그아웃 실행 실패: {ex.Message}");
+                    }
                 }
             });
 
@@ -570,7 +880,9 @@ namespace WinPurifyPro.ViewModels
                     logger: msg => AddLog(msg),
                     schedulePendingReboot: HandoverSchedulePendingReboot,
                     presetUsed: HandoverPreset.ToString(),
-                    progress: progress
+                    progress: progress,
+                    includeWlanReset: HandoverIncludeWlanReset,
+                    provisionedAccountName: _provisionedAccountName
                 );
 
                 RunOnUiThread(() =>
@@ -587,6 +899,9 @@ namespace WinPurifyPro.ViewModels
                     IsHandoverCleanVerified = summary.IsCleanHandoverVerified;
                     HasHandoverVerification = true;
                     HandoverVerificationMessage = summary.SummaryMessage;
+                    HandoverVerificationDigestShort = string.IsNullOrEmpty(summary.VerificationDigest)
+                        ? string.Empty
+                        : $"SHA-256: {summary.VerificationDigest.Substring(0, Math.Min(16, summary.VerificationDigest.Length))}…";
                     HandoverPhase = HandoverScanPhase.Verified;
                     HandoverStatusBanner = summary.SummaryMessage;
                     StatusText = summary.IsCleanHandoverVerified
@@ -663,6 +978,21 @@ namespace WinPurifyPro.ViewModels
                 {
                     FilteredHandoverArtifacts.Add(a);
                 }
+            }
+        }
+
+        private void RefreshFilteredDryRunItems()
+        {
+            FilteredDryRunItems.Clear();
+            if (CurrentDryRunReport == null) return;
+
+            var source = string.Equals(DryRunPreviewTab, "Excluded", StringComparison.OrdinalIgnoreCase)
+                ? CurrentDryRunReport.ProtectedOrExcluded
+                : CurrentDryRunReport.PlannedTargets;
+
+            foreach (var item in source)
+            {
+                FilteredDryRunItems.Add(item);
             }
         }
 

@@ -942,20 +942,34 @@ namespace WinPurifyPro.Services
                     var profiles = await FreshHandoverService.ScanUserProfilesAsync(msg => LogOccurred?.Invoke(msg));
                     var artifacts = await FreshHandoverService.ScanSessionArtifactsAsync(profiles, msg => LogOccurred?.Invoke(msg));
                     FreshHandoverService.ApplyHandoverPreset(profiles, artifacts, preset);
-                    var summary = await FreshHandoverService.ExecuteHandoverPurgeAsync(
-                        profiles,
-                        artifacts,
-                        terminateProcessesBeforePurge: req.TerminateProcessesBeforePurge,
-                        createSafepoint: true,
-                        logger: msg => LogOccurred?.Invoke(msg),
-                        schedulePendingReboot: req.SchedulePendingReboot,
-                        presetUsed: preset.ToString());
 
-                    sw.Stop();
-                    response.Success = summary.IsCleanHandoverVerified || summary.HasPendingReboot;
-                    response.Message = summary.SummaryMessage;
-                    response.ExecutionDetails = $"Preset: {preset}, PurgedProfiles: {summary.PurgedProfilesCount}, PurgedSessions: {summary.PurgedSessionsCount}, PendingReboot: {summary.PendingRebootCount}, RemainingProfiles: {summary.RemainingPreviousProfiles}, RemainingSessions: {summary.RemainingActiveSessions}, Reclaimed: {summary.FormattedReclaimedSize}, Verified: {summary.IsCleanHandoverVerified}";
-                    response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    if (req.DryRunOnly)
+                    {
+                        var dryReport = FreshHandoverService.BuildDryRunReport(profiles, artifacts, preset.ToString());
+                        sw.Stop();
+                        response.Success = true;
+                        response.Message = $"[사전 드라이런] 제거 예정 프로필 {dryReport.ProfilesToRemoveCount}개 · 세션 {dryReport.ArtifactsToPurgeCount}건 · 예외 {dryReport.ExcludedItemsCount}건 (예상 확보 {dryReport.FormattedEstimatedReclaim})";
+                        response.ExecutionDetails = $"Mode: DryRun, Preset: {preset}, DryRunPlanned: {dryReport.PlannedTargets.Count}, ProfilesPlanned: {dryReport.ProfilesToRemoveCount}, ArtifactsPlanned: {dryReport.ArtifactsToPurgeCount}, Excluded: {dryReport.ExcludedItemsCount}, LockedWarnings: {dryReport.LockedWarningCount}, EstimatedReclaim: {dryReport.FormattedEstimatedReclaim}";
+                        response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    }
+                    else
+                    {
+                        var summary = await FreshHandoverService.ExecuteHandoverPurgeAsync(
+                            profiles,
+                            artifacts,
+                            terminateProcessesBeforePurge: req.TerminateProcessesBeforePurge,
+                            createSafepoint: true,
+                            logger: msg => LogOccurred?.Invoke(msg),
+                            schedulePendingReboot: req.SchedulePendingReboot,
+                            presetUsed: preset.ToString(),
+                            includeWlanReset: req.IncludeWlanReset);
+
+                        sw.Stop();
+                        response.Success = summary.IsCleanHandoverVerified || summary.HasPendingReboot;
+                        response.Message = summary.SummaryMessage;
+                        response.ExecutionDetails = $"Preset: {preset}, PurgedProfiles: {summary.PurgedProfilesCount}, PurgedSessions: {summary.PurgedSessionsCount}, DryRunPlanned: {summary.DryRunPlannedCount}, PendingReboot: {summary.PendingRebootCount}, RemainingProfiles: {summary.RemainingPreviousProfiles}, RemainingSessions: {summary.RemainingActiveSessions}, Reclaimed: {summary.FormattedReclaimedSize}, WlanReset: {req.IncludeWlanReset}, Verified: {summary.IsCleanHandoverVerified}, Digest: {summary.VerificationDigest}";
+                        response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    }
                 }
                 else if (path.EndsWith("/profile-sync") || string.Equals(req.CommandType, "ProfileSync", StringComparison.OrdinalIgnoreCase) || string.Equals(req.CommandType, "DefaultProfileReplication", StringComparison.OrdinalIgnoreCase))
                 {

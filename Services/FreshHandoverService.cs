@@ -53,6 +53,15 @@ namespace WinPurifyPro.Services
         [DllImport("shell32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         private static extern void SHChangeNotify(uint wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool OpenClipboard(IntPtr hWndNewOwner);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool EmptyClipboard();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool CloseClipboard();
+
         private const uint SHCNE_ASSOCCHANGED = 0x08000000;
 
         public static void RefreshShellIcons()
@@ -60,6 +69,19 @@ namespace WinPurifyPro.Services
             try
             {
                 SHChangeNotify(SHCNE_ASSOCCHANGED, 0x0000, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch { }
+        }
+
+        private static void ClearClipboardNative()
+        {
+            try
+            {
+                if (OpenClipboard(IntPtr.Zero))
+                {
+                    try { EmptyClipboard(); }
+                    finally { CloseClipboard(); }
+                }
             }
             catch { }
         }
@@ -530,10 +552,16 @@ namespace WinPurifyPro.Services
                     credNames: credNames
                 ));
 
-                // 3. Windows OS 자격 증명, RDP/Wi-Fi/SMB 공유 및 셸 실행 이력
+                // 3. Windows OS 자격 증명, RDP/SMB 공유 및 셸 실행 이력
                 artifacts.Add(await ScanSystemCredentialAndHistoryAsync(scanProfileRoots, credNames));
 
-                // 3-1. 바탕화면·시작메뉴·작업표시줄 고립 바로가기 및 브라우저 PWA 웹앱 아이콘 (.lnk / .url)
+                // 3-0. 저장된 Wi-Fi(WLAN) 프로파일 · 네트워크 공유 인증 · .rdp/.pbk 연결 파일
+                artifacts.Add(await ScanNetworkAndWifiProfilesAsync(scanProfileRoots));
+
+                // 3-1. OS 환경 · 작업표시줄 · 시작메뉴 레이아웃 · 자동실행 · 활동기록 · 알림 초기화
+                artifacts.Add(await ScanOsEnvironmentAndAutostartAsync(scanProfileRoots));
+
+                // 3-2. 바탕화면·시작메뉴·작업표시줄 고립 바로가기 및 브라우저 PWA 웹앱 아이콘 (.lnk / .url)
                 artifacts.Add(await ScanLeftoverShortcutsAsync(scanProfileRoots));
 
                 // 4. 현재 사용자 개인 폴더 (바탕화면, 문서, 다운로드, 사진, 동영상) - FullMachineReset 시 선택
@@ -1136,7 +1164,15 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             }
             catch { }
 
-            int totalDetected = credNames.Count + matchedPaths.Count + rdpEntryCount;
+            int rdpMruCount = 0;
+            try
+            {
+                using var mruKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Terminal Server Client\Default");
+                if (mruKey != null) rdpMruCount = mruKey.GetValueNames().Length;
+            }
+            catch { }
+
+            int totalDetected = credNames.Count + matchedPaths.Count + rdpEntryCount + rdpMruCount;
 
             return new DetectedSessionArtifact
             {
@@ -1145,8 +1181,8 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 DomainCategory = HandoverDomainCategory.CredentialAndNetwork,
                 CategoryLabel = "자격 증명 & 이력",
                 UserScope = "시스템 전역 & 전 사용자",
-                TargetPathsSummary = @"Credential Vault (Generic/Domain), RDP Servers MRU, net use *, AutomaticDestinations",
-                Description = "Windows 자격 증명 관리자의 저장 암호, 원격 데스크톱(RDP) 접속 서버 이력, 네트워크 드라이브(SMB) 인증, 최근 사용 점프리스트를 소거합니다.",
+                TargetPathsSummary = @"Credential Vault (Generic/Domain), RDP Servers & MRU, net use *, AutomaticDestinations",
+                Description = "Windows 자격 증명 관리자의 저장 암호, 원격 데스크톱(RDP) 접속 서버 및 MRU 이력, 네트워크 드라이브(SMB) 인증, 최근 사용 점프리스트를 소거합니다.",
                 AssociatedProcessNames = Array.Empty<string>(),
                 MatchedPaths = matchedPaths,
                 CredentialKeywords = new List<string> { "*" },
@@ -1160,7 +1196,176 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 DetectedCount = totalDetected,
                 EstimatedBytes = totalBytes,
                 IsSelected = false,
-                StatusText = $"자격증명 {credNames.Count}건 / RDP {rdpEntryCount}건 / 이력 {matchedPaths.Count}건"
+                StatusText = $"자격증명 {credNames.Count}건 / RDP {rdpEntryCount + rdpMruCount}건 / 이력 {matchedPaths.Count}건"
+            };
+        }
+
+        private static async Task<DetectedSessionArtifact> ScanNetworkAndWifiProfilesAsync(List<string> userRoots)
+        {
+            var matchedPaths = new List<string>();
+            long totalBytes = 0;
+
+            foreach (var root in userRoots)
+            {
+                var probeDirs = new[]
+                {
+                    Path.Combine(root, "Desktop"),
+                    Path.Combine(root, "Documents"),
+                    Path.Combine(root, "AppData", "Roaming", "Microsoft", "Network", "Connections", "Pbk")
+                };
+
+                foreach (var dir in probeDirs)
+                {
+                    if (!Directory.Exists(dir) || IsReparsePointPath(dir)) continue;
+                    try
+                    {
+                        foreach (var file in Directory.GetFiles(dir))
+                        {
+                            string ext = Path.GetExtension(file).ToLowerInvariant();
+                            if ((ext == ".rdp" || ext == ".pbk") && !IsPathProtected(file) && !IsReparsePointPath(file))
+                            {
+                                matchedPaths.Add(file);
+                                try { totalBytes += new FileInfo(file).Length; } catch { }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            int wifiCount = EnumerateWlanProfileNames().Count;
+            matchedPaths = matchedPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            int totalDetected = wifiCount + matchedPaths.Count;
+
+            return await Task.FromResult(new DetectedSessionArtifact
+            {
+                ArtifactId = "os-network-wifi-profiles",
+                Title = "저장된 Wi-Fi(WLAN) 프로파일 · VPN 전화번호부(.pbk) · .rdp 연결 파일",
+                DomainCategory = HandoverDomainCategory.CredentialAndNetwork,
+                CategoryLabel = "네트워크 & Wi-Fi",
+                UserScope = "시스템 WLAN & 사용자 연결 파일",
+                TargetPathsSummary = "netsh wlan profiles, *.rdp (Desktop/Documents), rasphone.pbk, net use *",
+                Description = "저장된 무선 LAN(Wi-Fi) SSID/인증 프로파일과 사용자 바탕화면·문서의 원격 데스크톱(.rdp) 및 VPN(.pbk) 연결 파일을 정리합니다. (원격 실행 시 Wi-Fi 유지 옵션 지원)",
+                AssociatedProcessNames = new[] { "mstsc" },
+                MatchedPaths = matchedPaths,
+                DetectedCount = totalDetected,
+                EstimatedBytes = totalBytes,
+                IsSelected = false,
+                StatusText = totalDetected > 0
+                    ? $"Wi-Fi 프로파일 {wifiCount}개 / 연결 파일 {matchedPaths.Count}건 감지"
+                    : "저장된 Wi-Fi 및 연결 파일 없음"
+            });
+        }
+
+        private static async Task<DetectedSessionArtifact> ScanOsEnvironmentAndAutostartAsync(List<string> userRoots)
+        {
+            var matchedPaths = new List<string>();
+            long totalBytes = 0;
+
+            foreach (var root in userRoots)
+            {
+                // 1. 사용자 Startup 폴더 내 비-WinPurify 항목
+                string startupDir = Path.Combine(root, "AppData", "Roaming", "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
+                if (Directory.Exists(startupDir) && !IsReparsePointPath(startupDir))
+                {
+                    try
+                    {
+                        foreach (var f in Directory.GetFiles(startupDir))
+                        {
+                            string name = Path.GetFileNameWithoutExtension(f);
+                            if (name.Contains("WinPurify", StringComparison.OrdinalIgnoreCase) || IsPathProtected(f) || IsReparsePointPath(f)) continue;
+                            matchedPaths.Add(f);
+                            try { totalBytes += new FileInfo(f).Length; } catch { }
+                        }
+                    }
+                    catch { }
+                }
+
+                // 2. 활동 기록(ConnectedDevicesPlatform), 알림 DB(wpndatabase), 시작메뉴 CloudStore 캐시, Recent 직속 항목
+                var envDirs = new[]
+                {
+                    Path.Combine(root, "AppData", "Local", "ConnectedDevicesPlatform"),
+                    Path.Combine(root, "AppData", "Local", "Packages", "Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy", "LocalState")
+                };
+
+                foreach (var dir in envDirs)
+                {
+                    if (Directory.Exists(dir) && !IsPathProtected(dir) && !IsReparsePointPath(dir))
+                    {
+                        try
+                        {
+                            if (Directory.EnumerateFileSystemEntries(dir).Any())
+                            {
+                                matchedPaths.Add(dir);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(dir);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+
+                var notifDir = Path.Combine(root, "AppData", "Local", "Microsoft", "Windows", "Notifications");
+                if (Directory.Exists(notifDir) && !IsReparsePointPath(notifDir))
+                {
+                    foreach (var dbName in new[] { "wpndatabase.db", "wpndatabase.db-wal", "wpndatabase.db-shm" })
+                    {
+                        string dbPath = Path.Combine(notifDir, dbName);
+                        if (File.Exists(dbPath) && !IsPathProtected(dbPath) && !IsReparsePointPath(dbPath))
+                        {
+                            matchedPaths.Add(dbPath);
+                            try { totalBytes += new FileInfo(dbPath).Length; } catch { }
+                        }
+                    }
+                }
+
+                string recentDir = Path.Combine(root, "AppData", "Roaming", "Microsoft", "Windows", "Recent");
+                if (Directory.Exists(recentDir) && !IsReparsePointPath(recentDir))
+                {
+                    try
+                    {
+                        foreach (var rf in Directory.GetFiles(recentDir))
+                        {
+                            if (!IsPathProtected(rf) && !IsReparsePointPath(rf))
+                            {
+                                matchedPaths.Add(rf);
+                                try { totalBytes += new FileInfo(rf).Length; } catch { }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            int autostartRegCount = CountNonProtectedAutostartValues();
+            int regHistoryKeysCount = CountExistingEnvironmentRegKeys();
+            matchedPaths = matchedPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            int totalDetected = matchedPaths.Count + autostartRegCount + regHistoryKeysCount;
+
+            return new DetectedSessionArtifact
+            {
+                ArtifactId = "os-environment-reset",
+                Title = "OS 작업표시줄 · 시작메뉴 레이아웃 · 자동실행 · 활동기록 · 알림 초기화",
+                DomainCategory = HandoverDomainCategory.OsEnvironment,
+                CategoryLabel = "OS 환경 & 자동실행",
+                UserScope = $"전체 사용자 ({userRoots.Count}개 계정)",
+                TargetPathsSummary = @"HKCU Run/RunOnce (WinPurify 보호), Taskband, CloudStore, ConnectedDevicesPlatform, wpndatabase, Clipboard",
+                Description = "작업표시줄 고정 앱·시작메뉴 레이아웃·탐색기 검색/입력 기록·자동실행(Run/Startup)·Windows 활동 타임라인·알림 DB·클립보드 이력을 일괄 초기화합니다. (WinPurify 항목은 자동 보호)",
+                AssociatedProcessNames = Array.Empty<string>(),
+                MatchedPaths = matchedPaths,
+                RegistryDeleteCommands = new List<string>
+                {
+                    @"reg delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband"" /f",
+                    @"reg delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths"" /f",
+                    @"reg delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\WordWheelQuery"" /f",
+                    @"reg delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\Cache\DefaultAccount"" /f",
+                    @"reg delete ""HKCU\Software\Microsoft\Clipboard\ClipboardData"" /f"
+                },
+                DetectedCount = totalDetected,
+                EstimatedBytes = totalBytes,
+                IsSelected = false,
+                StatusText = totalDetected > 0
+                    ? $"파일/캐시 {matchedPaths.Count}건 · 자동실행 {autostartRegCount}건 · 셸 키 {regHistoryKeysCount}건"
+                    : "초기화할 OS 환경 흔적 없음"
             };
         }
 
@@ -1247,6 +1452,277 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
         }
 
         /// <summary>
+        /// 초기화 실행 전 드라이런(Dry-Run) 시뮬레이션 리포트 생성
+        /// </summary>
+        public static HandoverDryRunReport BuildDryRunReport(
+            IEnumerable<DetectedUserProfile> profiles,
+            IEnumerable<DetectedSessionArtifact> artifacts,
+            string presetName = nameof(HandoverPresetMode.PreviousUsersAndSessions))
+        {
+            var report = new HandoverDryRunReport
+            {
+                GeneratedAt = DateTime.Now,
+                PresetName = presetName,
+                IsSafepointRecommended = true
+            };
+
+            var exclusions = HandoverPolicyService.LoadExclusions();
+            var runningProcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var p in Process.GetProcesses())
+                {
+                    using (p)
+                    {
+                        try { runningProcs.Add(p.ProcessName); } catch { }
+                    }
+                }
+            }
+            catch { }
+
+            foreach (var p in profiles)
+            {
+                bool pathExcluded = HandoverPolicyService.IsPathExcluded(p.ProfilePath, exclusions, out string exclReason);
+                if (p.IsCurrentSession || p.IsSystemProtected || pathExcluded)
+                {
+                    report.ProtectedSystemCount += p.IsCurrentSession || p.IsSystemProtected ? 1 : 0;
+                    if (pathExcluded) report.ExcludedItemsCount++;
+
+                    string note = p.IsCurrentSession
+                        ? "현재 로그인된 활성 계정 (자동 보존 정책)"
+                        : (p.IsSystemProtected ? "Windows 시스템 필수 프로필 보호" : exclReason);
+
+                    report.ProtectedOrExcluded.Add(new HandoverDryRunItem
+                    {
+                        Id = p.Sid,
+                        Title = $"사용자 프로필: {p.Username}",
+                        CategoryLabel = "사용자 프로필",
+                        ActionLabel = "보존 (제외됨)",
+                        ScopeLabel = p.AccountType,
+                        ItemCount = 1,
+                        EstimatedBytes = p.EstimatedBytes,
+                        PathsSummary = p.ProfilePath,
+                        ExclusionNote = note,
+                        IsExcluded = true
+                    });
+                    continue;
+                }
+
+                if (p.IsSelected)
+                {
+                    report.ProfilesToRemoveCount++;
+                    report.EstimatedReclaimBytes += p.EstimatedBytes;
+                    report.PlannedTargets.Add(new HandoverDryRunItem
+                    {
+                        Id = p.Sid,
+                        Title = $"이전 사용자 프로필: {p.Username}",
+                        CategoryLabel = "사용자 프로필",
+                        ActionLabel = p.IsOrphanedDirectory ? "고립 폴더 완전 제거" : "SID·레지스트리·폴더 완전 제거",
+                        ScopeLabel = p.AccountType,
+                        ItemCount = 1,
+                        EstimatedBytes = p.EstimatedBytes,
+                        PathsSummary = p.ProfilePath,
+                        IsLockedRisk = false,
+                        IsExcluded = false
+                    });
+                }
+            }
+
+            foreach (var a in artifacts)
+            {
+                bool excludedByPolicy = a.IsExcludedByWhitelist || HandoverPolicyService.IsArtifactExcluded(a, exclusions, out string policyReason);
+                if (a.IsProtected || excludedByPolicy)
+                {
+                    if (a.IsProtected) report.ProtectedSystemCount++;
+                    if (excludedByPolicy) report.ExcludedItemsCount++;
+
+                    string note = !string.IsNullOrEmpty(a.ExclusionReason)
+                        ? a.ExclusionReason
+                        : (!string.IsNullOrEmpty(policyReason) ? policyReason : "시스템 보호 대상");
+
+                    report.ProtectedOrExcluded.Add(new HandoverDryRunItem
+                    {
+                        Id = a.ArtifactId,
+                        Title = a.Title,
+                        CategoryLabel = a.CategoryLabel,
+                        ActionLabel = "보존 예외 (건너뜀)",
+                        ScopeLabel = a.UserScope,
+                        ItemCount = a.DetectedCount,
+                        EstimatedBytes = a.EstimatedBytes,
+                        PathsSummary = a.TargetPathsSummary,
+                        ExclusionNote = note,
+                        IsExcluded = true
+                    });
+                    continue;
+                }
+
+                if (!a.IsSelected) continue;
+
+                var activeMatches = a.AssociatedProcessNames
+                    .Where(pn => runningProcs.Contains(pn))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                bool isLockedRisk = activeMatches.Count > 0;
+                if (isLockedRisk)
+                {
+                    report.LockedWarningCount++;
+                    foreach (var m in activeMatches)
+                    {
+                        if (!report.ActiveLockingProcesses.Contains(m, StringComparer.OrdinalIgnoreCase))
+                        {
+                            report.ActiveLockingProcesses.Add(m);
+                        }
+                    }
+                }
+
+                report.ArtifactsToPurgeCount++;
+                report.EstimatedReclaimBytes += a.EstimatedBytes;
+
+                report.PlannedTargets.Add(new HandoverDryRunItem
+                {
+                    Id = a.ArtifactId,
+                    Title = a.Title,
+                    CategoryLabel = a.CategoryLabel,
+                    ActionLabel = a.DomainCategory == HandoverDomainCategory.PersonalFolder
+                        ? "폴더 내용 비우기 (루트 유지)"
+                        : (a.DomainCategory == HandoverDomainCategory.OsEnvironment ? "OS 설정·캐시·자동실행 초기화" : "세션·토큰·자격증명 소거"),
+                    ScopeLabel = a.UserScope,
+                    ItemCount = a.DetectedCount,
+                    EstimatedBytes = a.EstimatedBytes,
+                    PathsSummary = a.TargetPathsSummary,
+                    IsLockedRisk = isLockedRisk,
+                    LockingHint = isLockedRisk ? $"실행 중 프로세스 선종료 예정: {string.Join(", ", activeMatches)}" : string.Empty,
+                    IsExcluded = false
+                });
+            }
+
+            return report;
+        }
+
+        private static readonly Regex ValidLocalUsernameRegex = new(@"^[a-zA-Z0-9._-]{2,20}$", RegexOptions.Compiled);
+        private static readonly HashSet<string> ReservedAccountNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Administrator", "DefaultAccount", "Guest", "WDAGUtilityAccount",
+            "SYSTEM", "LocalService", "NetworkService", "Default", "Public", "All Users"
+        };
+
+        /// <summary>
+        /// 새 로컬 Windows 사용자 계정 안전 생성 (현재 계정 유지 · 셸 우회 차단 · 암호 미보관)
+        /// </summary>
+        public static async Task<LocalAccountProvisionResult> ProvisionLocalHandoverAccountAsync(
+            string username,
+            string password,
+            string? displayName = null,
+            bool makeAdministrator = false,
+            bool requirePasswordChangeAtNextLogon = true,
+            Action<string>? logger = null)
+        {
+            return await Task.Run(() =>
+            {
+                string trimmedUser = (username ?? string.Empty).Trim();
+                if (!ValidLocalUsernameRegex.IsMatch(trimmedUser) || trimmedUser.EndsWith(".", StringComparison.Ordinal))
+                {
+                    return new LocalAccountProvisionResult
+                    {
+                        Success = false,
+                        Username = trimmedUser,
+                        Message = "계정 이름은 영문·숫자·밑줄(_)·하이픈(-)·점(.) 조합 2~20자여야 합니다."
+                    };
+                }
+
+                if (ReservedAccountNames.Contains(trimmedUser) ||
+                    trimmedUser.Equals(Environment.UserName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new LocalAccountProvisionResult
+                    {
+                        Success = false,
+                        Username = trimmedUser,
+                        Message = "현재 로그인 계정이거나 Windows 예약 계정 이름은 사용할 수 없습니다."
+                    };
+                }
+
+                if (string.IsNullOrEmpty(password) || password.Length < 6 || password.Length > 127 ||
+                    password.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
+                {
+                    return new LocalAccountProvisionResult
+                    {
+                        Success = false,
+                        Username = trimmedUser,
+                        Message = "임시 비밀번호는 6~127자 범위여야 하며 제어 문자를 포함할 수 없습니다."
+                    };
+                }
+
+                string cleanDisplayName = string.Concat((displayName ?? string.Empty).Trim()
+                    .Where(ch => !char.IsControl(ch) && ch != '"' && ch != '&' && ch != '|' && ch != ';'));
+                if (cleanDisplayName.Length > 48) cleanDisplayName = cleanDisplayName.Substring(0, 48);
+
+                var (existsCode, _, _) = RunDirectProcessWithOutput("net.exe", new[] { "user", trimmedUser }, 5000);
+                if (existsCode == 0)
+                {
+                    return new LocalAccountProvisionResult
+                    {
+                        Success = false,
+                        Username = trimmedUser,
+                        Message = $"'{trimmedUser}' 계정이 이미 이 PC에 존재합니다."
+                    };
+                }
+
+                var args = new List<string>
+                {
+                    "user",
+                    trimmedUser,
+                    password,
+                    "/add",
+                    "/Y",
+                    "/EXPIRES:NEVER",
+                    requirePasswordChangeAtNextLogon ? "/LOGONPASSWORDCHG:YES" : "/LOGONPASSWORDCHG:NO"
+                };
+
+                if (!string.IsNullOrWhiteSpace(cleanDisplayName))
+                {
+                    args.Add($"/FULLNAME:{cleanDisplayName}");
+                }
+
+                var (addExit, addOut, addErr) = RunDirectProcessWithOutput("net.exe", args, 10000);
+                if (addExit != 0)
+                {
+                    string reason = !string.IsNullOrWhiteSpace(addErr) ? addErr.Trim() : addOut.Trim();
+                    if (reason.Length > 160) reason = reason.Substring(0, 160);
+                    logger?.Invoke($"[Handover 계정 마법사 경고] '{trimmedUser}' 생성 실패 (Exit={addExit})");
+                    return new LocalAccountProvisionResult
+                    {
+                        Success = false,
+                        Username = trimmedUser,
+                        DisplayName = cleanDisplayName,
+                        Message = string.IsNullOrWhiteSpace(reason)
+                            ? "Windows 계정 생성에 실패했습니다. 관리자 권한 실행 여부 및 암호 복잡성 정책을 확인하세요."
+                            : $"계정 생성 실패: {reason}"
+                    };
+                }
+
+                if (makeAdministrator)
+                {
+                    string adminGroupName = ResolveAdministratorsGroupName();
+                    RunDirectProcessWithOutput("net.exe", new[] { "localgroup", adminGroupName, trimmedUser, "/add" }, 8000);
+                }
+
+                logger?.Invoke($"[Handover 계정 마법사] 새 로컬 계정 '{trimmedUser}' ({(makeAdministrator ? "관리자" : "표준 사용자")}) 준비 완료 (현재 계정 '{Environment.UserName}' 유지됨)");
+
+                return new LocalAccountProvisionResult
+                {
+                    Success = true,
+                    Username = trimmedUser,
+                    DisplayName = string.IsNullOrWhiteSpace(cleanDisplayName) ? trimmedUser : cleanDisplayName,
+                    IsAdministrator = makeAdministrator,
+                    CurrentAccountPreserved = true,
+                    CreatedAt = DateTime.Now,
+                    Message = $"새 {(makeAdministrator ? "관리자" : "표준 사용자")} 계정 '{trimmedUser}'이(가) 생성되었습니다. 현재 계정('{Environment.UserName}')은 그대로 유지됩니다."
+                };
+            });
+        }
+
+        /// <summary>
         /// 선택된 이전 사용자 프로필 + 앱/브라우저/자격증명 세션 일괄 소거, 잠금 항목 재부팅 삭제 예약 및 2차 검증 실행
         /// </summary>
         public static async Task<HandoverVerificationSummary> ExecuteHandoverPurgeAsync(
@@ -1257,10 +1733,13 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             Action<string>? logger = null,
             bool schedulePendingReboot = true,
             string presetUsed = nameof(HandoverPresetMode.PreviousUsersAndSessions),
-            IProgress<HandoverProgressReport>? progress = null)
+            IProgress<HandoverProgressReport>? progress = null,
+            bool includeWlanReset = true,
+            string? provisionedAccountName = null)
         {
             return await Task.Run(async () =>
             {
+                var preDryRun = BuildDryRunReport(profiles, artifacts, presetUsed);
                 var exclusions = HandoverPolicyService.LoadExclusions();
                 int excludedCount = artifacts.Count(a => a.IsExcludedByWhitelist || HandoverPolicyService.IsArtifactExcluded(a, exclusions, out _));
 
@@ -1409,6 +1888,25 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                         foreach (var cmd in artifact.RegistryDeleteCommands)
                         {
                             ExecuteCleanupRuleWithoutShell(cmd);
+                        }
+
+                        if (artifact.ArtifactId.Equals("os-environment-reset", StringComparison.OrdinalIgnoreCase))
+                        {
+                            ClearNonProtectedAutostartRegistryValues(logger);
+                            ClearClipboardNative();
+                            RefreshShellIcons();
+                        }
+                        else if (artifact.ArtifactId.Equals("os-network-wifi-profiles", StringComparison.OrdinalIgnoreCase))
+                        {
+                            RunDirectProcess("net.exe", new[] { "use", "*", "/delete", "/y" });
+                            if (includeWlanReset)
+                            {
+                                DeleteAllWlanProfiles(logger);
+                            }
+                            else
+                            {
+                                logger?.Invoke("[Handover 네트워크 보호] 원격 통신 유지를 위해 저장된 Wi-Fi 프로파일은 삭제하지 않았습니다.");
+                            }
                         }
 
                         int scheduledForArtifact = 0;
@@ -1678,7 +2176,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
                 EmitProgress(4, "검증 완료", 100, "완료", $"[Handover 검증] {summaryMsg}");
 
-                return new HandoverVerificationSummary
+                var finalSummary = new HandoverVerificationSummary
                 {
                     CompletedAt = DateTime.Now,
                     MachineName = Environment.MachineName,
@@ -1690,12 +2188,17 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RemainingPreviousProfiles = remainingPrev,
                     RemainingActiveSessions = remainingSessions,
                     ExcludedItemsCount = excludedCount,
+                    DryRunPlannedCount = preDryRun.PlannedTargets.Count,
+                    DryRunEstimatedBytes = preDryRun.EstimatedReclaimBytes,
+                    ProvisionedAccountName = (provisionedAccountName ?? string.Empty).Trim(),
                     IsCleanHandoverVerified = cleanVerified,
                     SummaryMessage = summaryMsg,
                     PendingRebootPaths = pendingRebootPaths.OrderBy(p => p).ToList(),
                     LockedProcessHints = lockedHints.Distinct().ToList(),
                     PurgedItemsSnapshot = snapshots
                 };
+                HandoverPolicyService.EnsureVerificationDigest(finalSummary);
+                return finalSummary;
             });
         }
 
@@ -2019,6 +2522,149 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             return allClean;
         }
 
+        private static List<string> EnumerateWlanProfileNames()
+        {
+            var names = new List<string>();
+            var (code, stdout, _) = RunDirectProcessWithOutput("netsh.exe", new[] { "wlan", "show", "profiles" }, 3500);
+            if (code != 0 || string.IsNullOrWhiteSpace(stdout)) return names;
+
+            foreach (var rawLine in stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int colonIdx = rawLine.IndexOf(':');
+                if (colonIdx <= 0) continue;
+                string left = rawLine.Substring(0, colonIdx);
+                if (left.Contains("Profile", StringComparison.OrdinalIgnoreCase) || left.Contains("프로필", StringComparison.OrdinalIgnoreCase))
+                {
+                    string ssid = rawLine.Substring(colonIdx + 1).Trim();
+                    if (!string.IsNullOrWhiteSpace(ssid))
+                    {
+                        names.Add(ssid);
+                    }
+                }
+            }
+            return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private static void DeleteAllWlanProfiles(Action<string>? logger)
+        {
+            var profiles = EnumerateWlanProfileNames();
+            if (profiles.Count == 0) return;
+
+            int removed = 0;
+            foreach (var ssid in profiles)
+            {
+                var (code, _, _) = RunDirectProcessWithOutput("netsh.exe", new[] { "wlan", "delete", "profile", $"name={ssid}" }, 3500);
+                if (code == 0) removed++;
+            }
+            if (removed > 0)
+            {
+                logger?.Invoke($"[Handover Wi-Fi 초기화] 저장된 WLAN 프로파일 {removed}개 제거 완료");
+            }
+        }
+
+        private static int CountNonProtectedAutostartValues()
+        {
+            int count = 0;
+            foreach (var subPath in new[]
+            {
+                @"Software\Microsoft\Windows\CurrentVersion\Run",
+                @"Software\Microsoft\Windows\CurrentVersion\RunOnce"
+            })
+            {
+                try
+                {
+                    using var key = Registry.CurrentUser.OpenSubKey(subPath, writable: false);
+                    if (key == null) continue;
+                    foreach (var valName in key.GetValueNames())
+                    {
+                        string valData = key.GetValue(valName)?.ToString() ?? string.Empty;
+                        if (IsProtectedAutostartEntry(valName, valData)) continue;
+                        count++;
+                    }
+                }
+                catch { }
+            }
+            return count;
+        }
+
+        private static int CountExistingEnvironmentRegKeys()
+        {
+            int count = 0;
+            foreach (var subPath in new[]
+            {
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband",
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\TypedPaths",
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\WordWheelQuery",
+                @"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\Cache\DefaultAccount",
+                @"Software\Microsoft\Clipboard\ClipboardData"
+            })
+            {
+                try
+                {
+                    using var key = Registry.CurrentUser.OpenSubKey(subPath, writable: false);
+                    if (key != null) count++;
+                }
+                catch { }
+            }
+            return count;
+        }
+
+        private static bool IsProtectedAutostartEntry(string valName, string valData)
+        {
+            return valName.Contains("WinPurify", StringComparison.OrdinalIgnoreCase) ||
+                   valData.Contains("WinPurify", StringComparison.OrdinalIgnoreCase) ||
+                   valName.Equals("SecurityHealth", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void ClearNonProtectedAutostartRegistryValues(Action<string>? logger)
+        {
+            int deleted = 0;
+            foreach (var subPath in new[]
+            {
+                @"Software\Microsoft\Windows\CurrentVersion\Run",
+                @"Software\Microsoft\Windows\CurrentVersion\RunOnce"
+            })
+            {
+                try
+                {
+                    using var key = Registry.CurrentUser.OpenSubKey(subPath, writable: true);
+                    if (key == null) continue;
+                    foreach (var valName in key.GetValueNames().ToList())
+                    {
+                        string valData = key.GetValue(valName)?.ToString() ?? string.Empty;
+                        if (IsProtectedAutostartEntry(valName, valData)) continue;
+                        try
+                        {
+                            key.DeleteValue(valName, throwOnMissingValue: false);
+                            deleted++;
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            }
+
+            if (deleted > 0)
+            {
+                logger?.Invoke($"[Handover 자동실행 초기화] HKCU Run/RunOnce 비보호 항목 {deleted}개 정리 완료");
+            }
+        }
+
+        private static string ResolveAdministratorsGroupName()
+        {
+            try
+            {
+                var sid = new SecurityIdentifier("S-1-5-32-544");
+                if (sid.Translate(typeof(NTAccount)) is NTAccount account && !string.IsNullOrWhiteSpace(account.Value))
+                {
+                    int slash = account.Value.LastIndexOf('\\');
+                    return slash >= 0 ? account.Value.Substring(slash + 1) : account.Value;
+                }
+            }
+            catch { }
+            return "Administrators";
+        }
+
         private static void ExecuteCleanupRuleWithoutShell(string rule)
         {
             if (string.IsNullOrWhiteSpace(rule)) return;
@@ -2089,6 +2735,42 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 proc?.WaitForExit(5000);
             }
             catch { }
+        }
+
+        private static (int ExitCode, string StdOut, string StdErr) RunDirectProcessWithOutput(
+            string fileName,
+            IEnumerable<string> arguments,
+            int timeoutMs = 5000)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(fileName)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                foreach (var arg in arguments)
+                {
+                    psi.ArgumentList.Add(arg);
+                }
+                using var proc = Process.Start(psi);
+                if (proc == null) return (-1, string.Empty, string.Empty);
+
+                string stdout = proc.StandardOutput.ReadToEnd();
+                string stderr = proc.StandardError.ReadToEnd();
+                if (!proc.WaitForExit(timeoutMs))
+                {
+                    try { proc.Kill(true); } catch { }
+                    return (-2, stdout, stderr);
+                }
+                return (proc.ExitCode, stdout, stderr);
+            }
+            catch
+            {
+                return (-1, string.Empty, string.Empty);
+            }
         }
     }
 }

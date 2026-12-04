@@ -353,7 +353,7 @@ namespace WinPurifyPro.Services
 
                 // Self-Update Launch Stage
                 bool isInstalledEnv = AppEnvironment.IsInstalled;
-                string installDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+                string installDir = Path.TrimEndingDirectorySeparator(AppDomain.CurrentDomain.BaseDirectory);
                 string installerArgs = isInstalledEnv
                     ? $"/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SELFUPDATE=1 /DIR=\"{installDir}\"" +
                       (autoRestartAfterUpdate ? " /AUTORUN=1" : "")
@@ -421,6 +421,17 @@ namespace WinPurifyPro.Services
             {
                 TryDeleteFile(partialPath);
                 LoggerService.Instance.LogMain("[셀프 업데이트 취소] 사용자가 업데이트 다운로드를 취소했습니다.");
+                return new SelfUpdateResult
+                {
+                    Success = false,
+                    Canceled = true,
+                    Message = "사용자가 업데이트 다운로드를 취소했습니다."
+                };
+            }
+            catch (Exception ex) when (cancellationToken.IsCancellationRequested)
+            {
+                TryDeleteFile(partialPath);
+                LoggerService.Instance.LogMain($"[셀프 업데이트 취소] 사용자 요청으로 다운로드가 중단되었습니다 ({ex.GetType().Name}).");
                 return new SelfUpdateResult
                 {
                     Success = false,
@@ -528,13 +539,23 @@ namespace WinPurifyPro.Services
         {
             try
             {
-                if (Version.TryParse(latest, out var vLatest) && Version.TryParse(current, out var vCurrent))
+                static string StripSuffix(string v)
+                {
+                    string trimmed = (v ?? string.Empty).Trim().TrimStart('v', 'V');
+                    int dash = trimmed.IndexOfAny(new[] { '-', '+' });
+                    return dash >= 0 ? trimmed.Substring(0, dash) : trimmed;
+                }
+
+                string normLatest = StripSuffix(latest);
+                string normCurrent = StripSuffix(current);
+
+                if (Version.TryParse(normLatest, out var vLatest) && Version.TryParse(normCurrent, out var vCurrent))
                 {
                     return vLatest > vCurrent;
                 }
 
-                var partsLatest = latest.Split('.').Select(p => int.TryParse(p, out var n) ? n : 0).ToArray();
-                var partsCurrent = current.Split('.').Select(p => int.TryParse(p, out var n) ? n : 0).ToArray();
+                var partsLatest = normLatest.Split('.').Select(p => int.TryParse(p, out var n) ? n : 0).ToArray();
+                var partsCurrent = normCurrent.Split('.').Select(p => int.TryParse(p, out var n) ? n : 0).ToArray();
 
                 int len = Math.Max(partsLatest.Length, partsCurrent.Length);
                 for (int i = 0; i < len; i++)

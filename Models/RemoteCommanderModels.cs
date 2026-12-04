@@ -34,6 +34,8 @@ namespace WinPurifyPro.Models
         public string? AccountPurgePreset { get; set; } = "workplace";
         public bool TerminateProcessesBeforePurge { get; set; } = true;
         public bool SchedulePendingReboot { get; set; } = true;
+        public bool DryRunOnly { get; set; }
+        public bool IncludeWlanReset { get; set; } = true;
         public List<string>? TargetAccountIds { get; set; }
         public string? BrowserTarget { get; set; } = "all";
         public string? ForensicsTargetDrive { get; set; } = "C:";

@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Play, Radio, RotateCcw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
-import { FleetHandoverNodeResult, HandoverPresetMode } from '../handoverData';
+import { CheckCircle2, Download, FileSearch, Play, Radio, RotateCcw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
+import {
+  FleetHandoverNodeResult,
+  HandoverPresetMode,
+  buildFleetBatchReportCsv,
+  buildFleetBatchReportHtml
+} from '../handoverData';
+import { APP_VERSION } from '../version';
 import type { ThemeId } from './HandoverWorkspace';
 
 export interface FleetTargetNode {
@@ -39,6 +45,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
   const [preset, setPreset] = useState<HandoverPresetMode>(defaultPreset);
   const [terminateProcesses, setTerminateProcesses] = useState(true);
   const [schedulePendingReboot, setSchedulePendingReboot] = useState(true);
+  const [dryRunOnly, setDryRunOnly] = useState(false);
+  const [includeWlanReset, setIncludeWlanReset] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<FleetHandoverNodeResult[]>([]);
 
@@ -46,6 +54,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     setPreset('PreviousUsersAndSessions');
     setTerminateProcesses(true);
     setSchedulePendingReboot(true);
+    setDryRunOnly(false);
+    setIncludeWlanReset(false);
     setSelectedIds(new Set());
     setResults([]);
   };
@@ -57,6 +67,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
       setPreset(defaultPreset);
       setTerminateProcesses(true);
       setSchedulePendingReboot(true);
+      setDryRunOnly(false);
+      setIncludeWlanReset(false);
       setSelectedIds(new Set(nodes.filter(n => n.online && n.selected).map(n => n.id)));
       setResults([]);
     }
@@ -145,7 +157,9 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     if (targetNodes.length === 0) return;
     setIsRunning(true);
     setResults([]);
-    onLogAction(`[Fleet Handover] ${targetNodes.length}대 LAN PC에 '${preset}' 새 사용자 클린 초기화 원격 배포 시작`);
+    onLogAction(
+      `[Fleet Handover] ${targetNodes.length}대 LAN PC에 '${preset}' ${dryRunOnly ? '사전 드라이런 점검' : '클린 초기화'} 원격 배포 시작`
+    );
 
     const nextResults: FleetHandoverNodeResult[] = [];
 
@@ -163,6 +177,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
               preset,
               terminateProcessesBeforePurge: terminateProcesses,
               schedulePendingReboot,
+              dryRunOnly,
+              includeWlanReset,
               targetModules: [preset]
             },
             secretKey: clusterKey
@@ -174,9 +190,12 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
           const fallbackRemaining = parseDetailsMetric(details, /Remaining:\s*(\d+)/i, 0);
           const remainingCount = (remainingProfiles + remainingSessions) || fallbackRemaining;
           const reclaimedText = parseDetailsStr(details, /Reclaimed:\s*([^,|]+)/i, '-');
+          const verificationDigest = parseDetailsStr(details, /Digest:\s*([a-f0-9]+)/i, '');
           const verifiedMatch = details.match(/Verified:\s*(true|false)/i);
           const verifiedFlag = verifiedMatch ? verifiedMatch[1].toLowerCase() === 'true' : true;
-          const isCleanVerified = Boolean(res.success && verifiedFlag && pendingRebootCount === 0 && remainingCount === 0);
+          const isCleanVerified = dryRunOnly
+            ? Boolean(res.success)
+            : Boolean(res.success && verifiedFlag && pendingRebootCount === 0 && remainingCount === 0);
 
           nextResults.push({
             nodeId: node.id,
@@ -189,7 +208,9 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
             remainingCount,
             reclaimedText,
             executionTimeMs: Number(res.executionTimeMs) || 0,
-            message: res.message || details || '완료'
+            message: res.message || details || '완료',
+            verificationDigest,
+            mode: dryRunOnly ? 'DryRun' : 'Execute'
           });
         } catch (err: any) {
           nextResults.push({
@@ -203,7 +224,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
             remainingCount: 1,
             reclaimedText: '-',
             executionTimeMs: 0,
-            message: err?.message || '연결 실패'
+            message: err?.message || '연결 실패',
+            mode: dryRunOnly ? 'DryRun' : 'Execute'
           });
         }
       } else {
@@ -219,15 +241,44 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
           remainingCount: 0,
           reclaimedText: '2.4 GB',
           executionTimeMs: 410 + Math.floor(Math.random() * 240),
-          message: `시뮬레이션 검증 완료 (${preset})`
+          message: dryRunOnly ? `드라이런 점검 완료 (${preset})` : `시뮬레이션 검증 완료 (${preset})`,
+          verificationDigest: 'a84f90c21b4e7d32',
+          mode: dryRunOnly ? 'DryRun' : 'Execute'
         });
       }
       setResults([...nextResults]);
     }
 
     const okCount = nextResults.filter(r => r.success).length;
-    onLogAction(`[Fleet Handover 완료] ${okCount}/${nextResults.length}대 PC 인수인계 검증 완료`);
+    onLogAction(
+      `[Fleet Handover 완료] ${okCount}/${nextResults.length}대 PC ${dryRunOnly ? '드라이런 점검' : '인수인계 검증'} 완료`
+    );
     setIsRunning(false);
+  };
+
+  const handleExportFleetAudit = (format: 'csv' | 'html') => {
+    if (results.length === 0) return;
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const filename = `WinPurify_Fleet_Handover_Audit_${timestamp}.${format}`;
+    const content =
+      format === 'csv'
+        ? buildFleetBatchReportCsv(results)
+        : buildFleetBatchReportHtml(results, preset, APP_VERSION);
+    try {
+      const mimeType = format === 'csv' ? 'text/csv;charset=utf-8' : 'text/html;charset=utf-8';
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      onLogAction(`[Fleet Handover 감사 리포트] ${filename} 내보내기 완료`);
+    } catch (err: any) {
+      onLogAction(`[Fleet Handover 리포트 오류] ${err?.message || '저장 실패'}`);
+    }
   };
 
   return (
@@ -276,6 +327,16 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
                 <label className="flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="checkbox"
+                    checked={dryRunOnly}
+                    disabled={isRunning}
+                    onChange={e => setDryRunOnly(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded accent-sky-600"
+                  />
+                  <span>사전 드라이런 점검 모드 (Dry-Run · 무삭제)</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
                     checked={terminateProcesses}
                     disabled={isRunning}
                     onChange={e => setTerminateProcesses(e.target.checked)}
@@ -292,6 +353,16 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
                     className="w-3.5 h-3.5 rounded accent-amber-600"
                   />
                   <span>잠금 파일 재부팅 예약 허용</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeWlanReset}
+                    disabled={isRunning}
+                    onChange={e => setIncludeWlanReset(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded accent-sky-600"
+                  />
+                  <span>원격 Wi-Fi(WLAN) 프로파일 포함 소거 (유선 LAN 권장)</span>
                 </label>
               </div>
             </div>
@@ -360,6 +431,7 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
                   <thead className={`text-[11px] border-b ${tokens.rowBorder} ${tokens.surfaceSub} ${tokens.muted}`}>
                     <tr>
                       <th className="py-2 px-3">PC / IP</th>
+                      <th className="py-2 px-3">모드 / Digest</th>
                       <th className="py-2 px-3">채널</th>
                       <th className="py-2 px-3 text-right">회수/소요</th>
                       <th className="py-2 px-3 text-right">재부팅 예약</th>
@@ -374,6 +446,10 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
                           <div className="font-semibold">{r.nodeName}</div>
                           <div className={`text-[11px] font-mono ${tokens.muted}`}>{r.ipAddress}</div>
                         </td>
+                        <td className="py-2 px-3 font-mono text-[11px]">
+                          <div>{r.mode || 'Execute'}</div>
+                          <div className={tokens.muted}>{r.verificationDigest ? r.verificationDigest.slice(0, 12) : '-'}</div>
+                        </td>
                         <td className="py-2 px-3 font-mono text-[11px]">{r.transportProtocol}</td>
                         <td className="py-2 px-3 text-right font-mono tabular-nums">
                           {r.reclaimedText} · {r.executionTimeMs}ms
@@ -384,7 +460,7 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
                         <td className="py-2 px-3 font-semibold whitespace-nowrap">
                           {r.isCleanVerified ? (
                             <span className={`inline-flex items-center gap-1 ${tokens.accentGreen}`}>
-                              <CheckCircle2 className="w-3.5 h-3.5" /> 검증 통과
+                              <CheckCircle2 className="w-3.5 h-3.5" /> {r.mode === 'DryRun' ? '점검 완료' : '검증 통과'}
                             </span>
                           ) : r.success && r.pendingRebootCount > 0 ? (
                             <span className={tokens.accentAmber}>재부팅 대기</span>
@@ -413,7 +489,27 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
             <span className={tokens.muted}>HMAC-SHA256 + Challenge Nonce 일회성 서명 보호</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {results.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleExportFleetAudit('html')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>HTML 감사 리포트</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExportFleetAudit('csv')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>CSV</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               disabled={isRunning}
@@ -437,10 +533,18 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
               type="button"
               disabled={isRunning || targetNodes.length === 0}
               onClick={() => void handleDispatchFleetHandover()}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-45"
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-45 ${
+                dryRunOnly ? 'bg-sky-600 hover:bg-sky-500' : 'bg-rose-600 hover:bg-rose-500'
+              }`}
             >
-              <Play className="w-3.5 h-3.5" />
-              <span>{isRunning ? '원격 배포 실행 중...' : `선택 ${targetNodes.length}대 PC 일괄 초기화 실행`}</span>
+              {dryRunOnly ? <FileSearch className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>
+                {isRunning
+                  ? '원격 배포 실행 중...'
+                  : dryRunOnly
+                    ? `선택 ${targetNodes.length}대 PC 드라이런 점검`
+                    : `선택 ${targetNodes.length}대 PC 일괄 초기화 실행`}
+              </span>
             </button>
           </div>
         </div>

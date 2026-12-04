@@ -13,12 +13,14 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  UserPlus,
   UserX,
   X
 } from 'lucide-react';
 import {
   DetectedSessionArtifact,
   DetectedUserProfile,
+  HandoverDryRunReport,
   HandoverExclusionRule,
   HandoverPresetMode,
   HandoverProgressState,
@@ -39,6 +41,7 @@ interface HandoverWorkspaceProps {
   exclusions: HandoverExclusionRule[];
   progressState: HandoverProgressState | null;
   verification: HandoverVerificationSummary | null;
+  dryRunReport: HandoverDryRunReport | null;
   isConfirmModalOpen: boolean;
   showDetailTooltips?: boolean;
   onRescan: () => void;
@@ -50,12 +53,14 @@ interface HandoverWorkspaceProps {
   onSaveExclusions: (rules: HandoverExclusionRule[]) => void;
   onExportReport: (format: 'html' | 'json') => void;
   onTriggerReboot: () => void;
+  onOpenAccountWizard: () => void;
   onOpenConfirmModal: () => void;
   onCloseConfirmModal: () => void;
   onExecutePurge: (opts: {
     terminateProcesses: boolean;
     createSafepoint: boolean;
     schedulePendingReboot: boolean;
+    includeWlanReset: boolean;
   }) => void;
   onDeployToLanFleet: () => void;
 }
@@ -70,6 +75,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   exclusions,
   progressState,
   verification,
+  dryRunReport,
   isConfirmModalOpen,
   showDetailTooltips = false,
   onRescan,
@@ -81,6 +87,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   onSaveExclusions,
   onExportReport,
   onTriggerReboot,
+  onOpenAccountWizard,
   onOpenConfirmModal,
   onCloseConfirmModal,
   onExecutePurge,
@@ -88,15 +95,18 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [domainFilter, setDomainFilter] = useState<
-    'all' | 'BrowserSession' | 'AppSession' | 'CredentialAndNetwork' | 'PersonalFolder'
+    'all' | 'BrowserSession' | 'AppSession' | 'CredentialAndNetwork' | 'OsEnvironment' | 'PersonalFolder'
   >('all');
   const [terminateProcesses, setTerminateProcesses] = useState(true);
   const [createSafepoint, setCreateSafepoint] = useState(true);
   const [schedulePendingReboot, setSchedulePendingReboot] = useState(true);
+  const [includeWlanReset, setIncludeWlanReset] = useState(true);
+  const [dryRunTab, setDryRunTab] = useState<'targets' | 'excluded'>('targets');
   const confirmSnapshotRef = useRef<{
     terminateProcesses: boolean;
     createSafepoint: boolean;
     schedulePendingReboot: boolean;
+    includeWlanReset: boolean;
   } | null>(null);
   const wasConfirmOpenRef = useRef(false);
 
@@ -105,11 +115,13 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
       confirmSnapshotRef.current = {
         terminateProcesses,
         createSafepoint,
-        schedulePendingReboot
+        schedulePendingReboot,
+        includeWlanReset
       };
+      setDryRunTab('targets');
     }
     wasConfirmOpenRef.current = isConfirmModalOpen;
-  }, [isConfirmModalOpen, terminateProcesses, createSafepoint, schedulePendingReboot]);
+  }, [isConfirmModalOpen, terminateProcesses, createSafepoint, schedulePendingReboot, includeWlanReset]);
   const [inspectedArtifactId, setInspectedArtifactId] = useState<string | null>(null);
   const [isExclusionModalOpen, setIsExclusionModalOpen] = useState(false);
   const [newExPath, setNewExPath] = useState('');
@@ -336,6 +348,17 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
             <button
               type="button"
               disabled={isBusy}
+              onClick={onOpenAccountWizard}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap transition cursor-pointer disabled:opacity-50 ${tokens.btnSecondary}`}
+              title={showDetailTooltips ? '현재 계정은 유지한 채 새 Windows 표준/관리자 계정을 안전하게 생성하고 전환합니다.' : undefined}
+            >
+              <UserPlus className="w-3.5 h-3.5 text-emerald-500" />
+              <span>새 계정 마법사</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isBusy}
               onClick={onDeployToLanFleet}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap transition cursor-pointer disabled:opacity-50 ${tokens.btnSecondary}`}
               title={showDetailTooltips ? '작업실 LAN PC 전체에 새 사용자 클린 초기화 명령을 배포하고 PC별 검증 결과를 확인합니다.' : undefined}
@@ -351,7 +374,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold whitespace-nowrap transition cursor-pointer disabled:opacity-45"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>새 환경으로 완전 초기화</span>
+              <span>드라이런 및 클린 초기화</span>
             </button>
           </div>
         </div>
@@ -456,6 +479,8 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 </div>
                 <div className="text-xs mt-0.5 font-mono tabular-nums opacity-90">
                   {verification.summaryMessage} · 검증 시각 {verification.completedAt}
+                  {verification.provisionedAccountName ? ` · 새 계정 ${verification.provisionedAccountName}` : ''}
+                  {verification.verificationDigest ? ` · SHA-256 ${verification.verificationDigest.slice(0, 16)}` : ''}
                 </div>
               </div>
             </div>
@@ -744,7 +769,8 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                     { id: 'all', label: '전체' },
                     { id: 'BrowserSession', label: '브라우저' },
                     { id: 'AppSession', label: '앱/AI/메신저' },
-                    { id: 'CredentialAndNetwork', label: '자격증명' },
+                    { id: 'CredentialAndNetwork', label: '자격증명/네트워크' },
+                    { id: 'OsEnvironment', label: 'OS 환경/자동실행' },
                     { id: 'PersonalFolder', label: '개인폴더' }
                   ] as const
                 ).map(tab => (
@@ -961,35 +987,121 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Explicit Confirmation Modal */}
+      {/* Explicit Dry-Run Simulation & Live SafePoint Confirmation Modal */}
       {isConfirmModalOpen && (
         <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
-          <div className={`w-full max-w-lg border rounded-xl p-6 space-y-4 ${tokens.surface}`}>
+          <div className={`w-full max-w-2xl border rounded-xl p-6 space-y-4 max-h-[90vh] flex flex-col ${tokens.surface}`}>
             <div className="flex items-start gap-3">
               <div className="p-2 rounded-lg bg-rose-500/15 text-rose-500 border border-rose-500/30 shrink-0">
                 <ShieldAlert className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-semibold">새 사용자 클린 환경 초기화 실행 확인</h3>
+                <h3 className="text-base font-semibold">사전 드라이런 미리보기 및 세이프포인트 초기화 확인</h3>
                 <p className={`text-xs mt-1 leading-relaxed ${tokens.muted}`}>
-                  선택한 이전 Windows 사용자 프로필, 브라우저 다중 프로필 쿠키, AI/앱 로그인 토큰 및 OS 자격 증명을 영구적으로 제거합니다.{' '}
-                  Windows 시스템 계정(SYSTEM, Public, Default)과 보존 예외 목록({exclusions.length}건)은 안전 가드에 의해 차단되어 보존됩니다.
+                  삭제 전 실제 영향 범위와 보호 대상을 시뮬레이션 검증합니다. 현재 로그인 계정과 시스템 필수 계정(SYSTEM · Public · Default), 보존 예외 목록({exclusions.length}건)은 안전 가드에 의해 보호됩니다.
                 </p>
               </div>
             </div>
 
-            <div className={`border rounded-lg p-3.5 space-y-1.5 text-xs ${tokens.surfaceSub}`}>
-              <div className="flex justify-between">
-                <span className={tokens.muted}>제거 대상 이전 사용자 프로필</span>
-                <span className={`font-mono font-semibold tabular-nums ${tokens.accentRed}`}>{selectedProfilesCount}개 계정</span>
+            {/* 4-Metric Dry-Run Summary Row (Hairline Strip, Zero Nested Cards) */}
+            <div className={`grid grid-cols-2 sm:grid-cols-4 gap-3 py-3 border-y text-xs ${tokens.rowBorder}`}>
+              <div>
+                <div className={tokens.muted}>제거 이전 프로필</div>
+                <div className={`text-base font-mono font-semibold tabular-nums mt-0.5 ${tokens.accentRed}`}>
+                  {dryRunReport ? dryRunReport.profilesToRemoveCount : selectedProfilesCount}개
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className={tokens.muted}>초기화 대상 세션 · 자격증명 · 폴더</span>
-                <span className={`font-mono font-semibold tabular-nums ${tokens.accentBlue}`}>{selectedArtifactsCount}개 영역</span>
+              <div>
+                <div className={tokens.muted}>초기화 영역</div>
+                <div className={`text-base font-mono font-semibold tabular-nums mt-0.5 ${tokens.accentBlue}`}>
+                  {dryRunReport ? dryRunReport.artifactsToPurgeCount : selectedArtifactsCount}영역
+                </div>
               </div>
-              <div className="flex justify-between">
-                <span className={tokens.muted}>예상 회수 디스크 공간</span>
-                <span className={`font-mono font-semibold tabular-nums ${tokens.accentGreen}`}>{formatBytesReadable(selectedReclaimBytes)}</span>
+              <div>
+                <div className={tokens.muted}>예외 · 시스템 보호</div>
+                <div className={`text-base font-mono font-semibold tabular-nums mt-0.5 ${tokens.accentGreen}`}>
+                  {dryRunReport ? dryRunReport.protectedSystemCount + dryRunReport.excludedItemsCount : exclusions.length}건
+                </div>
+              </div>
+              <div>
+                <div className={tokens.muted}>회수 예정 용량</div>
+                <div className={`text-base font-mono font-semibold tabular-nums mt-0.5 ${tokens.accentGreen}`}>
+                  {formatBytesReadable(dryRunReport ? dryRunReport.estimatedReclaimBytes : selectedReclaimBytes)}
+                </div>
+              </div>
+            </div>
+
+            {dryRunReport && dryRunReport.activeLockingProcesses.length > 0 && (
+              <div className={`text-[11px] font-mono px-3 py-2 border rounded-md ${tokens.surfaceSub}`}>
+                <span className={tokens.accentAmber}>실행 중 잠금 프로세스 감지: </span>
+                <span>{dryRunReport.activeLockingProcesses.join(', ')}</span>
+              </div>
+            )}
+
+            {/* Dry-Run Preview Tabs + Scrollable List */}
+            <div className={`border rounded-lg overflow-hidden flex-1 min-h-0 flex flex-col ${tokens.rowBorder}`}>
+              <div className={`px-3 py-2 border-b flex items-center justify-between gap-2 text-xs ${tokens.rowBorder} ${tokens.surfaceSub}`}>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setDryRunTab('targets')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                      dryRunTab === 'targets'
+                        ? isLight ? 'bg-slate-900 text-white' : 'bg-rose-600 text-white'
+                        : tokens.btnSecondary
+                    }`}
+                  >
+                    소거 예정 ({dryRunReport ? dryRunReport.plannedTargets.length : selectedProfilesCount + selectedArtifactsCount})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDryRunTab('excluded')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                      dryRunTab === 'excluded'
+                        ? isLight ? 'bg-slate-900 text-white' : 'bg-emerald-700 text-white'
+                        : tokens.btnSecondary
+                    }`}
+                  >
+                    보존 · 보호 목록 ({dryRunReport ? dryRunReport.protectedOrExcluded.length : exclusions.length})
+                  </button>
+                </div>
+                <span className={`text-[11px] ${tokens.muted}`}>무삭제 시뮬레이션 결과</span>
+              </div>
+
+              <div className={`max-h-44 overflow-y-auto divide-y text-xs ${tokens.rowBorder}`}>
+                {dryRunTab === 'targets' ? (
+                  dryRunReport && dryRunReport.plannedTargets.length > 0 ? (
+                    dryRunReport.plannedTargets.map(item => (
+                      <div key={item.id} className={`px-3 py-2 flex items-center justify-between gap-3 border-b last:border-b-0 ${tokens.rowBorder}`}>
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{item.title}</div>
+                          <div className={`text-[11px] font-mono truncate ${tokens.muted}`}>
+                            {item.actionLabel} · {item.pathsSummary}
+                          </div>
+                        </div>
+                        <span className={`font-mono tabular-nums text-[11px] shrink-0 ${tokens.accentGreen}`}>
+                          {formatBytesReadable(item.estimatedBytes)}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className={`p-4 text-center text-xs ${tokens.muted}`}>선택된 소거 대상이 없습니다.</div>
+                  )
+                ) : dryRunReport && dryRunReport.protectedOrExcluded.length > 0 ? (
+                  dryRunReport.protectedOrExcluded.map(item => (
+                    <div key={item.id} className={`px-3 py-2 flex items-center justify-between gap-3 border-b last:border-b-0 ${tokens.rowBorder}`}>
+                      <div className="min-w-0">
+                        <div className="font-medium truncate">{item.title}</div>
+                        <div className={`text-[11px] font-mono truncate ${tokens.accentGreen}`}>
+                          {item.exclusionNote || item.actionLabel} · {item.pathsSummary}
+                        </div>
+                      </div>
+                      <span className={`text-[11px] shrink-0 ${tokens.muted}`}>보존됨</span>
+                    </div>
+                  ))
+                ) : (
+                  <div className={`p-4 text-center text-xs ${tokens.muted}`}>현재 계정 및 시스템 보호 항목이 여기에 표시됩니다.</div>
+                )}
               </div>
             </div>
 
@@ -1021,12 +1133,21 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 />
                 <span>사용 중인 잠금 파일이 남으면 재부팅 시 자동 삭제 예약 (PendingFileRenameOperations)</span>
               </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={includeWlanReset}
+                  onChange={e => setIncludeWlanReset(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded accent-sky-600"
+                />
+                <span>저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증까지 함께 소거 (원격 작업 중에는 해제 권장)</span>
+              </label>
             </div>
 
             <div className={`flex flex-wrap items-center justify-between gap-2 pt-3 border-t ${tokens.rowBorder}`}>
               <span className={`inline-flex items-center gap-1.5 text-[11px] ${tokens.muted}`}>
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span>비파괴 스캔 후 명시적 1-Click 승인</span>
+                <span>비파괴 드라이런 + Live SafePoint 백업 후 실행</span>
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -1035,6 +1156,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                     setTerminateProcesses(true);
                     setCreateSafepoint(true);
                     setSchedulePendingReboot(true);
+                    setIncludeWlanReset(true);
                   }}
                   className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
                 >
@@ -1048,6 +1170,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                       setTerminateProcesses(snap.terminateProcesses);
                       setCreateSafepoint(snap.createSafepoint);
                       setSchedulePendingReboot(snap.schedulePendingReboot);
+                      setIncludeWlanReset(snap.includeWlanReset);
                     }
                     onCloseConfirmModal();
                   }}
@@ -1057,10 +1180,10 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onExecutePurge({ terminateProcesses, createSafepoint, schedulePendingReboot })}
+                  onClick={() => onExecutePurge({ terminateProcesses, createSafepoint, schedulePendingReboot, includeWlanReset })}
                   className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer"
                 >
-                  확인 후 완전 초기화 실행
+                  세이프포인트 백업 후 초기화 실행
                 </button>
               </div>
             </div>

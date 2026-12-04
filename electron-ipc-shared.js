@@ -1,6 +1,6 @@
 /**
  * WinPurify Pro - Shared Electron Cluster Security, Discovery & Telemetry IPC Module
- * Version: v4.73.1
+ * Version: v4.74.0
  *
  * Shared by both electron-main.js (Unified Desktop App) and electron-remote-center.js (Standalone Commander).
  */
@@ -1156,6 +1156,138 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         } catch {}
       }
 
+      // OS environment, taskbar/Start layout cache, autostart, activity history, notification DB & Clipboard
+      if (process.platform === 'win32') {
+        try {
+          const osEnvPaths = new Set();
+          let osEnvBytes = 0;
+          for (const prof of profiles.filter(p => !p.isSystemProtected)) {
+            const startupDir = path.join(prof.profilePath, 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup');
+            if (fs.existsSync(startupDir)) {
+              try {
+                for (const ent of fs.readdirSync(startupDir, { withFileTypes: true })) {
+                  if (!ent.isFile() || /winpurify/i.test(ent.name)) continue;
+                  const full = path.join(startupDir, ent.name);
+                  if (!isPathExcluded(full)) osEnvPaths.add(full);
+                }
+              } catch {}
+            }
+            const envDirs = [
+              path.join(prof.profilePath, 'AppData', 'Local', 'ConnectedDevicesPlatform'),
+              path.join(prof.profilePath, 'AppData', 'Local', 'Packages', 'Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy', 'LocalState')
+            ];
+            for (const dir of envDirs) {
+              try {
+                if (fs.existsSync(dir) && !fs.lstatSync(dir).isSymbolicLink() && !isPathExcluded(dir) && fs.readdirSync(dir).length > 0) {
+                  osEnvPaths.add(dir);
+                }
+              } catch {}
+            }
+            const notifDir = path.join(prof.profilePath, 'AppData', 'Local', 'Microsoft', 'Windows', 'Notifications');
+            for (const db of ['wpndatabase.db', 'wpndatabase.db-wal', 'wpndatabase.db-shm']) {
+              const dbPath = path.join(notifDir, db);
+              try {
+                if (fs.existsSync(dbPath) && !isPathExcluded(dbPath)) osEnvPaths.add(dbPath);
+              } catch {}
+            }
+            const recentDir = path.join(prof.profilePath, 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Recent');
+            if (fs.existsSync(recentDir)) {
+              try {
+                for (const ent of fs.readdirSync(recentDir, { withFileTypes: true })) {
+                  if (!ent.isFile()) continue;
+                  const full = path.join(recentDir, ent.name);
+                  if (!isPathExcluded(full)) osEnvPaths.add(full);
+                }
+              } catch {}
+            }
+          }
+
+          let autostartCount = 0;
+          for (const regPath of ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce']) {
+            try {
+              const qOut = execFileSync('reg.exe', ['query', regPath], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
+              for (const line of String(qOut || '').split(/\r?\n/)) {
+                if (!/^\s+\S+\s+REG_/i.test(line) || /winpurify|securityhealth/i.test(line)) continue;
+                autostartCount++;
+              }
+            } catch {}
+          }
+
+          const envTargetList = [...osEnvPaths];
+          for (const tp of envTargetList) {
+            try {
+              const st = fs.lstatSync(tp);
+              osEnvBytes += st.isDirectory() ? estimateDirBytes(tp, 2) : st.size;
+            } catch {}
+          }
+          const matchedRule = exclusions.find(r => r.ruleType === 'ArtifactId' && r.value === 'os-environment-reset');
+          artifacts.push({
+            artifactId: 'os-environment-reset',
+            title: 'OS 작업표시줄 · 시작메뉴 레이아웃 · 자동실행 · 활동기록 · 알림 초기화',
+            domainCategory: 'OsEnvironment',
+            userScope: `전체 사용자 (${profiles.filter(p => !p.isSystemProtected).length}개 계정)`,
+            targetPaths: envTargetList,
+            detectedCount: envTargetList.length + autostartCount,
+            estimatedBytes: osEnvBytes,
+            associatedProcesses: [],
+            isExcluded: Boolean(matchedRule),
+            exclusionReason: matchedRule ? `보존 예외: ${matchedRule.label}` : ''
+          });
+        } catch {}
+
+        // Saved Wi-Fi profiles, .rdp / .pbk network connection files
+        try {
+          const netPaths = new Set();
+          let netBytes = 0;
+          for (const prof of profiles.filter(p => !p.isSystemProtected)) {
+            for (const dir of [
+              path.join(prof.profilePath, 'Desktop'),
+              path.join(prof.profilePath, 'Documents'),
+              path.join(prof.profilePath, 'AppData', 'Roaming', 'Microsoft', 'Network', 'Connections', 'Pbk')
+            ]) {
+              if (!fs.existsSync(dir)) continue;
+              try {
+                for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+                  if (!ent.isFile()) continue;
+                  const ext = path.extname(ent.name).toLowerCase();
+                  if (ext === '.rdp' || ext === '.pbk') {
+                    const full = path.join(dir, ent.name);
+                    if (!isPathExcluded(full)) netPaths.add(full);
+                  }
+                }
+              } catch {}
+            }
+          }
+          let wlanCount = 0;
+          try {
+            const wlanOut = execFileSync('netsh.exe', ['wlan', 'show', 'profiles'], { encoding: 'utf8', windowsHide: true, timeout: 3500 });
+            for (const line of String(wlanOut || '').split(/\r?\n/)) {
+              if (/:/.test(line) && /(Profile|프로필)/i.test(line.split(':')[0]) && line.split(':')[1].trim()) {
+                wlanCount++;
+              }
+            }
+          } catch {}
+
+          const netTargetList = [...netPaths];
+          for (const np of netTargetList) {
+            try { netBytes += fs.lstatSync(np).size; } catch {}
+          }
+          const matchedRule = exclusions.find(r => r.ruleType === 'ArtifactId' && r.value === 'os-network-wifi-profiles');
+          artifacts.push({
+            artifactId: 'os-network-wifi-profiles',
+            title: '저장된 Wi-Fi(WLAN) 프로파일 · VPN 전화번호부(.pbk) · .rdp 연결 파일',
+            domainCategory: 'CredentialAndNetwork',
+            userScope: `시스템 WLAN (${wlanCount}개) & 사용자 연결 파일`,
+            targetPaths: netTargetList,
+            detectedCount: netTargetList.length + wlanCount,
+            estimatedBytes: netBytes,
+            associatedProcesses: ['mstsc'],
+            isExcluded: Boolean(matchedRule),
+            exclusionReason: matchedRule ? `보존 예외: ${matchedRule.label}` : ''
+          });
+        } catch {}
+      }
+
       // Current user personal folders (only selected in FullMachineReset mode)
       const currentHome = os.homedir();
       const personalFolders = ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Videos']
@@ -1197,7 +1329,144 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
       };
     });
 
-    ipcMain.handle('execute-handover-purge', async (event, { targetPaths = [], emptyRootPaths = [], schedulePendingReboot = true, terminateProcesses = false, processNames = [] } = {}) => {
+    ipcMain.handle('dry-run-handover', async (_, { selectedProfileSids = [], selectedArtifactIds = [], allProfiles = [], allArtifacts = [], presetName = 'PreviousUsersAndSessions' } = {}) => {
+      const selectedProfSet = new Set(Array.isArray(selectedProfileSids) ? selectedProfileSids : []);
+      const selectedArtSet = new Set(Array.isArray(selectedArtifactIds) ? selectedArtifactIds : []);
+      const runningProcs = new Set();
+
+      if (process.platform === 'win32') {
+        try {
+          const tOut = execFileSync('tasklist.exe', ['/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+          for (const line of String(tOut || '').split(/\r?\n/)) {
+            const m = line.match(/^"([^"]+)"/);
+            if (m && m[1]) runningProcs.add(m[1].replace(/\.exe$/i, '').toLowerCase());
+          }
+        } catch {}
+      }
+
+      const plannedTargets = [];
+      const protectedOrExcluded = [];
+      const activeLockingProcesses = [];
+      let profilesToRemoveCount = 0;
+      let artifactsToPurgeCount = 0;
+      let excludedItemsCount = 0;
+      let protectedSystemCount = 0;
+      let lockedWarningCount = 0;
+      let estimatedReclaimBytes = 0;
+
+      for (const p of Array.isArray(allProfiles) ? allProfiles : []) {
+        if (p.isCurrentSession || p.isSystemProtected) {
+          protectedSystemCount++;
+          protectedOrExcluded.push({
+            id: p.sid,
+            title: `사용자 프로필: ${p.username}`,
+            categoryLabel: '사용자 프로필',
+            actionLabel: '보존 (제외됨)',
+            scopeLabel: p.accountType || '계정',
+            estimatedBytes: Number(p.estimatedBytes) || 0,
+            pathsSummary: p.profilePath || '',
+            exclusionNote: p.isCurrentSession ? '현재 로그인된 활성 계정 (자동 보존 정책)' : 'Windows 시스템 필수 프로필 보호',
+            isLockedRisk: false,
+            isExcluded: true
+          });
+          continue;
+        }
+        if (selectedProfSet.has(p.sid)) {
+          const bytes = Number(p.estimatedBytes) || 0;
+          profilesToRemoveCount++;
+          estimatedReclaimBytes += bytes;
+          plannedTargets.push({
+            id: p.sid,
+            title: `이전 사용자 프로필: ${p.username}`,
+            categoryLabel: '사용자 프로필',
+            actionLabel: '프로필 폴더·SID 제거',
+            scopeLabel: p.accountType || '이전 계정',
+            estimatedBytes: bytes,
+            pathsSummary: p.profilePath || '',
+            isLockedRisk: false,
+            isExcluded: false
+          });
+        }
+      }
+
+      for (const a of Array.isArray(allArtifacts) ? allArtifacts : []) {
+        if (a.isProtected || a.isExcluded) {
+          if (a.isProtected) protectedSystemCount++;
+          if (a.isExcluded) excludedItemsCount++;
+          protectedOrExcluded.push({
+            id: a.artifactId,
+            title: a.title,
+            categoryLabel: a.categoryLabel || a.domainCategory,
+            actionLabel: '보존 예외 (건너뜀)',
+            scopeLabel: a.userScope || '',
+            estimatedBytes: Number(a.estimatedBytes) || 0,
+            pathsSummary: a.targetPathsSummary || (Array.isArray(a.targetPaths) ? a.targetPaths.slice(0, 2).join(', ') : ''),
+            exclusionNote: a.exclusionReason || '시스템 보호 대상',
+            isLockedRisk: false,
+            isExcluded: true
+          });
+          continue;
+        }
+        if (!selectedArtSet.has(a.artifactId)) continue;
+
+        const procs = Array.isArray(a.associatedProcesses) ? a.associatedProcesses : [];
+        const activeMatches = procs.filter(pn => runningProcs.has(String(pn).replace(/\.exe$/i, '').toLowerCase()));
+        const isLockedRisk = activeMatches.length > 0;
+        if (isLockedRisk) {
+          lockedWarningCount++;
+          for (const m of activeMatches) {
+            if (!activeLockingProcesses.includes(m)) activeLockingProcesses.push(m);
+          }
+        }
+
+        const bytes = Number(a.estimatedBytes) || 0;
+        artifactsToPurgeCount++;
+        estimatedReclaimBytes += bytes;
+        plannedTargets.push({
+          id: a.artifactId,
+          title: a.title,
+          categoryLabel: a.categoryLabel || a.domainCategory,
+          actionLabel: a.domainCategory === 'PersonalFolder'
+            ? '폴더 내용 비우기 (루트 유지)'
+            : (a.domainCategory === 'OsEnvironment' ? 'OS 설정·캐시·자동실행 초기화' : '세션·토큰·자격증명 소거'),
+          scopeLabel: a.userScope || '',
+          estimatedBytes: bytes,
+          pathsSummary: a.targetPathsSummary || (Array.isArray(a.targetPaths) ? a.targetPaths.slice(0, 2).join(', ') : ''),
+          lockingHint: isLockedRisk ? `실행 중 프로세스 선종료 예정: ${activeMatches.join(', ')}` : '',
+          isLockedRisk,
+          isExcluded: false
+        });
+      }
+
+      return {
+        success: true,
+        generatedAt: new Date().toISOString(),
+        presetName,
+        profilesToRemoveCount,
+        artifactsToPurgeCount,
+        excludedItemsCount,
+        protectedSystemCount,
+        lockedWarningCount,
+        estimatedReclaimBytes,
+        isSafepointRecommended: true,
+        activeLockingProcesses,
+        plannedTargets,
+        protectedOrExcluded
+      };
+    });
+
+    ipcMain.handle('execute-handover-purge', async (event, {
+      targetPaths = [],
+      emptyRootPaths = [],
+      schedulePendingReboot = true,
+      terminateProcesses = false,
+      processNames = [],
+      clearOsEnvironment = false,
+      clearAutostartReg = false,
+      clearCredsAndNetwork = false,
+      includeWlanReset = true,
+      createSafepoint = false
+    } = {}) => {
       const appBaseLower = path.resolve(__dirname).toLowerCase();
       const homeLower = path.resolve(os.homedir()).toLowerCase();
       const exclusions = loadHandoverExclusions();
@@ -1444,6 +1713,16 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         }
       }
 
+      if (createSafepoint && process.platform === 'win32') {
+        try {
+          const spDir = path.join(os.homedir(), 'AppData', 'Local', 'WinPurifyPro', 'Safepoints');
+          if (!fs.existsSync(spDir)) fs.mkdirSync(spDir, { recursive: true });
+          const regBackup = path.join(spDir, `Handover_PrePurge_${Date.now()}.reg`);
+          emitProgress(1, 'Live Safepoint 스냅샷 백업', 10, 'HKCU Run/Explorer 백업', `[Handover Safepoint] 레지스트리 스냅샷 백업 생성 중`);
+          execFileSync('reg.exe', ['export', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', regBackup, '/y'], { windowsHide: true, timeout: 4000 });
+        } catch {}
+      }
+
       emitProgress(1, '보호 가드 및 잠금 검증', 15, `${totalOps}개 경로 검증`, `[Handover Step 1/4] 보호 경계 및 보존 예외 목록(${exclusions.length}건) 교차 검증 시작`);
 
       if (terminateProcesses && process.platform === 'win32' && Array.isArray(processNames)) {
@@ -1493,6 +1772,71 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         }
       }
 
+      // OS Environment & Non-Protected Autostart Registry Wipe (Windows)
+      if (process.platform === 'win32' && (clearOsEnvironment || clearAutostartReg)) {
+        emitProgress(3, 'OS 작업표시줄·자동실행·활동기록 초기화', 86, '셸/자동실행 레지스트리', '[Handover Step 3/4] OS 작업표시줄·시작메뉴·자동실행 안전 초기화');
+        const envRegKeys = [
+          'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Taskband',
+          'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\TypedPaths',
+          'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\WordWheelQuery',
+          'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CloudStore\\Store\\Cache\\DefaultAccount',
+          'HKCU\\Software\\Microsoft\\Clipboard\\ClipboardData'
+        ];
+        if (clearOsEnvironment) {
+          for (const rk of envRegKeys) {
+            try { execFileSync('reg.exe', ['delete', rk, '/f'], { windowsHide: true, timeout: 3000 }); } catch {}
+          }
+        }
+        if (clearAutostartReg) {
+          for (const runKey of [
+            'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+            'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce'
+          ]) {
+            try {
+              const qOut = execFileSync('reg.exe', ['query', runKey], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
+              for (const line of String(qOut || '').split(/\r?\n/)) {
+                const m = line.match(/^\s+([^\s].*?)\s{2,}REG_/i);
+                if (!m || !m[1]) continue;
+                const valName = m[1].trim();
+                if (/winpurify|securityhealth/i.test(valName) || /winpurify/i.test(line)) continue;
+                try {
+                  execFileSync('reg.exe', ['delete', runKey, '/v', valName, '/f'], { windowsHide: true, timeout: 3000 });
+                  removedCount++;
+                } catch {}
+              }
+            } catch {}
+          }
+        }
+      }
+
+      // Windows RDP MRU, SMB Sessions & Saved WLAN Profiles Wipe (Windows)
+      if (process.platform === 'win32' && clearCredsAndNetwork) {
+        emitProgress(3, 'RDP · SMB · Wi-Fi 네트워크 프로파일 정리', 90, '네트워크/RDP/SMB', '[Handover Step 3/4] RDP/SMB 연결 기록 및 네트워크 프로파일 정리');
+        for (const rk of [
+          'HKCU\\Software\\Microsoft\\Terminal Server Client\\Servers',
+          'HKCU\\Software\\Microsoft\\Terminal Server Client\\Default',
+          'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU'
+        ]) {
+          try { execFileSync('reg.exe', ['delete', rk, '/f'], { windowsHide: true, timeout: 3000 }); } catch {}
+        }
+        try { execFileSync('net.exe', ['use', '*', '/delete', '/y'], { windowsHide: true, timeout: 4000 }); } catch {}
+        if (includeWlanReset) {
+          try {
+            const wlanOut = execFileSync('netsh.exe', ['wlan', 'show', 'profiles'], { encoding: 'utf8', windowsHide: true, timeout: 3500 });
+            for (const line of String(wlanOut || '').split(/\r?\n/)) {
+              if (!/:/.test(line)) continue;
+              const [left, right] = line.split(':');
+              if (/(Profile|프로필)/i.test(left) && right && right.trim()) {
+                try {
+                  execFileSync('netsh.exe', ['wlan', 'delete', 'profile', `name=${right.trim()}`], { windowsHide: true, timeout: 3500 });
+                  removedCount++;
+                } catch {}
+              }
+            }
+          } catch {}
+        }
+      }
+
       // Post-purge Windows shell icon cache refresh (clears deleted desktop/StartMenu/taskbar icon ghosts)
       if (process.platform === 'win32') {
         try {
@@ -1517,6 +1861,132 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         errors,
         pendingRebootPaths
       };
+    });
+
+    ipcMain.handle('provision-local-account', async (_, { username = '', password = '', displayName = '', makeAdministrator = false, requirePasswordChangeAtNextLogon = true } = {}) => {
+      const trimmedUser = String(username || '').trim();
+      const reserved = new Set(['administrator', 'defaultaccount', 'guest', 'wdagutilityaccount', 'system', 'localservice', 'networkservice', 'default', 'public', 'all users']);
+      const currentUser = (os.userInfo().username || '').toLowerCase();
+
+      if (!/^[a-zA-Z0-9._-]{2,20}$/.test(trimmedUser) || trimmedUser.endsWith('.')) {
+        return {
+          success: false,
+          username: trimmedUser,
+          displayName: '',
+          isAdministrator: false,
+          currentAccountPreserved: true,
+          message: '계정 이름은 영문·숫자·밑줄(_)·하이픈(-)·점(.) 조합 2~20자여야 합니다.'
+        };
+      }
+      if (reserved.has(trimmedUser.toLowerCase()) || trimmedUser.toLowerCase() === currentUser) {
+        return {
+          success: false,
+          username: trimmedUser,
+          displayName: '',
+          isAdministrator: false,
+          currentAccountPreserved: true,
+          message: '현재 로그인 계정이거나 Windows 예약 계정 이름은 사용할 수 없습니다.'
+        };
+      }
+      if (typeof password !== 'string' || password.length < 6 || password.length > 127 || /[\r\n\0]/.test(password)) {
+        return {
+          success: false,
+          username: trimmedUser,
+          displayName: '',
+          isAdministrator: false,
+          currentAccountPreserved: true,
+          message: '임시 비밀번호는 6~127자 범위여야 하며 제어 문자를 포함할 수 없습니다.'
+        };
+      }
+
+      const cleanDisplayName = String(displayName || '').trim().replace(/[\x00-\x1F"&|;]/g, '').slice(0, 48);
+
+      if (process.platform !== 'win32') {
+        return {
+          success: false,
+          username: trimmedUser,
+          displayName: cleanDisplayName || trimmedUser,
+          isAdministrator: Boolean(makeAdministrator),
+          currentAccountPreserved: true,
+          message: '새 Windows 로컬 계정 생성은 Windows 관리자 권한 데스크톱 환경에서만 실행됩니다.'
+        };
+      }
+
+      let exists = false;
+      try {
+        execFileSync('net.exe', ['user', trimmedUser], { windowsHide: true, timeout: 4000 });
+        exists = true;
+      } catch {}
+      if (exists) {
+        return {
+          success: false,
+          username: trimmedUser,
+          displayName: cleanDisplayName || trimmedUser,
+          isAdministrator: Boolean(makeAdministrator),
+          currentAccountPreserved: true,
+          message: `'${trimmedUser}' 계정이 이미 이 PC에 존재합니다.`
+        };
+      }
+
+      const args = [
+        'user',
+        trimmedUser,
+        password,
+        '/add',
+        '/Y',
+        '/EXPIRES:NEVER',
+        requirePasswordChangeAtNextLogon ? '/LOGONPASSWORDCHG:YES' : '/LOGONPASSWORDCHG:NO'
+      ];
+      if (cleanDisplayName) {
+        args.push(`/FULLNAME:${cleanDisplayName}`);
+      }
+
+      try {
+        execFileSync('net.exe', args, { windowsHide: true, timeout: 10000 });
+      } catch (err) {
+        return {
+          success: false,
+          username: trimmedUser,
+          displayName: cleanDisplayName || trimmedUser,
+          isAdministrator: Boolean(makeAdministrator),
+          currentAccountPreserved: true,
+          message: `Windows 계정 생성 실패 (관리자 권한 및 암호 복잡성 정책 확인 필요): ${err.message}`
+        };
+      }
+
+      if (makeAdministrator) {
+        let adminGroup = 'Administrators';
+        try {
+          const psGroup = "(New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')).Translate([System.Security.Principal.NTAccount]).Value.Split('\\')[-1]";
+          const resolved = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psGroup], { encoding: 'utf8', windowsHide: true, timeout: 4000 }).trim();
+          if (resolved) adminGroup = resolved;
+        } catch {}
+        try {
+          execFileSync('net.exe', ['localgroup', adminGroup, trimmedUser, '/add'], { windowsHide: true, timeout: 8000 });
+        } catch {}
+      }
+
+      return {
+        success: true,
+        username: trimmedUser,
+        displayName: cleanDisplayName || trimmedUser,
+        isAdministrator: Boolean(makeAdministrator),
+        currentAccountPreserved: true,
+        createdAt: new Date().toISOString(),
+        message: `새 ${makeAdministrator ? '관리자' : '표준 사용자'} 계정 '${trimmedUser}'이(가) 생성되었습니다. 현재 계정('${os.userInfo().username}')은 그대로 유지됩니다.`
+      };
+    });
+
+    ipcMain.handle('sign-out-session', async () => {
+      if (process.platform !== 'win32') {
+        return { success: false, message: 'Windows 환경에서만 세션 로그아웃을 지원합니다.' };
+      }
+      try {
+        execFileSync('logoff.exe', [], { windowsHide: true, timeout: 5000 });
+        return { success: true };
+      } catch (err) {
+        return { success: false, message: err.message };
+      }
     });
 
     ipcMain.handle('export-handover-report', async (_, { content, defaultFilename } = {}) => {
@@ -1601,49 +2071,76 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
           return reject(new Error('허용되지 않은 업데이트 다운로드 URL입니다.'));
         }
 
-        const req = https.get(
+        let settled = false;
+        let out = null;
+        let req = null;
+        let resRef = null;
+
+        const onSignalAbort = () => {
+          try { req?.destroy(); } catch {}
+          try { resRef?.destroy(); } catch {}
+          try { out?.destroy(); } catch {}
+          finishReject(new Error('USER_CANCELED'));
+        };
+
+        const cleanupListeners = () => {
+          signal.removeEventListener('abort', onSignalAbort);
+        };
+
+        const finishResolve = (val) => {
+          if (settled) return;
+          settled = true;
+          cleanupListeners();
+          resolve(val);
+        };
+
+        const finishReject = (err) => {
+          if (settled) return;
+          settled = true;
+          cleanupListeners();
+          reject(err);
+        };
+
+        signal.addEventListener('abort', onSignalAbort, { once: true });
+
+        req = https.get(
           initialUrl,
           {
             headers: {
-              'User-Agent': `WinPurifyPro-AutoUpdater/${typeof app?.getVersion === 'function' ? app.getVersion() : '4.73.0'} (AhBiYout-all)`,
+              'User-Agent': `WinPurifyPro-AutoUpdater/${typeof app?.getVersion === 'function' ? app.getVersion() : '4.73.2'} (AhBiYout-all)`,
               Accept: 'application/octet-stream'
             },
             timeout: 60000
           },
           (res) => {
+            resRef = res;
             const status = res.statusCode || 0;
             if ([301, 302, 303, 307, 308].includes(status) && res.headers.location) {
               res.resume();
+              cleanupListeners();
               if (redirectsLeft <= 0) {
-                return reject(new Error('다운로드 리다이렉트 한도를 초과했습니다.'));
+                return finishReject(new Error('다운로드 리다이렉트 한도를 초과했습니다.'));
               }
               let nextUrl;
               try {
                 nextUrl = new URL(res.headers.location, initialUrl).toString();
               } catch {
-                return reject(new Error('잘못된 리다이렉트 경로입니다.'));
+                return finishReject(new Error('잘못된 리다이렉트 경로입니다.'));
               }
               return downloadWithValidatedRedirects(nextUrl, destPartPath, onProgress, signal, redirectsLeft - 1)
-                .then(resolve)
-                .catch(reject);
+                .then(finishResolve)
+                .catch(finishReject);
             }
 
             if (status < 200 || status >= 300) {
               res.resume();
-              return reject(new Error(`GitHub 다운로드 응답 오류 (HTTP ${status})`));
+              return finishReject(new Error(`GitHub 다운로드 응답 오류 (HTTP ${status})`));
             }
 
             const totalBytes = parseInt(res.headers['content-length'] || '0', 10) || 0;
             let receivedBytes = 0;
             let lastPercent = -1;
-            const out = fs.createWriteStream(destPartPath);
-
-            const onAbort = () => {
-              res.destroy();
-              out.destroy();
-              reject(new Error('USER_CANCELED'));
-            };
-            signal.addEventListener('abort', onAbort, { once: true });
+            out = fs.createWriteStream(destPartPath);
 
             res.on('data', (chunk) => {
               receivedBytes += chunk.length;
@@ -1655,19 +2152,21 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
             });
 
             out.on('finish', () => {
-              signal.removeEventListener('abort', onAbort);
-              out.close(() => resolve({ receivedBytes, totalBytes }));
+              out.close(() => {
+                if (signal.aborted) {
+                  return finishReject(new Error('USER_CANCELED'));
+                }
+                finishResolve({ receivedBytes, totalBytes });
+              });
             });
 
             out.on('error', (err) => {
-              signal.removeEventListener('abort', onAbort);
-              reject(err);
+              finishReject(err);
             });
 
             res.on('error', (err) => {
-              signal.removeEventListener('abort', onAbort);
-              out.destroy();
-              reject(err);
+              try { out?.destroy(); } catch {}
+              finishReject(err);
             });
 
             res.pipe(out);
@@ -1678,9 +2177,8 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
           req.destroy(new Error('다운로드 연결 시간 초과'));
         });
         req.on('error', (err) => {
-          reject(err);
+          finishReject(err);
         });
-        signal.addEventListener('abort', () => req.destroy(), { once: true });
       });
     }
 
@@ -1725,6 +2223,16 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
       };
 
       try {
+        try {
+          for (const existing of fs.readdirSync(updateDir)) {
+            if (/^WinPurifyPro-.*-Setup\.exe(\.part)?$/i.test(existing)) {
+              const oldFile = path.resolve(updateDir, existing);
+              if (oldFile !== installerPath) {
+                try { fs.unlinkSync(oldFile); } catch {}
+              }
+            }
+          }
+        } catch {}
         if (fs.existsSync(partPath)) fs.unlinkSync(partPath);
         emitUpdateProgress({ stage: 'Connecting', percent: 0, receivedBytes: 0, totalBytes: 0 });
 
@@ -1786,7 +2294,7 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         const exeDir = path.dirname(process.execPath);
         const isInstalledEnv = fs.existsSync(path.join(exeDir, 'installed.tag')) || fs.existsSync(path.join(exeDir, 'unins000.exe'));
         const installerArgs = isInstalledEnv
-          ? ['/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/SELFUPDATE=1', `/DIR=${exeDir}`, ...(autoRestart ? ['/AUTORUN=1'] : [])]
+          ? ['/SP-', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS', '/SELFUPDATE=1', `/DIR="${exeDir}"`, ...(autoRestart ? ['/AUTORUN=1'] : [])]
           : ['/CLOSEAPPLICATIONS', '/SELFUPDATE=1', ...(autoRestart ? ['/AUTORUN=1'] : [])];
 
         emitUpdateProgress({ stage: 'Installing', percent: 100, receivedBytes: stat.size, totalBytes: stat.size });
@@ -1794,7 +2302,8 @@ function createVaultAndIpcHelpers({ app, shell, safeStorage, dialog }) {
         const child = spawn(installerPath, installerArgs, {
           detached: true,
           stdio: 'ignore',
-          windowsHide: false
+          windowsHide: false,
+          windowsVerbatimArguments: true
         });
         child.unref();
 

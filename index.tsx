@@ -60,18 +60,23 @@ import { CustomModuleModal } from './src/components/CustomModuleModal';
 import { CommanderSecurityStrip } from './src/components/CommanderSecurityStrip';
 import { HandoverWorkspace } from './src/components/HandoverWorkspace';
 import { HandoverFleetModal } from './src/components/HandoverFleetModal';
+import { HandoverAccountWizardModal } from './src/components/HandoverAccountWizardModal';
 import {
   DEFAULT_DISCOVERED_ARTIFACTS,
   DEFAULT_DISCOVERED_PROFILES,
   DetectedSessionArtifact,
   DetectedUserProfile,
+  HandoverDryRunReport,
   HandoverExclusionRule,
   HandoverPresetMode,
   HandoverProgressState,
   HandoverScanPhase,
   HandoverVerificationSummary,
+  LocalAccountProvisionResult,
   applyPresetToHandoverItems,
   normalizeHandoverExclusionsUnselected,
+  computeHandoverDryRunReport,
+  computeVerificationDigestHex,
   buildVerificationCertificateHtml,
   buildVerificationCertificateJson,
   formatBytesReadable
@@ -112,13 +117,36 @@ declare global {
       openLogFolder?: () => Promise<{ success: boolean; path?: string } | boolean>;
       saveLogs?: (content: string, filename?: string) => Promise<{ success: boolean; path?: string; filePath?: string; error?: string }>;
       scanHandover?: () => Promise<{ success: boolean; platform?: string; scannedAt?: string; profiles?: any[]; artifacts?: any[] }>;
+      dryRunHandover?: (options: {
+        targetPaths?: string[];
+        emptyRootPaths?: string[];
+        processNames?: string[];
+      }) => Promise<{
+        success: boolean;
+        activeLockingProcesses?: string[];
+        existingPathsCount?: number;
+        totalTargetPathsCount?: number;
+      }>;
       executeHandoverPurge?: (options: {
         targetPaths?: string[];
         emptyRootPaths?: string[];
         schedulePendingReboot?: boolean;
         terminateProcesses?: boolean;
         processNames?: string[];
-      }) => Promise<{ success: boolean; removedCount?: number; errors?: string[]; pendingRebootPaths?: string[] }>;
+        createSafepoint?: boolean;
+        clearOsEnvironment?: boolean;
+        clearAutostartReg?: boolean;
+        clearCredsAndNetwork?: boolean;
+        includeWlanReset?: boolean;
+      }) => Promise<{ success: boolean; removedCount?: number; errors?: string[]; pendingRebootPaths?: string[]; safepointMessage?: string }>;
+      provisionLocalAccount?: (options: {
+        username: string;
+        password: string;
+        displayName?: string;
+        makeAdministrator?: boolean;
+        requirePasswordChangeAtNextLogon?: boolean;
+      }) => Promise<LocalAccountProvisionResult>;
+      signOutSession?: () => Promise<{ success: boolean; message?: string }>;
       getHandoverExclusions?: () => Promise<{ success: boolean; rules?: HandoverExclusionRule[] }>;
       saveHandoverExclusions?: (rules: HandoverExclusionRule[]) => Promise<{ success: boolean; rules?: HandoverExclusionRule[]; error?: string }>;
       exportHandoverReport?: (options: { content: string; defaultFilename?: string }) => Promise<{
@@ -645,8 +673,11 @@ const App: React.FC = () => {
   const [handoverProgress, setHandoverProgress] = useState<HandoverProgressState | null>(null);
   const [handoverStatusBanner, setHandoverStatusBanner] = useState<string>('앱 기동 중: 이전 사용자 프로필·앱 데이터·브라우저 로그인 세션을 스캔하는 중...');
   const [handoverVerification, setHandoverVerification] = useState<HandoverVerificationSummary | null>(null);
+  const [handoverDryRunReport, setHandoverDryRunReport] = useState<HandoverDryRunReport | null>(null);
   const [isHandoverConfirmOpen, setIsHandoverConfirmOpen] = useState<boolean>(false);
   const [isHandoverFleetModalOpen, setIsHandoverFleetModalOpen] = useState<boolean>(false);
+  const [isAccountWizardOpen, setIsAccountWizardOpen] = useState<boolean>(false);
+  const [provisionedAccountName, setProvisionedAccountName] = useState<string>('');
 
   const [modules, setModules] = useState<ModuleItem[]>(() => [...INITIAL_MODULES, ...loadCustomModulesFromStorage()]);
   const [showCustomModuleModal, setShowCustomModuleModal] = useState<boolean>(false);
@@ -1327,6 +1358,7 @@ const App: React.FC = () => {
     downloadUrl: string;
     assetSizeBytes: number;
     expectedSha256: string;
+    hasInstallerAsset: boolean;
     publishedAt: string;
     status: string;
   }>({
@@ -1338,6 +1370,7 @@ const App: React.FC = () => {
     downloadUrl: 'https://github.com/AhBiYout-all/WinPurifyPro/releases/latest',
     assetSizeBytes: 0,
     expectedSha256: '',
+    hasInstallerAsset: false,
     publishedAt: '',
     status: '확인 대기 중'
   });
@@ -1390,13 +1423,15 @@ const App: React.FC = () => {
         let dlUrl = data.html_url || 'https://github.com/AhBiYout-all/WinPurifyPro/releases/latest';
         let assetSizeBytes = 0;
         let expectedSha256 = '';
+        let hasInstallerAsset = false;
         if (data.assets && Array.isArray(data.assets) && data.assets.length > 0) {
           const exeAsset =
             data.assets.find((a: any) => a.name?.toLowerCase() === 'winpurifypro-setup.exe') ||
             data.assets.find((a: any) => a.name?.endsWith('.exe'));
-          if (exeAsset) {
+          if (exeAsset && exeAsset.browser_download_url) {
             dlUrl = exeAsset.browser_download_url;
             assetSizeBytes = Number(exeAsset.size || 0);
+            hasInstallerAsset = true;
             if (typeof exeAsset.digest === 'string' && exeAsset.digest.toLowerCase().startsWith('sha256:')) {
               expectedSha256 = exeAsset.digest.slice(7).trim().toLowerCase();
             }
@@ -1412,9 +1447,12 @@ const App: React.FC = () => {
           downloadUrl: dlUrl,
           assetSizeBytes,
           expectedSha256,
+          hasInstallerAsset,
           publishedAt: data.published_at ? new Date(data.published_at).toLocaleDateString('ko-KR') : '',
           status: isNewer
-            ? `새로운 버전 v${tag}이 발견되었습니다! (현재 v${APP_VERSION}) 아래에서 확인 후 셀프 업데이트를 시작할 수 있습니다.`
+            ? hasInstallerAsset
+              ? `새로운 버전 v${tag}이 발견되었습니다! (현재 v${APP_VERSION}) 아래에서 확인 후 셀프 업데이트를 시작할 수 있습니다.`
+              : `새로운 버전 v${tag} 릴리스가 감지되었으나 설치 파일(.exe)이 아직 업로드 중입니다. 잠시 후 다시 확인하세요.`
             : `현재 최신 버전 v${APP_VERSION}을 사용하고 있습니다.`
         });
 
@@ -1443,6 +1481,13 @@ const App: React.FC = () => {
 
   const handleConfirmSelfUpdate = async () => {
     if (isDownloadingUpdate) return;
+    if (!updateInfo.hasInstallerAsset) {
+      setUpdateInfo(prev => ({
+        ...prev,
+        status: '해당 릴리스에 설치 파일(.exe)이 아직 첨부되지 않았습니다. GitHub 릴리스 페이지를 확인하세요.'
+      }));
+      return;
+    }
     const targetUrl = updateInfo.downloadUrl;
     if (!isAllowedGitHubDownloadUrl(targetUrl)) {
       setUpdateInfo(prev => ({ ...prev, status: '차단됨: 공식 GitHub HTTPS 다운로드 경로가 아닙니다.' }));
@@ -2711,6 +2756,7 @@ const App: React.FC = () => {
             BrowserSession: '브라우저 세션',
             AppSession: '앱 / AI 도구 세션',
             CredentialAndNetwork: '자격 증명 & 이력',
+            OsEnvironment: 'OS 환경 & 자동실행',
             PersonalFolder: '개인 폴더 (선택 해제)'
           };
 
@@ -2892,14 +2938,49 @@ const App: React.FC = () => {
     addLog('[Clean Handover 안전 재부팅] 데스크톱 관리자 권한 실행 환경에서 shutdown /r /f /t 5 실행');
   };
 
+  const handleOpenHandoverConfirm = async () => {
+    const baseReport = computeHandoverDryRunReport(
+      handoverProfiles,
+      handoverArtifacts,
+      handoverExclusions,
+      handoverPreset
+    );
+    if (window.electronAPI?.dryRunHandover) {
+      try {
+        const selectedProfs = handoverProfiles.filter(p => p.selected);
+        const selectedArts = handoverArtifacts.filter(a => a.selected && !a.isExcluded);
+        const targetPaths = [
+          ...selectedProfs.map(p => p.profilePath),
+          ...selectedArts.filter(a => a.domainCategory !== 'PersonalFolder').flatMap(a => a.targetPaths)
+        ];
+        const emptyRootPaths = selectedArts
+          .filter(a => a.domainCategory === 'PersonalFolder')
+          .flatMap(a => a.targetPaths);
+        const processNames = Array.from(new Set(selectedArts.flatMap(a => a.associatedProcesses || [])));
+        const ipcDry = await window.electronAPI.dryRunHandover({
+          targetPaths,
+          emptyRootPaths,
+          processNames
+        });
+        if (ipcDry?.success && Array.isArray(ipcDry.activeLockingProcesses)) {
+          baseReport.activeLockingProcesses = ipcDry.activeLockingProcesses;
+        }
+      } catch {}
+    }
+    setHandoverDryRunReport(baseReport);
+    setIsHandoverConfirmOpen(true);
+  };
+
   const handleExecuteHandoverPurge = async ({
     terminateProcesses,
     createSafepoint,
-    schedulePendingReboot
+    schedulePendingReboot,
+    includeWlanReset = true
   }: {
     terminateProcesses: boolean;
     createSafepoint: boolean;
     schedulePendingReboot: boolean;
+    includeWlanReset?: boolean;
   }) => {
     setIsHandoverConfirmOpen(false);
     setHandoverPhase('purging');
@@ -2948,15 +3029,26 @@ const App: React.FC = () => {
           new Set(selectedArts.flatMap(a => a.associatedProcesses || []))
         );
 
+        const hasOsEnvSelected = selectedArts.some(a => a.domainCategory === 'OsEnvironment' || a.artifactId === 'os-environment-reset');
+        const hasCredsSelected = selectedArts.some(a => a.domainCategory === 'CredentialAndNetwork');
+
         const ipcRes = await window.electronAPI.executeHandoverPurge({
           targetPaths,
           emptyRootPaths,
           schedulePendingReboot,
           terminateProcesses,
-          processNames
+          processNames,
+          createSafepoint,
+          clearOsEnvironment: hasOsEnvSelected,
+          clearAutostartReg: hasOsEnvSelected,
+          clearCredsAndNetwork: hasCredsSelected,
+          includeWlanReset
         });
         electronIpcErrors = Array.isArray(ipcRes.errors) ? ipcRes.errors : [];
         pendingRebootPaths = Array.isArray(ipcRes.pendingRebootPaths) ? ipcRes.pendingRebootPaths : [];
+        if (ipcRes.safepointMessage) {
+          addLog(`[Clean Handover Safepoint] ${ipcRes.safepointMessage}`);
+        }
         addLog(
           `[Clean Handover] Native 파일시스템 소거 실행: ${ipcRes.removedCount || 0}건 처리, 재부팅 예약 ${pendingRebootPaths.length}건` +
             (electronIpcErrors.length > 0 ? ` (경고 ${electronIpcErrors.length}건)` : ' (보호 가드 준수)')
@@ -2989,108 +3081,121 @@ const App: React.FC = () => {
     } else {
       setHandoverProgress({
         stepIndex: 2,
-        stepTitle: '프로필 및 앱/브라우저 로그인 세션 정화',
+        stepTitle: '프로필 및 앱/브라우저/OS 환경 세션 정화',
         percent: 58,
-        currentItemLabel: `${selectedProfs.length}개 프로필 · ${selectedArts.length}개 앱 세션`,
+        currentItemLabel: `${selectedProfs.length}개 프로필 · ${selectedArts.length}개 영역`,
         recentLogs: [
-          `[Step 2/4] ${selectedArts.length}개 앱·브라우저·AI 도구 인증 데이터 소거 중`,
+          `[Step 2/4] ${selectedArts.length}개 앱·브라우저·OS 환경 인증 데이터 소거 중`,
           '[Step 1/4] 보호 경계 및 보존 예외 검증 통과'
         ]
       });
     }
 
     setTimeout(() => {
-      setHandoverProgress({
-        stepIndex: 4,
-        stepTitle: '2차 잔여물 재스캔 및 인증서 생성 완료',
-        percent: 100,
-        currentItemLabel: '무결성 검증 완료',
-        recentLogs: ['[Step 4/4] 2차 잔여물 재스캔 완료']
-      });
+      void (async () => {
+        setHandoverProgress({
+          stepIndex: 4,
+          stepTitle: '2차 잔여물 재스캔 및 SHA-256 인증서 생성 완료',
+          percent: 100,
+          currentItemLabel: '무결성 검증 완료',
+          recentLogs: ['[Step 4/4] 2차 잔여물 재스캔 및 인증 다이제스트 생성 완료']
+        });
 
-      const cleanVerified =
-        electronIpcErrors.length === 0 &&
-        pendingRebootPaths.length === 0 &&
-        remainingPrevProfiles === 0 &&
-        remainingActiveArtifacts === 0;
+        const cleanVerified =
+          electronIpcErrors.length === 0 &&
+          pendingRebootPaths.length === 0 &&
+          remainingPrevProfiles === 0 &&
+          remainingActiveArtifacts === 0;
 
-      setHandoverProfiles(prev =>
-        prev
-          .filter(p => {
-            if (!p.selected) return true;
-            if (rescanProfileSet) return rescanProfileSet.has(p.profilePath.toLowerCase());
-            return !cleanVerified;
-          })
-          .map(p => (p.selected ? { ...p, selected: false, statusText: cleanVerified ? '제거 완료' : '재부팅 예약 또는 확인 필요' } : p))
-      );
-      setHandoverArtifacts(prev =>
-        prev.map(a => {
-          if (!a.selected) return a;
-          if (rescanArtifactMap) {
-            const rescanned = rescanArtifactMap.get(a.artifactId);
-            const remCount = rescanned ? Number(rescanned.detectedCount) || 0 : 0;
-            const remBytes = rescanned ? Number(rescanned.estimatedBytes) || 0 : 0;
+        setHandoverProfiles(prev =>
+          prev
+            .filter(p => {
+              if (!p.selected) return true;
+              if (rescanProfileSet) return rescanProfileSet.has(p.profilePath.toLowerCase());
+              return !cleanVerified;
+            })
+            .map(p => (p.selected ? { ...p, selected: false, statusText: cleanVerified ? '제거 완료' : '재부팅 예약 또는 확인 필요' } : p))
+        );
+        setHandoverArtifacts(prev =>
+          prev.map(a => {
+            if (!a.selected) return a;
+            if (rescanArtifactMap) {
+              const rescanned = rescanArtifactMap.get(a.artifactId);
+              const remCount = rescanned ? Number(rescanned.detectedCount) || 0 : 0;
+              const remBytes = rescanned ? Number(rescanned.estimatedBytes) || 0 : 0;
+              return {
+                ...a,
+                selected: false,
+                targetPaths: rescanned?.targetPaths || [],
+                detectedCount: remCount,
+                estimatedBytes: remBytes,
+                statusText: remCount === 0 ? '초기화 및 재검증 완료 (잔여물 0)' : `잔여 ${remCount}건 (재부팅 예약/확인 필요)`
+              };
+            }
             return {
               ...a,
               selected: false,
-              targetPaths: rescanned?.targetPaths || [],
-              detectedCount: remCount,
-              estimatedBytes: remBytes,
-              statusText: remCount === 0 ? '초기화 및 재검증 완료 (잔여물 0)' : `잔여 ${remCount}건 (재부팅 예약/확인 필요)`
+              detectedCount: cleanVerified ? 0 : a.detectedCount,
+              estimatedBytes: cleanVerified ? 0 : a.estimatedBytes,
+              statusText: cleanVerified ? '초기화 및 재검증 완료 (잔여물 0)' : '재부팅 예약 또는 잠금 잔존 확인'
             };
-          }
-          return {
-            ...a,
-            selected: false,
-            detectedCount: cleanVerified ? 0 : a.detectedCount,
-            estimatedBytes: cleanVerified ? 0 : a.estimatedBytes,
-            statusText: cleanVerified ? '초기화 및 재검증 완료 (잔여물 0)' : '재부팅 예약 또는 잠금 잔존 확인'
-          };
-        })
-      );
+          })
+        );
 
-      const snapshotItems = [
-        ...selectedProfs.map(p => ({
-          title: `사용자 프로필: ${p.username}`,
-          category: 'Windows Profile',
-          estimatedBytes: p.estimatedBytes,
-          status: cleanVerified ? '소거 검증 완료' : '처리/재부팅 예약',
-          pathsSummary: p.profilePath
-        })),
-        ...selectedArts.map(a => ({
-          title: a.title,
-          category: a.categoryLabel,
-          estimatedBytes: a.estimatedBytes,
-          status: cleanVerified ? '초기화 검증 완료' : '처리/재부팅 예약',
-          pathsSummary: a.targetPathsSummary
-        }))
-      ];
+        const snapshotItems = [
+          ...selectedProfs.map(p => ({
+            title: `사용자 프로필: ${p.username}`,
+            category: 'Windows Profile',
+            estimatedBytes: p.estimatedBytes,
+            status: cleanVerified ? '소거 검증 완료' : '처리/재부팅 예약',
+            pathsSummary: p.profilePath
+          })),
+          ...selectedArts.map(a => ({
+            title: a.title,
+            category: a.categoryLabel,
+            estimatedBytes: a.estimatedBytes,
+            status: cleanVerified ? '초기화 검증 완료' : '처리/재부팅 예약',
+            pathsSummary: a.targetPathsSummary
+          }))
+        ];
 
-      const summary: HandoverVerificationSummary = {
-        completedAt: new Date().toLocaleTimeString('ko-KR'),
-        machineName: typeof window !== 'undefined' ? window.location.hostname || 'WORKSTATION-LOCAL' : 'WORKSTATION-LOCAL',
-        operatorUser: 'CurrentOperator',
-        presetUsed: handoverPreset,
-        purgedProfilesCount: selectedProfs.length,
-        purgedSessionsCount: selectedArts.length,
-        reclaimedBytes: reclaimedTotal,
-        remainingPreviousProfiles: remainingPrevProfiles,
-        remainingActiveSessions: remainingActiveArtifacts,
-        excludedItemsCount: excludedCount,
-        pendingRebootPaths,
-        isCleanHandoverVerified: cleanVerified,
-        summaryMessage: cleanVerified
-          ? `제거 프로필 ${selectedProfs.length}개 · 초기화 세션 ${selectedArts.length}영역 · 회수 용량 ${formatBytesReadable(reclaimedTotal)} · 잔여 이전 계정 0개`
-          : pendingRebootPaths.length > 0
-            ? `잠금 파일 ${pendingRebootPaths.length}건 재부팅 자동 삭제 예약 완료 · 회수 ${formatBytesReadable(reclaimedTotal)} · 재부팅 후 최종 완료`
-            : `정화 실행 완료 (일부 확인 필요): 미제거 프로필 ${remainingPrevProfiles}개 · 잔여 세션 ${remainingActiveArtifacts}건`,
-        purgedItemsSnapshot: snapshotItems
-      };
+        const currentActiveUser =
+          handoverProfiles.find(p => p.isCurrentSession)?.username || 'CurrentOperator';
 
-      setHandoverVerification(summary);
-      setHandoverPhase('verified');
-      setHandoverStatusBanner(cleanVerified ? `초기화 완료: ${summary.summaryMessage}` : summary.summaryMessage);
-      addLog(`[Clean Handover 검증 ${cleanVerified ? '완료' : '안내'}] ${summary.summaryMessage}`);
+        const summary: HandoverVerificationSummary = {
+          completedAt: new Date().toLocaleTimeString('ko-KR'),
+          machineName: typeof window !== 'undefined' ? window.location.hostname || 'WORKSTATION-LOCAL' : 'WORKSTATION-LOCAL',
+          operatorUser: currentActiveUser,
+          presetUsed: handoverPreset,
+          purgedProfilesCount: selectedProfs.length,
+          purgedSessionsCount: selectedArts.length,
+          reclaimedBytes: reclaimedTotal,
+          remainingPreviousProfiles: remainingPrevProfiles,
+          remainingActiveSessions: remainingActiveArtifacts,
+          excludedItemsCount: excludedCount,
+          dryRunPlannedCount: handoverDryRunReport
+            ? handoverDryRunReport.plannedTargets.length
+            : selectedProfs.length + selectedArts.length,
+          dryRunEstimatedBytes: handoverDryRunReport
+            ? handoverDryRunReport.estimatedReclaimBytes
+            : reclaimedTotal,
+          provisionedAccountName: provisionedAccountName || undefined,
+          pendingRebootPaths,
+          isCleanHandoverVerified: cleanVerified,
+          summaryMessage: cleanVerified
+            ? `제거 프로필 ${selectedProfs.length}개 · 초기화 세션 ${selectedArts.length}영역 · 회수 용량 ${formatBytesReadable(reclaimedTotal)} · 잔여 이전 계정 0개`
+            : pendingRebootPaths.length > 0
+              ? `잠금 파일 ${pendingRebootPaths.length}건 재부팅 자동 삭제 예약 완료 · 회수 ${formatBytesReadable(reclaimedTotal)} · 재부팅 후 최종 완료`
+              : `정화 실행 완료 (일부 확인 필요): 미제거 프로필 ${remainingPrevProfiles}개 · 잔여 세션 ${remainingActiveArtifacts}건`,
+          purgedItemsSnapshot: snapshotItems
+        };
+        summary.verificationDigest = await computeVerificationDigestHex(summary);
+
+        setHandoverVerification(summary);
+        setHandoverPhase('verified');
+        setHandoverStatusBanner(cleanVerified ? `초기화 완료: ${summary.summaryMessage}` : summary.summaryMessage);
+        addLog(`[Clean Handover 검증 ${cleanVerified ? '완료' : '안내'}] ${summary.summaryMessage} (SHA-256: ${summary.verificationDigest.slice(0, 16)})`);
+      })();
     }, 550);
   };
 
@@ -3234,11 +3339,11 @@ const App: React.FC = () => {
               id="header-handover-purge-btn"
               type="button"
               disabled={handoverPhase === 'scanning' || handoverPhase === 'purging'}
-              onClick={() => setIsHandoverConfirmOpen(true)}
+              onClick={() => void handleOpenHandoverConfirm()}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition cursor-pointer disabled:opacity-50"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>새 환경으로 완전 초기화</span>
+              <span>드라이런 및 클린 초기화</span>
             </button>
           ) : (
             <button
@@ -3546,6 +3651,7 @@ const App: React.FC = () => {
               exclusions={handoverExclusions}
               progressState={handoverProgress}
               verification={handoverVerification}
+              dryRunReport={handoverDryRunReport}
               isConfirmModalOpen={isHandoverConfirmOpen}
               showDetailTooltips={showDetailTooltips}
               onRescan={() => void runHandoverDiscovery()}
@@ -3575,7 +3681,8 @@ const App: React.FC = () => {
               onSaveExclusions={rules => void handleSaveHandoverExclusions(rules)}
               onExportReport={fmt => void handleExportHandoverReport(fmt)}
               onTriggerReboot={() => void handleTriggerHandoverReboot()}
-              onOpenConfirmModal={() => setIsHandoverConfirmOpen(true)}
+              onOpenAccountWizard={() => setIsAccountWizardOpen(true)}
+              onOpenConfirmModal={() => void handleOpenHandoverConfirm()}
               onCloseConfirmModal={() => setIsHandoverConfirmOpen(false)}
               onExecutePurge={handleExecuteHandoverPurge}
               onDeployToLanFleet={() => setIsHandoverFleetModalOpen(true)}
@@ -4670,6 +4777,48 @@ const App: React.FC = () => {
         onLogAction={msg => {
           setCommanderLogs(prev => [msg, ...prev]);
           addLog(msg);
+        }}
+      />
+
+      {/* Safe New Local User Account Creation & Transition Wizard */}
+      <HandoverAccountWizardModal
+        theme={theme}
+        isOpen={isAccountWizardOpen}
+        currentOperatorUser={
+          handoverProfiles.find(p => p.isCurrentSession)?.username || 'CurrentOperator'
+        }
+        onClose={() => setIsAccountWizardOpen(false)}
+        onProvisionAccount={async opts => {
+          if (window.electronAPI?.provisionLocalAccount) {
+            const res = await window.electronAPI.provisionLocalAccount(opts);
+            if (res.success) {
+              setProvisionedAccountName(res.username);
+              addLog(`[Clean Handover 계정 마법사] 새 로컬 계정 '${res.username}' 안전 생성 완료 (현재 계정 유지)`);
+              void runHandoverDiscovery();
+            } else {
+              addLog(`[Clean Handover 계정 마법사 오류] ${res.message}`);
+            }
+            return res;
+          }
+          setProvisionedAccountName(opts.username);
+          addLog(`[Clean Handover 계정 마법사] 웹 미리보기 시뮬레이션: 새 로컬 계정 '${opts.username}' 생성 준비 완료 (데스크톱 앱에서 net user 실행)`);
+          return {
+            success: true,
+            username: opts.username,
+            displayName: opts.displayName || opts.username,
+            isAdministrator: opts.makeAdministrator,
+            currentAccountPreserved: true,
+            createdAt: new Date().toLocaleTimeString('ko-KR'),
+            message: `웹 미리보기 시뮬레이션 완료: 데스크톱 관리자 권한 실행 시 '${opts.username}' 계정이 즉시 생성됩니다.`
+          };
+        }}
+        onSignOutSession={async () => {
+          if (window.electronAPI?.signOutSession) {
+            const res = await window.electronAPI.signOutSession();
+            addLog(`[Clean Handover 세션 전환] ${res.message || 'Windows 로그아웃 요청 처리됨'}`);
+            return;
+          }
+          addLog('[Clean Handover 세션 전환] 웹 미리보기에서는 로그아웃이 시뮬레이션됩니다. 데스크톱 앱에서는 logoff.exe가 실행됩니다.');
         }}
       />
 
@@ -8664,14 +8813,16 @@ const App: React.FC = () => {
               ) : (
                 <div className="pt-1">
                   <button
-                    disabled={isCheckingUpdate || isDownloadingUpdate || !updateInfo.isNewer}
+                    disabled={isCheckingUpdate || isDownloadingUpdate || !updateInfo.isNewer || !updateInfo.hasInstallerAsset}
                     onClick={() => setIsUpdateConfirmOpen(true)}
                     className="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-500 hover:via-blue-500 hover:to-indigo-500 disabled:from-slate-800 disabled:via-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white font-bold text-sm shadow-lg shadow-sky-600/30 disabled:shadow-none transition flex items-center justify-center gap-2 group cursor-pointer disabled:cursor-not-allowed"
                   >
                     <Download className="w-5 h-5 group-hover:scale-110 transition-transform" />
                     <span>
                       {updateInfo.isNewer
-                        ? `⚡ v${updateInfo.latestVersion} 셀프 업데이트 진행...`
+                        ? updateInfo.hasInstallerAsset
+                          ? `⚡ v${updateInfo.latestVersion} 셀프 업데이트 진행...`
+                          : `⏳ v${updateInfo.latestVersion} 설치 파일 빌드 업로드 대기 중`
                         : `✅ 현재 최신 버전(v${APP_VERSION}) 사용 중`}
                     </span>
                   </button>

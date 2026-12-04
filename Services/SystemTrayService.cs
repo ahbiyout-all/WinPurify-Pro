@@ -133,6 +133,7 @@ namespace WinPurifyPro.Services
 
         private readonly uint _trayUid = (uint)(Process.GetCurrentProcess().Id & 0xFFFF);
         private int _lastNotifiedMilestone = -1;
+        private bool _isDisposed;
 
         private SystemTrayService() { }
 
@@ -176,7 +177,7 @@ namespace WinPurifyPro.Services
             // Window close hook
             _mainWindow.Closing += (s, e) =>
             {
-                if (CloseToTray)
+                if (CloseToTray && !_isDisposed)
                 {
                     e.Cancel = true;
                     _mainWindow.Hide();
@@ -554,6 +555,9 @@ namespace WinPurifyPro.Services
         {
             lock (_lockObj)
             {
+                _isDisposed = true;
+                CloseToTray = false;
+
                 if (_isCreated && _windowHandle != IntPtr.Zero)
                 {
                     var nid = new NOTIFYICONDATA

@@ -2,6 +2,51 @@
 
 ---
 
+## 📌 [v4.74.0] - 2026-12-04 (🧹 새 사용자 클린 환경 인수인계 4대 영역 고도화 · OS 환경/자동실행 초기화 · 새 계정 안전 전환 마법사 · 사전 드라이런 & 세이프포인트 · SHA-256 감사 리포트)
+
+### 🧩 1. OS 설정·작업표시줄·자동실행·활동기록 통합 초기화 (`OsEnvironment` 도메인 신설)
+- **WPF (`FreshHandoverService.cs`) 및 Electron (`electron-ipc-shared.js`, `handoverData.ts`) 동시 확장**:
+  - `HandoverDomainCategory.OsEnvironment` 카테고리와 `os-environment-reset` 아티팩트를 신설해 시작 폴더(`Startup`), `HKCU\...\Run`/`RunOnce`(WinPurify 및 Windows Defender `SecurityHealth` 자기 보호 제외), 작업표시줄 핀(`Taskband`), 시작메뉴 캐시(`CloudStore`), 탐색기 주소/검색 기록(`TypedPaths`, `WordWheelQuery`), 활동 타임라인(`ConnectedDevicesPlatform`), 알림 DB(`wpndatabase.db*`), `Recent` 및 Win32 클립보드(`ClearClipboardNative`)를 비파괴 탐지 및 무셸 일괄 초기화합니다.
+- **심층 자격 증명 · RDP · Wi-Fi/네트워크 프로파일 소거 (`os-cred-rdp-mru`, `os-network-wifi-profiles`)**:
+  - Windows Credential Vault + RDP `Servers` & `Default` MRU + `RunMRU` + SMB `net use *` 세션 외에 `.rdp`/`.pbk`(RAS 전화번호부) 연결 파일 및 저장된 Wi-Fi(`netsh wlan`) 프로파일을 추가 탐지·정리합니다.
+  - 원격 관제 중 Wi-Fi 단절을 예방하기 위해 로컬 확인 모달과 원격 플릿 모달 양쪽에 **`IncludeWlanReset` (WLAN 프로파일 포함 소거)** 안전 토글을 제공합니다(로컬 기본 켜짐, 원격 플릿 기본 꺼짐).
+
+### 👤 2. 현재 계정 보존 · 선택형 새 사용자 계정 생성 및 안전 전환 마법사
+- **계정 보존 정책 100% 준수 (`MainViewModel.Handover.cs`, `MainWindow.xaml`, `HandoverAccountWizardModal.tsx`)**:
+  - 현재 로그인된 Windows 계정은 절대 삭제 대상에 포함되지 않으며, 이전 사용자 프로필과 잔여 세션만 안전하게 초기화합니다.
+- **3단계 로컬 계정 프로비저닝 & 전환 마법사 (`ProvisionLocalHandoverAccountAsync` / `provision-local-account`)**:
+  - 영문·숫자·`._-`(2~20자) 허용 목록 및 Windows 예약 계정 차단을 적용하고 `net.exe` `ArgumentList`/`execFileSync`(무셸) 방식으로 표준 사용자 또는 관리자(`S-1-5-32-544` SID 로컬라이즈 조회) 계정을 생성합니다.
+  - 입력된 임시 비밀번호는 ViewModel 문자열 속성·로그·JSON/HTML 감사 인증서 어디에도 저장하지 않으며(`PasswordBox.Clear()` 및 transient state 즉시 초기화), Step 3에서 원할 때 `logoff.exe`로 즉시 계정 전환이 가능합니다.
+
+### 🛡️ 3. 사전 드라이런(Dry-Run) 미리보기 + Live SafePoint 게이트 & SHA-256 감사 리포트 강화
+- **무삭제 드라이런 시뮬레이션 모달 (`BuildDryRunReport` / `dry-run-handover` / `computeHandoverDryRunReport`)**:
+  - 초기화 실행 직전 소거 예정 프로필·영역·예상 회수 용량·예외/시스템 보호 목록·실행 중 잠금 프로세스(Chrome, Edge, Whale, Cursor, VS Code, KakaoTalk 등)를 미리 확인하고 Live SafePoint 백업 후 실행할 수 있습니다.
+- **위변조 방지 SHA-256 검증 다이제스트 & 원격 감사 리포트 (`HandoverPolicyService.cs`, `RemoteAgentService.cs`, `HandoverFleetModal.tsx`)**:
+  - 로컬 JSON/HTML 인증서와 `/api/v1/batch/fresh-handover` 응답 모두에 canonical `VerificationDigest` (SHA-256) 및 `DryRunOnly` 사전 점검 모드를 추가했으며, React `HandoverFleetModal`에서 다중 PC 결과를 **CSV(수식 인젝션 방어) 및 HTML 감사 리포트**로 일괄 내보내기할 수 있습니다.
+
+---
+
+## 📌 [v4.73.2] - 2026-12-03 (🔍 3차 자아성찰 심층 감사 · 트레이 종료 가드·셀프 업데이트 안정화·포터블 서비스 격리 & `/docs/` 전수 갱신)
+
+### 🔧 1. 셀프 업데이트 종료·취소·무결성 엣지 케이스 수정 (`SystemTrayService.cs`, `GitHubUpdateService.cs`, `installer.iss`, `index.tsx`, `electron-ipc-shared.js`)
+- **`CloseToTray` 활성화 시 셀프 업데이트 정상 종료 차단 해소 (`SystemTrayService.cs`)**:
+  - 기존에는 `CloseToTray = true` 상태에서 `GitHubUpdateService`가 `Dispose()` 후 `Application.Current.Shutdown(0)`을 호출해도 `_mainWindow.Closing` 핸들러가 `e.Cancel = true`로 종료를 가로채 창을 숨기고 900ms 뒤 `Environment.Exit(0)`으로 강제 종료되는 결함이 있었습니다.
+  - `_isDisposed` 상태 플래그를 도입하고 `Dispose()` 시 `_isDisposed = true` 및 `CloseToTray = false`를 즉시 반영해 WPF가 정상적으로 종료되고 파일/뮤텍스 잠금을 즉시 해제하도록 수정했습니다.
+- **설치 파일(`.exe`) 미첨부 릴리스 오동작 차단 & 취소 예외 분류 (`index.tsx`, `GitHubUpdateService.cs`)**:
+  - React/Electron 업데이트 모달에 `hasInstallerAsset` 검증을 추가해 릴리스에 `.exe` 자산이 아직 업로드되지 않은 상태에서 GitHub HTML 웹페이지를 인스톨러로 오인 다운로드하는 문제를 원천 차단했습니다.
+  - `GitHubUpdateService`에 `Path.TrimEndingDirectorySeparator`, 프리릴리스 접미사(`-rc`, `+build`) 정규화 비교, 사용자 다운로드 취소 중 소켓 `IOException` 발생 시 오류 대신 `Canceled = true` 분기 처리를 추가했습니다.
+- **Electron 업데이터 리스너 누수/이중 거부 차단 & Inno Setup 경로 인용 보강 (`electron-ipc-shared.js`, `installer.iss`)**:
+  - `downloadWithValidatedRedirects`에 `settled` 가드 및 `AbortSignal` 리스너 정리를 적용해 리다이렉트·취소 시 메모리 누수 및 이중 Promise 거부 레이스를 제거하고, `%TEMP%\WinPurifyPro_Updates` 내 구버전 임시 설치 파일 자동 정리를 추가했습니다.
+  - Windows Electron `spawn` 시 `windowsVerbatimArguments: true`와 `/DIR="${exeDir}"` 인용 처리를 적용하고 `installer.iss` `/SELFUPDATE=1` 대기 시간을 `1500ms`로 확장해 공백 포함 경로 및 잠금 해제 안정성을 높였습니다.
+
+### 🛡️ 2. 포터블 모드 Windows 서비스 오등록 차단 (`WindowsServiceHost.cs`)
+- `App.xaml.cs` 기동 시 호출되는 `EnsureServiceRegisteredAsync()`가 `AppEnvironment.IsInstalled == false`(포터블 무설치 모드)일 때 시스템에 `WinPurifyAgentService`를 등록하지 않도록 가드를 추가하고, `sc.exe` 호출을 명시적 `%SystemRoot%\System32\sc.exe` 경로로 통일했습니다.
+
+### 📚 3. `/docs/` 전체 문서 `v4.73.2` 일괄 최신화
+- `PATCH_NOTES.md`, `WorkLog.md`, `README.md`, `docs/README.md`, `DOCUMENTATION_INDEX.md`, `GITHUB_RULES_AND_DEPLOYMENT_GUIDE.md`, `SECURITY_AUDIT_REPORT.md`, `WPF_MVVM_ARCHITECTURE_GUIDE.md`, `CLI_AUTOMATION_GUIDE.md`, `UNATTENDED_INSTALLATION_GUIDE.md`, `WINDOWS_SERVICE_GUIDE.md`, `REMOTE_COMMANDER_SPEC.md`, `MODULES_PRECISION_DIAGNOSTICS_REPORT.md`, 네이티브 3종 명세서, `COMMERCIAL_PRO_TIER_SPEC.md`, `HARDWARE_SPEC_VERIFICATION_RULES.md`, 블로그 2종 문서를 `v4.73.2` 기준으로 전수 업데이트했습니다.
+
+---
+
 ## 📌 [v4.73.1] - 2026-12-02 (🛠️ C# 빌드 오류 `CS0246` 수정 · `GitHubUpdateService` 독립 빌드 분리)
 
 ### 🔧 1. `MainViewModel.Diagnostics.cs` 네임스페이스 누락(`CS0246`) 해결

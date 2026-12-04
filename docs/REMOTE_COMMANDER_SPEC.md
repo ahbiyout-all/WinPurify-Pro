@@ -1,6 +1,6 @@
-# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.72.2`)
+# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.74.0`)
 
-**Version**: `v4.72.2`  
+**Version**: `v4.74.0`  
 **Target Platform**: Windows 10 / 11 (x64) — Dedicated Desktop Controllers (`.NET 10 WPF` `WinPurifyCommander.exe` & `Electron` Desktop Commander)  
 **Classification**: Small Studio & Enterprise LAN Fleet Management Architecture (Zero-Trust TLS 9874)
 
@@ -62,7 +62,7 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 작업실 �
 - **`POST /api/v1/auth/pair`**: TLS 채널에서 6자리 PIN 검증 후 클러스터 키 및 TLS 지문 동기화
 
 ### 4.2 일괄 제어 명령 (`POST /api/v1/batch/*`)
-- **`/api/v1/batch/fresh-handover`** (`FreshHandover`, Challenge 필수): `presetName`/`preset`(`PreviousUsersAndSessions`, `SessionsOnly`, `FullMachineReset`), `terminateProcessesBeforePurge`, `schedulePendingReboot` 기반으로 원격 PC의 이전 사용자·브라우저 다중 프로필·AI/개발도구·앱 세션·자격 증명을 소거하고 `PendingReboot`/`RemainingProfiles`/`RemainingSessions`/`Verified` 상세를 반환 (`HandoverFleetModal.tsx` 및 `remote-center.html`에서 매트릭스/로그 추적)
+- **`/api/v1/batch/fresh-handover`** (`FreshHandover`, Challenge 필수): `presetName`/`preset`(`PreviousUsersAndSessions`, `SessionsOnly`, `FullMachineReset`), `terminateProcessesBeforePurge`, `schedulePendingReboot`, **`dryRunOnly`**, **`includeWlanReset`** 기반으로 원격 PC를 사전 드라이런 점검하거나 이전 사용자·브라우저 다중 프로필·AI/개발도구·OS 환경/자동실행·자격 증명/WLAN 프로파일을 소거하고 `PendingReboot`/`RemainingProfiles`/`RemainingSessions`/`DryRunPlanned`/`Digest`/`Verified` 상세를 반환 (`HandoverFleetModal.tsx`에서 `Mode`/`Digest` 추적 및 **CSV/HTML 일괄 감사 리포트** 내보내기 지원)
 - **`/api/v1/batch/account-purge`** (`AccountPurge`, Challenge 필수): 15종 계정 및 세션 타깃 정화
 - **`/api/v1/batch/zero-trace-reset`** (`ZeroTraceReset`, Challenge 필수): `ArgumentList` 기반 직접 실행으로 휴지통/DNS/Temp/RAM 및 클립보드·히스토리 초기화
 - **`/api/v1/batch/ram-clean`** (`RamTrim`): C++ Native 엔진 물리 RAM 워킹셋 정화

@@ -5,7 +5,7 @@
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.73.1"
+#define MyAppVersion "4.74.0"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "WinPurifyPro.exe"
@@ -413,7 +413,7 @@ begin
   // 셀프 업데이트 실행 직후 기존 앱 프로세스/DLL 핸들 해제 대기
   if (ExpandConstant('{param:selfupdate|0}') = '1') or (ExpandConstant('{param:selfupdate|false}') = 'true') then
   begin
-    Sleep(1000);
+    Sleep(1500);
   end;
 
   if DetectExistingInstallation(G_ExistingAppPath, G_ExistingVersion, G_ExistingUninstaller) then

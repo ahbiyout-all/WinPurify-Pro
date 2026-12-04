@@ -1,8 +1,8 @@
 # 🩺 WinPurify Pro - 카테고리별 143/144개 전수 모듈 정밀 진단 보고서
 # (Category & Full Modules Precision Diagnostics & Audit Report)
 
-> **진단 일자**: 2026-12-02  
-> **진단 버전**: `v4.72.2`  
+> **진단 일자**: 2026-12-04  
+> **진단 버전**: `v4.74.0`  
 > **진단 대상**: WinPurify Pro 코어 엔진, `modules.manifest.json`, `CustomModuleService.cs`, `FreshHandoverService.cs`, `src/modulesData.ts`, `PurifyEngineCore.dll`, `index.tsx`, `MainWindow.xaml`  
 > **총 진단 모듈**: **144개 기본 모듈 (143개 표준 최적화 모듈 + 1개 특수 포렌식 와이핑 모듈) + 사용자 동적 JSON 모듈 + Clean Handover 다중 프로필 엔진**  
 > **개발 및 보안 총괄**: WinPurify Pro (총괄 아키텍트: AhBiYout)  

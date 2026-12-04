@@ -1,4 +1,4 @@
-# WinPurifyAgentService Architecture & Management Guide (`v4.72.2`)
+# WinPurifyAgentService Architecture & Management Guide (`v4.74.0`)
 
 This document details the background **Windows Service (`WinPurifyAgentService`)** architecture in WinPurify Pro, enabling 24/7 autonomous fleet maintenance and Zero-Trust remote management from **WinPurify Central Commander** (WPF or Electron Desktop Console).
 
@@ -31,7 +31,7 @@ This document details the background **Windows Service (`WinPurifyAgentService`)
 └──────────────────────────────┴──────────────────────────────┘
 ```
 
-> **Note**: For security, `RemoteAgentService` does **not** listen on network ports when launched as a standalone Portable executable (`AppEnvironment.IsPortable == true`). Remote command reception runs in installed Desktop / `WinPurifyAgentService` environments.
+> **Note (`v4.74.0`)**: For security, `RemoteAgentService` does **not** listen on network ports and `WindowsServiceHost.EnsureServiceRegisteredAsync()` skips Windows Service registration when launched as a standalone Portable executable (`AppEnvironment.IsInstalled == false`). Installed runs also invoke `%SystemRoot%\System32\sc.exe` explicitly.
 
 ---
 

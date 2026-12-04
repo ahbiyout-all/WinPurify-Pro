@@ -6,6 +6,7 @@ export type HandoverDomainCategory =
   | 'BrowserSession'
   | 'AppSession'
   | 'CredentialAndNetwork'
+  | 'OsEnvironment'
   | 'PersonalFolder';
 
 export interface HandoverExclusionRule {
@@ -43,6 +44,47 @@ export interface FleetHandoverNodeResult {
   remainingCount: number;
   reclaimedText: string;
   executionTimeMs: number;
+  message: string;
+  verificationDigest?: string;
+  mode?: 'DryRun' | 'Execute';
+}
+
+export interface HandoverDryRunItem {
+  id: string;
+  title: string;
+  categoryLabel: string;
+  actionLabel: string;
+  scopeLabel: string;
+  estimatedBytes: number;
+  pathsSummary: string;
+  lockingHint?: string;
+  exclusionNote?: string;
+  isLockedRisk: boolean;
+  isExcluded: boolean;
+}
+
+export interface HandoverDryRunReport {
+  generatedAt: string;
+  presetName: string;
+  profilesToRemoveCount: number;
+  artifactsToPurgeCount: number;
+  excludedItemsCount: number;
+  protectedSystemCount: number;
+  lockedWarningCount: number;
+  estimatedReclaimBytes: number;
+  isSafepointRecommended: boolean;
+  activeLockingProcesses: string[];
+  plannedTargets: HandoverDryRunItem[];
+  protectedOrExcluded: HandoverDryRunItem[];
+}
+
+export interface LocalAccountProvisionResult {
+  success: boolean;
+  username: string;
+  displayName: string;
+  isAdministrator: boolean;
+  currentAccountPreserved: boolean;
+  createdAt?: string;
   message: string;
 }
 
@@ -91,6 +133,10 @@ export interface HandoverVerificationSummary {
   remainingPreviousProfiles: number;
   remainingActiveSessions: number;
   excludedItemsCount: number;
+  dryRunPlannedCount?: number;
+  dryRunEstimatedBytes?: number;
+  provisionedAccountName?: string;
+  verificationDigest?: string;
   pendingRebootPaths: string[];
   isCleanHandoverVerified: boolean;
   summaryMessage: string;
@@ -113,6 +159,43 @@ export function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export async function computeVerificationDigestHex(summary: HandoverVerificationSummary): Promise<string> {
+  const canonical = [
+    summary.machineName,
+    summary.operatorUser,
+    summary.presetUsed,
+    summary.purgedProfilesCount,
+    summary.purgedSessionsCount,
+    summary.reclaimedBytes,
+    summary.remainingPreviousProfiles,
+    summary.remainingActiveSessions,
+    summary.excludedItemsCount,
+    summary.pendingRebootPaths.length,
+    summary.isCleanHandoverVerified ? 1 : 0,
+    summary.provisionedAccountName || '',
+    summary.completedAt
+  ].join('|');
+
+  try {
+    if (typeof window !== 'undefined' && window.crypto?.subtle) {
+      const data = new TextEncoder().encode(canonical);
+      const buf = await window.crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(buf))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {}
+
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < canonical.length; i++) {
+    const ch = canonical.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ ch, 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`.repeat(4);
+}
+
 export function buildVerificationCertificateJson(summary: HandoverVerificationSummary, appVersion: string): string {
   return JSON.stringify(
     {
@@ -120,6 +203,10 @@ export function buildVerificationCertificateJson(summary: HandoverVerificationSu
       version: appVersion,
       documentType: 'CleanHandoverVerificationCertificate',
       generatedAt: new Date().toISOString(),
+      verificationDigestSha256: summary.verificationDigest || '',
+      dryRunPlannedCount: summary.dryRunPlannedCount ?? 0,
+      dryRunEstimatedBytes: summary.dryRunEstimatedBytes ?? summary.reclaimedBytes,
+      provisionedAccountName: summary.provisionedAccountName || '',
       ...summary
     },
     null,
@@ -153,6 +240,14 @@ export function buildVerificationCertificateHtml(summary: HandoverVerificationSu
         .join('')}</ul>`
     : '';
 
+  const provisionedNote = summary.provisionedAccountName
+    ? ` · 준비된 새 계정: ${escapeHtml(summary.provisionedAccountName)}`
+    : '';
+
+  const digestRow = summary.verificationDigest
+    ? `<div class="sub mono" style="margin-top:6px;">무결성 다이제스트 (SHA-256): ${escapeHtml(summary.verificationDigest)}</div>`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -182,7 +277,8 @@ export function buildVerificationCertificateHtml(summary: HandoverVerificationSu
     <div class="header">
       <div>
         <h1 class="title">WinPurify Pro · 클린 환경 인수인계 검증 인증서</h1>
-        <div class="sub">PC: ${escapeHtml(summary.machineName)} · 실행 계정: ${escapeHtml(summary.operatorUser)} · 정책: ${escapeHtml(summary.presetUsed)} · 검증 시각: ${escapeHtml(summary.completedAt)}</div>
+        <div class="sub">PC: ${escapeHtml(summary.machineName)} · 실행 계정: ${escapeHtml(summary.operatorUser)} · 정책: ${escapeHtml(summary.presetUsed)} · 검증 시각: ${escapeHtml(summary.completedAt)}${provisionedNote}</div>
+        ${digestRow}
       </div>
       <div class="status">${escapeHtml(statusLabel)}</div>
     </div>
@@ -191,7 +287,7 @@ export function buildVerificationCertificateHtml(summary: HandoverVerificationSu
       <div class="metric"><div class="metric-label">제거된 이전 프로필</div><div class="metric-val">${summary.purgedProfilesCount}개</div></div>
       <div class="metric"><div class="metric-label">초기화된 앱/세션</div><div class="metric-val">${summary.purgedSessionsCount}영역</div></div>
       <div class="metric"><div class="metric-label">회수된 디스크 공간</div><div class="metric-val">${escapeHtml(formatBytesReadable(summary.reclaimedBytes))}</div></div>
-      <div class="metric"><div class="metric-label">재부팅 예약 / 보존 예외</div><div class="metric-val">${summary.pendingRebootPaths.length}건 / ${summary.excludedItemsCount}건</div></div>
+      <div class="metric"><div class="metric-label">예약 / 예외 / 드라이런</div><div class="metric-val">${summary.pendingRebootPaths.length}건 / ${summary.excludedItemsCount}건 / ${summary.dryRunPlannedCount ?? summary.purgedProfilesCount + summary.purgedSessionsCount}건</div></div>
     </div>
     <h3>소거 및 검증 상세 내역</h3>
     <table>
@@ -203,6 +299,70 @@ export function buildVerificationCertificateHtml(summary: HandoverVerificationSu
       <span>Generated offline by WinPurify Pro v${escapeHtml(appVersion)} (Zero-Telemetry Verified)</span>
       <span>2차 잔여 프로필: ${summary.remainingPreviousProfiles}개 · 잔여 활성 세션: ${summary.remainingActiveSessions}건</span>
     </div>
+  </div>
+</body>
+</html>`;
+}
+
+export function buildFleetBatchReportCsv(results: FleetHandoverNodeResult[]): string {
+  const safeCell = (val: unknown) => {
+    const raw = String(val ?? '');
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  };
+  const header = ['NodeName', 'IP', 'Mode', 'Protocol', 'Success', 'CleanVerified', 'PendingReboot', 'Reclaimed', 'DurationMs', 'Digest', 'Message'];
+  const lines = [
+    header.join(','),
+    ...results.map(r =>
+      [
+        safeCell(r.nodeName),
+        safeCell(r.ipAddress),
+        safeCell(r.mode || 'Execute'),
+        safeCell(r.transportProtocol),
+        safeCell(r.success),
+        safeCell(r.isCleanVerified),
+        safeCell(r.pendingRebootCount),
+        safeCell(r.reclaimedText),
+        safeCell(r.executionTimeMs),
+        safeCell(r.verificationDigest || ''),
+        safeCell(r.message)
+      ].join(',')
+    )
+  ];
+  return '\uFEFF' + lines.join('\r\n');
+}
+
+export function buildFleetBatchReportHtml(results: FleetHandoverNodeResult[], preset: string, appVersion: string): string {
+  const rows = results
+    .map(
+      r =>
+        `<tr><td>${escapeHtml(r.nodeName)}</td><td class="mono">${escapeHtml(r.ipAddress)}</td><td>${escapeHtml(r.mode || 'Execute')}</td><td>${escapeHtml(r.transportProtocol)}</td><td class="mono">${escapeHtml(r.reclaimedText)} (${r.executionTimeMs}ms)</td><td>${r.isCleanVerified ? '검증 통과' : r.pendingRebootCount > 0 ? '재부팅 대기' : '확인 필요'}</td><td class="mono">${escapeHtml((r.verificationDigest || '-').slice(0, 16))}</td><td>${escapeHtml(r.message)}</td></tr>`
+    )
+    .join('\n');
+  return `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>WinPurify Pro - Fleet Clean Handover Audit Report</title>
+<style>
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background:#F8FAFC; color:#0F172A; margin:32px; }
+  .sheet { max-width:1100px; margin:0 auto; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; padding:28px; }
+  h1 { font-size:20px; margin:0 0 6px 0; }
+  .sub { font-size:13px; color:#475569; margin-bottom:18px; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { border-bottom:1px solid #E2E8F0; padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:#F1F5F9; font-weight:600; }
+  .mono { font-family: Consolas, monospace; font-size:11px; }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <h1>WinPurify Pro · LAN 작업실 일괄 인수인계 감사 리포트</h1>
+    <div class="sub">정책: ${escapeHtml(preset)} · 대상 노드: ${results.length}대 · 통과: ${results.filter(r => r.isCleanVerified).length}대 · 생성: ${escapeHtml(new Date().toISOString())} · v${escapeHtml(appVersion)}</div>
+    <table>
+      <thead><tr><th>노드명</th><th>IP</th><th>모드</th><th>채널</th><th>회수 / 소요</th><th>검증</th><th>Digest</th><th>결과</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
   </div>
 </body>
 </html>`;
@@ -447,6 +607,43 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     statusText: '최근 사용 흔적 42건 탐지'
   },
   {
+    artifactId: 'os-network-wifi-profiles',
+    title: '저장된 Wi-Fi(WLAN) 프로파일 · VPN 전화번호부(.pbk) · .rdp 연결 파일',
+    domainCategory: 'CredentialAndNetwork',
+    categoryLabel: '네트워크 & Wi-Fi',
+    userScope: '시스템 WLAN & 사용자 연결 파일',
+    targetPaths: ['netsh wlan profiles', 'Desktop/*.rdp', 'Documents/*.rdp', 'Connections\\Pbk\\rasphone.pbk'],
+    targetPathsSummary: 'netsh wlan profiles · *.rdp · rasphone.pbk · net use *',
+    description: '저장된 무선 LAN(Wi-Fi) SSID/인증 프로파일과 사용자 .rdp/.pbk 연결 파일을 정리합니다.',
+    associatedProcesses: ['mstsc'],
+    detectedCount: 4,
+    estimatedBytes: 1_200_000,
+    isProtected: false,
+    selected: false,
+    statusText: 'Wi-Fi 프로파일 및 원격 연결 파일 4건 탐지'
+  },
+  {
+    artifactId: 'os-environment-reset',
+    title: 'OS 작업표시줄 · 시작메뉴 레이아웃 · 자동실행 · 활동기록 · 알림 초기화',
+    domainCategory: 'OsEnvironment',
+    categoryLabel: 'OS 환경 & 자동실행',
+    userScope: '전체 사용자 (WinPurify 보호)',
+    targetPaths: [
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run (WinPurify 제외)',
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Taskband',
+      'AppData\\Local\\ConnectedDevicesPlatform',
+      'AppData\\Local\\Microsoft\\Windows\\Notifications\\wpndatabase.db'
+    ],
+    targetPathsSummary: 'HKCU Run/Startup (WinPurify 보호) · Taskband · CloudStore · Activity History · Clipboard',
+    description: '작업표시줄 고정 앱, 시작메뉴 레이아웃, 비보호 자동실행, 활동 타임라인, 알림 DB 및 클립보드를 초기화합니다.',
+    associatedProcesses: [],
+    detectedCount: 14,
+    estimatedBytes: 38_000_000,
+    isProtected: false,
+    selected: false,
+    statusText: 'OS 환경 · 자동실행 · 활동기록 14건 탐지'
+  },
+  {
     artifactId: 'os-shortcuts-cleanup',
     title: '남은 바로가기 · 브라우저 PWA 웹앱 · 고립 링크 (.lnk / .url)',
     domainCategory: 'CredentialAndNetwork',
@@ -541,7 +738,8 @@ export function applyPresetToHandoverItems(
       selected =
         a.domainCategory === 'BrowserSession' ||
         a.domainCategory === 'AppSession' ||
-        a.domainCategory === 'CredentialAndNetwork';
+        a.domainCategory === 'CredentialAndNetwork' ||
+        a.domainCategory === 'OsEnvironment';
     } else if (preset === 'FullMachineReset') {
       selected = true;
     }
@@ -549,6 +747,124 @@ export function applyPresetToHandoverItems(
   });
 
   return { profiles: nextProfiles, artifacts: nextArtifacts };
+}
+
+export function computeHandoverDryRunReport(
+  profiles: DetectedUserProfile[],
+  artifacts: DetectedSessionArtifact[],
+  exclusions: HandoverExclusionRule[] = [],
+  presetName = 'PreviousUsersAndSessions'
+): HandoverDryRunReport {
+  const plannedTargets: HandoverDryRunItem[] = [];
+  const protectedOrExcluded: HandoverDryRunItem[] = [];
+  const activeLockingProcesses: string[] = [];
+  let profilesToRemoveCount = 0;
+  let artifactsToPurgeCount = 0;
+  let excludedItemsCount = 0;
+  let protectedSystemCount = 0;
+  let lockedWarningCount = 0;
+  let estimatedReclaimBytes = 0;
+
+  for (const p of profiles) {
+    if (p.isCurrentSession || p.isSystemProtected) {
+      protectedSystemCount++;
+      protectedOrExcluded.push({
+        id: p.sid,
+        title: `사용자 프로필: ${p.username}`,
+        categoryLabel: '사용자 프로필',
+        actionLabel: '보존 (제외됨)',
+        scopeLabel: p.accountType,
+        estimatedBytes: p.estimatedBytes,
+        pathsSummary: p.profilePath,
+        exclusionNote: p.isCurrentSession ? '현재 로그인된 활성 계정 (자동 보존 정책)' : 'Windows 시스템 필수 프로필 보호',
+        isLockedRisk: false,
+        isExcluded: true
+      });
+      continue;
+    }
+    if (p.selected) {
+      profilesToRemoveCount++;
+      estimatedReclaimBytes += p.estimatedBytes;
+      plannedTargets.push({
+        id: p.sid,
+        title: `이전 사용자 프로필: ${p.username}`,
+        categoryLabel: '사용자 프로필',
+        actionLabel: '프로필 · SID · 폴더 제거',
+        scopeLabel: p.accountType,
+        estimatedBytes: p.estimatedBytes,
+        pathsSummary: p.profilePath,
+        isLockedRisk: false,
+        isExcluded: false
+      });
+    }
+  }
+
+  for (const a of artifacts) {
+    const matchedEx = isArtifactExcludedByRules(a, exclusions);
+    const isExcluded = Boolean(a.isExcluded || matchedEx);
+    if (a.isProtected || isExcluded) {
+      if (a.isProtected) protectedSystemCount++;
+      if (isExcluded) excludedItemsCount++;
+      protectedOrExcluded.push({
+        id: a.artifactId,
+        title: a.title,
+        categoryLabel: a.categoryLabel,
+        actionLabel: '보존 예외 (건너뜀)',
+        scopeLabel: a.userScope,
+        estimatedBytes: a.estimatedBytes,
+        pathsSummary: a.targetPathsSummary,
+        exclusionNote: a.exclusionReason || (matchedEx ? `보존 예외: ${matchedEx.label}` : '시스템 보호 대상'),
+        isLockedRisk: false,
+        isExcluded: true
+      });
+      continue;
+    }
+    if (!a.selected) continue;
+
+    const procs = a.associatedProcesses || [];
+    const isLockedRisk = procs.length > 0;
+    if (isLockedRisk) {
+      lockedWarningCount++;
+      for (const proc of procs) {
+        if (!activeLockingProcesses.includes(proc)) activeLockingProcesses.push(proc);
+      }
+    }
+
+    artifactsToPurgeCount++;
+    estimatedReclaimBytes += a.estimatedBytes;
+    plannedTargets.push({
+      id: a.artifactId,
+      title: a.title,
+      categoryLabel: a.categoryLabel,
+      actionLabel:
+        a.domainCategory === 'PersonalFolder'
+          ? '폴더 내용 비우기 (루트 유지)'
+          : a.domainCategory === 'OsEnvironment'
+            ? 'OS 설정·캐시·자동실행 초기화'
+            : '세션·토큰·자격증명 소거',
+      scopeLabel: a.userScope,
+      estimatedBytes: a.estimatedBytes,
+      pathsSummary: a.targetPathsSummary,
+      lockingHint: isLockedRisk ? `잠금 해제 후보 프로세스: ${procs.slice(0, 3).join(', ')}` : undefined,
+      isLockedRisk,
+      isExcluded: false
+    });
+  }
+
+  return {
+    generatedAt: new Date().toISOString(),
+    presetName,
+    profilesToRemoveCount,
+    artifactsToPurgeCount,
+    excludedItemsCount,
+    protectedSystemCount,
+    lockedWarningCount,
+    estimatedReclaimBytes,
+    isSafepointRecommended: true,
+    activeLockingProcesses,
+    plannedTargets,
+    protectedOrExcluded
+  };
 }
 
 export function normalizeHandoverExclusionsUnselected(

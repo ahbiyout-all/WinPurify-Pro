@@ -1,8 +1,8 @@
 # 🛡️ WinPurify Pro - 종합 보안 점검 및 아키텍처 강화 보고서
 # (Security Audit & Vulnerability Assessment Report)
 
-> **문서 버전**: `v4.72.2`  
-> **최종 점검 일자**: 2026-12-02  
+> **문서 버전**: `v4.74.0`  
+> **최종 점검 일자**: 2026-12-04  
 > **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`), 원격 에이전트(`RemoteAgentService`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), Electron IPC(`electron-ipc-shared.js`), 웹 개발 서버(`dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
 > **개발 총괄**: AhBiYout  
 > **공식 링크**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
@@ -11,11 +11,11 @@
 
 ## 📌 1. 개요 및 점검 목적 (Executive Summary)
 
-WinPurify Pro(`v4.72.2`)는 PC 양도·초기화를 위한 **이전 사용자 프로필 및 로그인 세션 완전 소거(Clean Handover)** 기능과 사내/작업실 LAN 원격 관제 시스템(**TLS 9874 / HTTP 9870 / UDP 9871**)을 함께 제공합니다. 본 보고서는 인증·키 보관, 원격 명령 검증, 파일시스템 및 자격증명 소거 안전성, 네이티브 C++ 경계 검증, 자동 업데이터 및 인스톨러 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
+WinPurify Pro(`v4.74.0`)는 PC 양도·초기화를 위한 **이전 사용자 프로필 및 로그인 세션 완전 소거(Clean Handover)** 기능과 사내/작업실 LAN 원격 관제 시스템(**TLS 9874 / HTTP 9870 / UDP 9871**), 그리고 **사용자 확인 기반 무결성 검증 셀프 업데이트**를 제공합니다. 본 보고서는 인증·키 보관, 원격 명령 검증, 파일시스템 및 자격증명 소거 안전성, 네이티브 C++ 경계 검증, 자동 업데이터 및 인스톨러 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
 
 ---
 
-## 🔍 2. 핵심 보안 통제 및 조치 내역 (v4.69.0 ~ v4.72.2)
+## 🔍 2. 핵심 보안 통제 및 조치 내역 (v4.69.0 ~ v4.74.0)
 
 ### ✅ 1. 클러스터 키 암호화 볼트 및 평문 비밀키 전송 전면 차단
 - **적용 위치**: `Services/ClusterSecurityVault.cs`, `Services/RemoteAuthValidator.cs`, `electron-ipc-shared.js`, `src/securityVault.ts`
@@ -68,6 +68,20 @@ WinPurify Pro(`v4.72.2`)는 PC 양도·초기화를 위한 **이전 사용자 �
 - **구현 내용**:
   - 정적 파일 서빙 시 `decodeURIComponent` 예외 및 NULL 바이트 차단, `path.resolve` + `rootDir + path.sep` 경계 확인으로 경로 순회를 차단하며 도트파일(`.git`, `.env`) 및 C#/C++ 소스 노출을 차단합니다.
   - `readBody` 본문 상한 1MB 제한 및 `Sec-Fetch-Site: cross-site` API 호출 거부를 적용합니다.
+
+### ✅ 8. 사용자 확인 셀프 업데이트 무결성 검증 & 포터블 서비스 격리 (`v4.73.0` ~ `v4.73.2` 강화)
+- **적용 위치**: `Services/GitHubUpdateService.cs`, `electron-ipc-shared.js`, `index.tsx`, `Services/SystemTrayService.cs`, `Services/WindowsServiceHost.cs`, `installer.iss`
+- **구현 내용**:
+  - **2단계 사용자 승인 의무화**: 신규 릴리스 감지 시 즉시 덮어쓰기나 앱 종료를 수행하지 않고, 패키지 크기·SHA-256 다이제스트·적용 모드를 노출한 뒤 명시적 확인 패널 승인 시에만 다운로드를 진행합니다.
+  - **리다이렉트 전수 검증 & PE/SHA-256 대조**: `AllowAutoRedirect = false` 상태에서 최초 요청 및 모든 `3xx` 리다이렉트 홉(최대 6회)을 `https://` + GitHub 공식 호스트 allowlist로 검증하고, `%TEMP%\WinPurifyPro_Updates`에 `.part`로 수신 후 최소 용량(`>= 512 KB`), `MZ` PE 헤더, GitHub Release `digest`(`sha256:`)를 대조한 뒤에만 실행합니다.
+  - **HTML 스푸핑·트레이 종료·포터블 서비스 보호**: React/Electron UI에서 `hasInstallerAsset` 플래그로 `.exe` 자산이 없는 릴리스 HTML 페이지 오인 다운로드를 차단하고, `SystemTrayService.Dispose()`가 `_isDisposed`/`CloseToTray = false`를 설정해 셀프 업데이트 종료가 차단되지 않도록 보호하며, `WindowsServiceHost.EnsureServiceRegisteredAsync`는 `AppEnvironment.IsInstalled`일 때만 `System32\sc.exe`를 호출하도록 격리했습니다.
+
+### ✅ 9. 무셸 새 로컬 계정 생성 보안 · Dry-Run 사전 검증 & SHA-256 감사 증적 (`v4.74.0` 신설)
+- **적용 위치**: `Services/FreshHandoverService.cs`, `Services/HandoverPolicyService.cs`, `ViewModels/MainViewModel.Handover.cs`, `electron-ipc-shared.js`, `src/handoverData.ts`, `src/components/HandoverAccountWizardModal.tsx`
+- **구현 내용**:
+  - **엄격한 계정명 Allowlist & 현재 계정 불변 보존**: 계정 생성 전 `^[a-zA-Z0-9._-]{2,20}$` 검증, 끝 점(`.`) 차단, Windows 예약 계정(`Administrator`, `Guest`, `SYSTEM`, `DefaultAccount` 등) 및 현재 로그인 계정 충돌 차단을 수행하며 `net.exe` `ArgumentList`/`execFileSync`로 셸 인젝션을 원천 배제했습니다. 관리자 그룹 부여는 `S-1-5-32-544` Well-Known SID 조회를 통해 다국어 OS에서도 정확히 동작합니다.
+  - **Zero Password Persistence**: 임시 비밀번호는 MVVM ViewModel 문자열 속성으로 바인딩하지 않고 WPF `PasswordBox.Clear()` 및 React transient state 즉시 소거를 적용하며 로그·인증서·디스크 어디에도 기록하지 않습니다.
+  - **CSV 수식 인젝션 방어 & SHA-256 검증 다이제스트**: Fleet 감사 CSV 내보내기 시 `=`, `+`, `-`, `@`, `\t`, `\r` 접두 셀에 아포스트로피 이스케이프를 적용하고, 로컬/원격 검증 결과마다 canonical `VerificationDigest` (SHA-256)를 산출·첨부합니다.
 
 ---
 

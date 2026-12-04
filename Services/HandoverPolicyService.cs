@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -208,8 +209,41 @@ namespace WinPurifyPro.Services
             }
         }
 
+        public static string EnsureVerificationDigest(HandoverVerificationSummary summary)
+        {
+            if (!string.IsNullOrWhiteSpace(summary.VerificationDigest))
+            {
+                return summary.VerificationDigest;
+            }
+
+            var sb = new StringBuilder();
+            sb.Append(summary.MachineName).Append('|')
+              .Append(summary.OperatorUser).Append('|')
+              .Append(summary.CompletedAt.ToString("o")).Append('|')
+              .Append(summary.PresetUsed).Append('|')
+              .Append(summary.PurgedProfilesCount).Append('|')
+              .Append(summary.PurgedSessionsCount).Append('|')
+              .Append(summary.ReclaimedBytes).Append('|')
+              .Append(summary.RemainingPreviousProfiles).Append('|')
+              .Append(summary.RemainingActiveSessions).Append('|')
+              .Append(summary.ExcludedItemsCount).Append('|')
+              .Append(summary.PendingRebootCount).Append('|')
+              .Append(summary.IsCleanHandoverVerified).Append('|')
+              .Append(summary.ProvisionedAccountName);
+
+            foreach (var item in summary.PurgedItemsSnapshot)
+            {
+                sb.Append('|').Append(item.Title).Append(':').Append(item.Status).Append(':').Append(item.EstimatedBytes);
+            }
+
+            byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
+            summary.VerificationDigest = Convert.ToHexString(hash).ToLowerInvariant();
+            return summary.VerificationDigest;
+        }
+
         public static string BuildVerificationCertificateJson(HandoverVerificationSummary summary)
         {
+            string digest = EnsureVerificationDigest(summary);
             var doc = new
             {
                 product = "WinPurify Pro",
@@ -219,6 +253,10 @@ namespace WinPurifyPro.Services
                 machineName = summary.MachineName,
                 operatorUser = summary.OperatorUser,
                 presetUsed = summary.PresetUsed,
+                verificationDigestSha256 = digest,
+                dryRunPlannedCount = summary.DryRunPlannedCount,
+                dryRunEstimatedBytes = summary.DryRunEstimatedBytes,
+                provisionedAccountName = summary.ProvisionedAccountName,
                 isCleanHandoverVerified = summary.IsCleanHandoverVerified,
                 purgedProfilesCount = summary.PurgedProfilesCount,
                 purgedSessionsCount = summary.PurgedSessionsCount,
@@ -240,6 +278,7 @@ namespace WinPurifyPro.Services
         public static string BuildVerificationCertificateHtml(HandoverVerificationSummary summary)
         {
             static string E(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
+            string digest = EnsureVerificationDigest(summary);
 
             string statusColor = summary.IsCleanHandoverVerified
                 ? "#15803D"
@@ -312,6 +351,7 @@ namespace WinPurifyPro.Services
       <div>
         <h1 class=""title"">WinPurify Pro · 클린 환경 인수인계 검증 인증서</h1>
         <div class=""sub"">PC 명: {E(summary.MachineName)} · 실행 계정: {E(summary.OperatorUser)} · 정책: {E(summary.PresetUsed)} · 검증 시각: {E(summary.CompletedAt.ToString("yyyy-MM-dd HH:mm:ss"))}</div>
+        <div class=""sub mono"" style=""margin-top:4px;color:#334155;"">SHA-256 검증 해시: {E(digest)}{(string.IsNullOrWhiteSpace(summary.ProvisionedAccountName) ? string.Empty : $" · 생성 인계 계정: {E(summary.ProvisionedAccountName)}")}</div>
       </div>
       <div class=""status"">{E(statusLabel)}</div>
     </div>
@@ -325,7 +365,7 @@ namespace WinPurifyPro.Services
       <div class=""metric""><div class=""metric-label"">재부팅 예약 / 예외</div><div class=""metric-val"">{summary.PendingRebootCount}건 / {summary.ExcludedItemsCount}건</div></div>
     </div>
 
-    <h3>소거 및 검증 상세 내역</h3>
+    <h3>소거 및 검증 상세 내역 (드라이런 계획 {summary.DryRunPlannedCount}건 · 예상 {E(DetectedUserProfile.FormatBytes(summary.DryRunEstimatedBytes))})</h3>
     <table>
       <thead>
         <tr>

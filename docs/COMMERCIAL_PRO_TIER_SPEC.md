@@ -1,4 +1,4 @@
-# 💎 WinPurify Pro 상용(Commercial) 라이선스 티어 명세서
+# 💎 WinPurify Pro 상용(Commercial) 라이선스 티어 명세서 (`v4.74.0`)
 
 본 문서는 **WinPurify Pro**의 상용화 정책, 무료(Standard) 대 상용(Pro / Enterprise) 티어별 기능 차별화, 라이선스 검증 메커니즘 및 수익화 모델 명세를 다룹니다.
 
