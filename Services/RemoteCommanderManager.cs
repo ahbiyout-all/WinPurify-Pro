@@ -402,7 +402,7 @@ namespace WinPurifyPro.Services
 
             return await SendSignedCommandAsync(node.IpAddress, node.Port, node.TlsPort, path, new BatchCommandRequest
             {
-                CommandType = commandType,
+                CommandType = safeCmd,
                 PresetName = presetName,
                 QuickType = quickType,
                 AccountPurgePreset = accountPreset,

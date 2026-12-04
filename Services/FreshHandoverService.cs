@@ -1530,7 +1530,8 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
             foreach (var a in artifacts)
             {
-                bool excludedByPolicy = a.IsExcludedByWhitelist || HandoverPolicyService.IsArtifactExcluded(a, exclusions, out string policyReason);
+                string policyReason = string.Empty;
+                bool excludedByPolicy = a.IsExcludedByWhitelist || HandoverPolicyService.IsArtifactExcluded(a, exclusions, out policyReason);
                 if (a.IsProtected || excludedByPolicy)
                 {
                     if (a.IsProtected) report.ProtectedSystemCount++;

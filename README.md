@@ -1,4 +1,4 @@
-# WinPurify Pro (`v4.74.0`)
+# WinPurify Pro (`v4.74.1`)
 
 **Clean Handover & Fresh Environment Suite** — 이전 Windows 사용자 프로필(현재 로그인 계정 보존), 다중 브라우저 프로필(Chrome·Edge·Whale·Brave·Firefox), 메신저/개발·AI 도구 자격 증명, OS 작업표시줄·자동실행·활동기록·Wi-Fi/RDP 프로파일까지 사전 드라이런 시뮬레이션과 Live Safepoint 백업 게이트로 안전하게 초기화하고, 3단계 새 계정 전환 마법사·SHA-256 검증 인증서·144개 최적화 모듈·Central Commander 원격 플릿 관제를 제공하는 Windows 10/11(x64) 전용 솔루션입니다.
 

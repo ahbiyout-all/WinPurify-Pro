@@ -1,6 +1,6 @@
 /**
  * WinPurify Pro - Shared Electron Cluster Security, Discovery & Telemetry IPC Module
- * Version: v4.74.0
+ * Version: v4.74.1
  *
  * Shared by both electron-main.js (Unified Desktop App) and electron-remote-center.js (Standalone Commander).
  */

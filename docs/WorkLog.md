@@ -2,13 +2,17 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.74.0`  
+> **현재 공식 버전**: `v4.74.1`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-04] v4.74.1 C# 컴파일 오류(`CS0165`) 및 null 경고(`CS8601`) 수정
+1. **`Services/FreshHandoverService.cs`**: `BuildDryRunReport`에서 `||` 단락 평가 시 `out policyReason` 미할당으로 발생하던 `CS0165` 컴파일 오류 수정(`string policyReason = string.Empty;` 사전 초기화).
+2. **`Services/RemoteCommanderManager.cs`**: `SendSingleNodeCommandAsync`의 `CommandType = safeCmd` 치환으로 `CS8601` 경고 제거.
 
 ### [2026-12-04] v4.74.0 새 사용자 클린 환경 인수인계 4대 영역 고도화 (WPF + Electron/React 동시 동기화)
 1. **OS 환경/자동실행/활동기록 초기화 (`OsEnvironment`) & 네트워크/Wi-Fi 심층 소거 (`FreshHandoverService.cs`, `electron-ipc-shared.js`, `handoverData.ts`)**:

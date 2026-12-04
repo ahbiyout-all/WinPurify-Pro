@@ -2,6 +2,18 @@
 
 ---
 
+## 📌 [v4.74.1] - 2026-12-04 (🛠️ C# `CS0165` 컴파일 오류 및 `CS8601` null 경고 수정)
+
+### 🔧 1. `FreshHandoverService.cs` 로컬 변수 `policyReason` 미할당 오류(`CS0165`) 해결
+- **`BuildDryRunReport` 단락 평가(`||`) 보정**:
+  - `a.IsExcludedByWhitelist || HandoverPolicyService.IsArtifactExcluded(a, exclusions, out string policyReason)` 구문에서 앞 조건이 `true`일 때 `out policyReason`이 할당되지 않아 발생하던 `error CS0165: Use of unassigned local variable 'policyReason'`를 사전에 `string policyReason = string.Empty;`로 선언해 완전히 해결했습니다.
+
+### 🔧 2. `RemoteCommanderManager.cs` Nullable 참조 경고(`CS8601`) 해결
+- **`SendSingleNodeCommandAsync` null-안전 대입**:
+  - `BatchCommandRequest.CommandType`에 널 보정 전 매개변수 `commandType` 대신 정규화된 비-null 문자열 `safeCmd`를 대입하도록 수정했습니다.
+
+---
+
 ## 📌 [v4.74.0] - 2026-12-04 (🧹 새 사용자 클린 환경 인수인계 4대 영역 고도화 · OS 환경/자동실행 초기화 · 새 계정 안전 전환 마법사 · 사전 드라이런 & 세이프포인트 · SHA-256 감사 리포트)
 
 ### 🧩 1. OS 설정·작업표시줄·자동실행·활동기록 통합 초기화 (`OsEnvironment` 도메인 신설)
