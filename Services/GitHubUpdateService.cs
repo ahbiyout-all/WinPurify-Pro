@@ -366,7 +366,8 @@ namespace WinPurifyPro.Services
                 if (!Regex.IsMatch(normalizedExpected, "^[0-9a-f]{64}$"))
                 {
                     // Fallback: attempt official sidecar {DownloadUrl}.sha256 lookup before failing closed
-                    string? sidecarSha = await TryFetchSha256FromSidecarAsync(downloadUrl.Trim() + ".sha256", cancellationToken);
+                    string? expectedAsset = Path.GetFileName(initialUri.AbsolutePath);
+                    string? sidecarSha = await TryFetchSha256FromSidecarAsync(downloadUrl.Trim() + ".sha256", expectedAsset, cancellationToken);
                     if (!string.IsNullOrWhiteSpace(sidecarSha))
                     {
                         normalizedExpected = sidecarSha;

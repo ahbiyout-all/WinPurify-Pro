@@ -2,13 +2,17 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.75.2`  
+> **현재 공식 버전**: `v4.75.3`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-07] v4.75.3 `GitHubUpdateService` 사이드카 해시 조회 인수 CS1503 수정
+1. **`Services/GitHubUpdateService.cs` 인수 전달 정정**:
+   - `DownloadAndApplySelfUpdateAsync` 내부의 `TryFetchSha256FromSidecarAsync` 폴백 호출 시 `expectedAsset`(`Path.GetFileName(initialUri.AbsolutePath)`)과 `cancellationToken`을 정확한 매개변수 순서로 전달해 `dotnet publish` `CS1503` 컴파일 오류를 해소했습니다.
 
 ### [2026-12-07] v4.75.2 CI `npm ci` Lockfile 정합성 복구 & PowerShell 종료 코드 게이트 강화
 1. **`package-lock.json` 의존성 트리 재동기화 & `sync-version.js` 보강**:

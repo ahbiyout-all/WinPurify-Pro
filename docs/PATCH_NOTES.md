@@ -2,6 +2,12 @@
 
 ---
 
+## 📌 [v4.75.3] - 2026-12-07 (🛠️ `GitHubUpdateService` 사이드카 해시 조회 인수 전달 CS1503 컴파일 오류 수정)
+
+- **`Services/GitHubUpdateService.cs` 인수 서명 수정**: `DownloadAndApplySelfUpdateAsync`에서 사이드카 `.sha256` 해시를 조회하는 `TryFetchSha256FromSidecarAsync` 호출 시 `CancellationToken`이 2번째 위치 인수(`expectedAssetName`)로 전달되어 발생하던 `CS1503` 컴파일 오류를 수정하고, `initialUri.AbsolutePath` 기반 대상 파일명(`expectedAsset`)과 `cancellationToken`을 정확한 인수 위치로 전달하도록 보강했습니다.
+
+---
+
 ## 📌 [v4.75.2] - 2026-12-07 (🔧 CI `npm ci` Lockfile 정합성 복구 & PowerShell 종료 코드 게이트 강화)
 
 - **`package-lock.json` 의존성 트리 재동기화**: `recharts`(`@reduxjs/toolkit`, `victory-vendor`, `es-toolkit`, `immer` 등) 누락으로 GitHub Actions의 `npm ci --no-audit --no-fund` 단계가 `EUSAGE` 오류를 내고 후속 `esbuild` 웹 빌드가 실패하던 문제를 `package-lock.json` 재생성으로 완전히 해결했습니다.
