@@ -2,6 +2,12 @@
 
 ---
 
+## 📌 [v4.75.4] - 2026-12-07 (👤 제작자·저작권·소속회사 `(주)청운정보시스템` 및 공식 채널 안내 현행화)
+
+- **제작자 및 공식 채널 안내 일괄 반영**: 개발자(`AhBiYout`), 저작권(`AhBiYout`), GitHub 저장소(`https://github.com/AhBiYout-all`), 공식 구글 블로그(`https://ahbiyoutvibe.blogspot.com/`), 소속(`https://www.cisnet.co.kr`), 소속회사(`(주)청운정보시스템`) 정보를 WPF 메인·커맨더 UI(`MainWindow.xaml`, `CommanderMainWindow.xaml`), 웹 대시보드 헤더·라이선스·업데이트 안내(`index.tsx`), EULA(`LICENSE_KO.txt`, `LICENSE_EN.txt`), 프로젝트·리소스·인스톨러 메타데이터(`WinPurifyPro.csproj`, `version.rc`, `installer.iss`) 및 문서 허브(`README.md`, `docs/README.md`, `docs/WorkLog.md`)에 일관되게 적용했습니다.
+
+---
+
 ## 📌 [v4.75.3] - 2026-12-07 (🛠️ `GitHubUpdateService` 사이드카 해시 조회 인수 전달 CS1503 컴파일 오류 수정)
 
 - **`Services/GitHubUpdateService.cs` 인수 서명 수정**: `DownloadAndApplySelfUpdateAsync`에서 사이드카 `.sha256` 해시를 조회하는 `TryFetchSha256FromSidecarAsync` 호출 시 `CancellationToken`이 2번째 위치 인수(`expectedAssetName`)로 전달되어 발생하던 `CS1503` 컴파일 오류를 수정하고, `initialUri.AbsolutePath` 기반 대상 파일명(`expectedAsset`)과 `cancellationToken`을 정확한 인수 위치로 전달하도록 보강했습니다.

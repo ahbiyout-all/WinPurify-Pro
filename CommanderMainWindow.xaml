@@ -7,7 +7,7 @@
         xmlns:vm="clr-namespace:WinPurifyPro.ViewModels"
         xmlns:conv="clr-namespace:WinPurifyPro.Converters"
         mc:Ignorable="d"
-        Title="WinPurify Pro Central Commander Console v4.75.3 (Fleet Management)"
+        Title="WinPurify Pro Central Commander Console v4.75.4 (Fleet Management)"
         Height="820" Width="1280"
         MinHeight="600" MinWidth="1050"
         WindowStartupLocation="CenterScreen"
@@ -449,7 +449,7 @@
                         <TextBlock Text="Standalone Fleet Console" FontSize="10" FontWeight="Bold" Foreground="#93C5FD" />
                     </Border>
                     <Border Background="#4C1D95" CornerRadius="4" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="v4.75.3" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE" />
+                        <TextBlock Text="v4.75.4" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE" />
                     </Border>
                 </StackPanel>
 
@@ -762,6 +762,16 @@
                 </Button>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock FontSize="11" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <Hyperlink NavigateUri="https://www.cisnet.co.kr" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#34D399" TextDecorations="None">
+                            <Run Text="🏢 (주)청운정보시스템" />
+                        </Hyperlink>
+                    </TextBlock>
+                    <TextBlock FontSize="11" Margin="0,0,10,0" VerticalAlignment="Center">
+                        <Hyperlink NavigateUri="https://github.com/AhBiYout-all" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#38BDF8" TextDecorations="None">
+                            <Run Text="📂 GitHub" />
+                        </Hyperlink>
+                    </TextBlock>
                     <TextBlock FontSize="11" Margin="0,0,12,0" VerticalAlignment="Center">
                         <Hyperlink NavigateUri="https://ahbiyoutvibe.blogspot.com/" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#A78BFA" TextDecorations="None">
                             <Run Text="🌐 구글 블로그" />

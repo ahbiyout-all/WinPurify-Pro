@@ -1,9 +1,14 @@
-# WinPurify Pro (`v4.75.3`)
+# WinPurify Pro (`v4.75.4`)
 
 **Clean Handover & Fresh Environment Suite (Workshop & Multi-PC Edition)** — 소규모 작업실·수리점·사내 다수 PC 인수인계를 위해 이전 Windows 사용자 프로필(현재 로그인 계정 보존), 다중 브라우저 프로필(Chrome·Edge·Whale·Brave·Firefox), 메신저/개발·AI 도구 자격 증명, OS 작업표시줄·자동실행·활동기록·Wi-Fi/RDP 프로파일까지 사전 드라이런 시뮬레이션과 Live Safepoint 백업 게이트로 안전하게 초기화하고, 3단계 새 계정 전환 마법사·SHA-256 검증 인증서·50개 정선 최적화 모듈·통합 Central Commander 원격 플릿 관제를 제공하는 Windows 10/11(x64) 전용 솔루션입니다.
 
-- **공식 GitHub 저장소**: https://github.com/AhBiYout-all/WinPurifyPro
-- **개발자 블로그**: https://ahbiyoutvibe.blogspot.com/
+### 제작자 및 공식 채널 안내
+- **개발자**: AhBiYout
+- **저작권**: AhBiYout
+- **GitHub 저장소**: https://github.com/AhBiYout-all ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))
+- **공식 구글 블로그**: https://ahbiyoutvibe.blogspot.com/
+- **소속**: https://www.cisnet.co.kr
+- **소속회사**: (주)청운정보시스템
 - **상세 문서 허브**: [`docs/README.md`](./docs/README.md) · [`docs/DOCUMENTATION_INDEX.md`](./docs/DOCUMENTATION_INDEX.md)
 
 ---

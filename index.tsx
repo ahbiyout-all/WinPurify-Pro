@@ -161,7 +161,11 @@ const LICENSE_TEXT_KO = `=======================================================
 
 ================================================================================
 개발자: AhBiYout
-블로그: https://ahbiyoutvibe.blogspot.com/
+저작권: AhBiYout
+GitHub 저장소: https://github.com/AhBiYout-all
+공식 구글 블로그: https://ahbiyoutvibe.blogspot.com/
+소속: https://www.cisnet.co.kr
+소속회사: (주)청운정보시스템
 ================================================================================`;
 
 const LICENSE_TEXT_EN = `================================================================================
@@ -259,7 +263,11 @@ AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 
 ================================================================================
 Developer: AhBiYout
-Blog: https://ahbiyoutvibe.blogspot.com/
+Copyright: AhBiYout
+GitHub: https://github.com/AhBiYout-all
+Official Google Blog: https://ahbiyoutvibe.blogspot.com/
+Affiliation URL: https://www.cisnet.co.kr
+Affiliation Company: (주)청운정보시스템 (Chungwoon Information System Co., Ltd.)
 ================================================================================`;
 
 const CATEGORIES = ['All', 'Privacy', 'Browser', 'Security', 'Registry', 'Update', 'System', 'Storage', 'Special'];
@@ -2818,10 +2826,20 @@ const App: React.FC = () => {
                 v{APP_VERSION}
               </span>
             </div>
-            <div className={`flex items-center gap-2 text-[11px] ${currentTheme.headerSub}`}>
+            <div className={`flex flex-wrap items-center gap-2 text-[11px] ${currentTheme.headerSub}`}>
               <span>Clean Handover &amp; Fresh Environment Suite</span>
               <span>·</span>
-              <span>Dev: <strong>AhBiYout</strong></span>
+              <span>Dev &amp; Copyright: <strong>AhBiYout</strong></span>
+              <span>·</span>
+              <a
+                href="https://www.cisnet.co.kr"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:underline font-medium"
+                title="소속회사: (주)청운정보시스템"
+              >
+                소속: <strong>(주)청운정보시스템</strong>
+              </a>
               <span>·</span>
               <button
                 id="brand-license-btn"
@@ -5663,8 +5681,13 @@ const App: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="mt-6 p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-center text-xs text-slate-400">
-                      개발자: <strong>AhBiYout</strong> • 블로그: <a href="https://ahbiyoutvibe.blogspot.com/" target="_blank" rel="noreferrer" className="text-purple-400 underline">https://ahbiyoutvibe.blogspot.com/</a>
+                    <div className="mt-6 p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-center text-xs text-slate-400 space-y-1">
+                      <div>
+                        개발자: <strong>AhBiYout</strong> • 저작권: <strong>AhBiYout</strong> • 소속회사: <strong>(주)청운정보시스템</strong> (<a href="https://www.cisnet.co.kr" target="_blank" rel="noreferrer" className="text-emerald-400 underline">https://www.cisnet.co.kr</a>)
+                      </div>
+                      <div>
+                        GitHub 저장소: <a href="https://github.com/AhBiYout-all" target="_blank" rel="noreferrer" className="text-sky-400 underline">https://github.com/AhBiYout-all</a> • 공식 구글 블로그: <a href="https://ahbiyoutvibe.blogspot.com/" target="_blank" rel="noreferrer" className="text-purple-400 underline">https://ahbiyoutvibe.blogspot.com/</a>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -5736,8 +5759,13 @@ const App: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="mt-6 p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-center text-xs text-slate-400">
-                      Developer: <strong>AhBiYout</strong> • Blog: <a href="https://ahbiyoutvibe.blogspot.com/" target="_blank" rel="noreferrer" className="text-purple-400 underline">https://ahbiyoutvibe.blogspot.com/</a>
+                    <div className="mt-6 p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-center text-xs text-slate-400 space-y-1">
+                      <div>
+                        Developer: <strong>AhBiYout</strong> • Copyright: <strong>AhBiYout</strong> • Affiliation: <strong>(주)청운정보시스템</strong> (<a href="https://www.cisnet.co.kr" target="_blank" rel="noreferrer" className="text-emerald-400 underline">https://www.cisnet.co.kr</a>)
+                      </div>
+                      <div>
+                        GitHub: <a href="https://github.com/AhBiYout-all" target="_blank" rel="noreferrer" className="text-sky-400 underline">https://github.com/AhBiYout-all</a> • Official Google Blog: <a href="https://ahbiyoutvibe.blogspot.com/" target="_blank" rel="noreferrer" className="text-purple-400 underline">https://ahbiyoutvibe.blogspot.com/</a>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -8098,15 +8126,31 @@ const App: React.FC = () => {
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="p-2 rounded bg-slate-900 border border-slate-850">
                     <span className="text-slate-400 text-[11px] block">개발자:</span>
-                    <span className="font-semibold text-slate-200">AhBiYout (AhBiYout-all)</span>
+                    <span className="font-semibold text-slate-200">AhBiYout</span>
                   </div>
                   <div className="p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400 text-[11px] block">프로젝트:</span>
-                    <span className="font-semibold text-sky-400">WinPurify Pro</span>
+                    <span className="text-slate-400 text-[11px] block">저작권:</span>
+                    <span className="font-semibold text-sky-400">AhBiYout</span>
+                  </div>
+                  <div className="p-2 rounded bg-slate-900 border border-slate-850">
+                    <span className="text-slate-400 text-[11px] block">소속회사:</span>
+                    <span className="font-semibold text-emerald-300">(주)청운정보시스템</span>
+                  </div>
+                  <div className="p-2 rounded bg-slate-900 border border-slate-850">
+                    <span className="text-slate-400 text-[11px] block">소속:</span>
+                    <a href="https://www.cisnet.co.kr" target="_blank" rel="noreferrer" className="text-emerald-400 hover:underline font-semibold break-all">
+                      https://www.cisnet.co.kr
+                    </a>
+                  </div>
+                  <div className="col-span-2 p-2 rounded bg-slate-900 border border-slate-850">
+                    <span className="text-slate-400 text-[11px] block">GitHub 저장소:</span>
+                    <a href="https://github.com/AhBiYout-all" target="_blank" rel="noreferrer" className="text-sky-400 hover:underline font-semibold break-all">
+                      https://github.com/AhBiYout-all
+                    </a>
                   </div>
                   <div className="col-span-2 p-2 rounded bg-slate-900 border border-slate-850">
                     <span className="text-slate-400 text-[11px] block">공식 구글 블로그:</span>
-                    <a href="https://ahbiyoutvibe.blogspot.com/" target="_blank" rel="noreferrer" className="text-amber-400 hover:underline font-semibold">
+                    <a href="https://ahbiyoutvibe.blogspot.com/" target="_blank" rel="noreferrer" className="text-amber-400 hover:underline font-semibold break-all">
                       https://ahbiyoutvibe.blogspot.com/
                     </a>
                   </div>
@@ -8118,7 +8162,18 @@ const App: React.FC = () => {
                 <div className="text-xs font-bold text-slate-300">📂 공식 GitHub 경로 (Repository Path)</div>
                 <div className="space-y-1.5 text-xs font-mono">
                   <div className="flex items-center justify-between p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400">GitHub 저장소:</span>
+                    <span className="text-slate-400">GitHub 조직/계정:</span>
+                    <a
+                      href="https://github.com/AhBiYout-all"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sky-400 hover:underline truncate max-w-[280px]"
+                    >
+                      https://github.com/AhBiYout-all
+                    </a>
+                  </div>
+                  <div className="flex items-center justify-between p-2 rounded bg-slate-900 border border-slate-850">
+                    <span className="text-slate-400">프로젝트 저장소:</span>
                     <a
                       href="https://github.com/AhBiYout-all/WinPurifyPro"
                       target="_blank"

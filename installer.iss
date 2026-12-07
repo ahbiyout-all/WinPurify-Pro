@@ -5,9 +5,12 @@
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.75.3"
+#define MyAppVersion "4.75.4"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
+#define MyAppGitHub "https://github.com/AhBiYout-all"
+#define MyAppOrg "(주)청운정보시스템"
+#define MyAppOrgURL "https://www.cisnet.co.kr"
 #define MyAppExeName "WinPurifyPro.exe"
 
 #ifndef AppSourceDir
@@ -45,7 +48,8 @@ PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=commandline
 UninstallDisplayIcon={app}\{#MyAppExeName}
 VersionInfoVersion={#MyAppVersion}.0
-VersionInfoCompany={#MyAppPublisher}
+VersionInfoCompany={#MyAppOrg} ({#MyAppOrgURL})
+VersionInfoCopyright=Copyright (C) 2026 AhBiYout. All rights reserved.
 VersionInfoDescription={#MyAppName} Setup Installer (Unpacked Multi-File Individual Assemblies)
 VersionInfoProductName={#MyAppName}
 ; 실행 중인 프로세스 감지 및 안전 종료 (메인 앱 및 Central Commander 동시 감지)

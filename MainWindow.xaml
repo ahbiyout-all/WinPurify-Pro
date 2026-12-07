@@ -415,15 +415,31 @@
                     <!-- Official Dev & Company Links -->
                     <Border Background="#1E293B" CornerRadius="6" Padding="8,6" Margin="0,4,0,0">
                         <StackPanel>
-                            <TextBlock FontSize="10" Foreground="#94A3B8" Margin="0,0,0,3">
-                                <Run Text="개발자: " FontWeight="SemiBold" Foreground="#E2E8F0" />
+                            <TextBlock FontSize="10" Foreground="#94A3B8" Margin="0,0,0,2">
+                                <Run Text="개발자·저작권: " FontWeight="SemiBold" Foreground="#E2E8F0" />
                                 <Run Text="AhBiYout" Foreground="#38BDF8" FontWeight="Bold" />
                             </TextBlock>
-                            <TextBlock FontSize="10" Margin="0,0,0,2">
-                                <Hyperlink NavigateUri="https://ahbiyoutvibe.blogspot.com/" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#A78BFA" TextDecorations="None">
-                                    <Run Text="🌐 구글 블로그" />
-                                </Hyperlink>
+                            <TextBlock FontSize="10" Foreground="#94A3B8" Margin="0,0,0,3">
+                                <Run Text="소속회사: " FontWeight="SemiBold" Foreground="#E2E8F0" />
+                                <Run Text="(주)청운정보시스템" Foreground="#CBD5E1" FontWeight="SemiBold" />
                             </TextBlock>
+                            <WrapPanel Margin="0,0,0,1">
+                                <TextBlock FontSize="9.5" Margin="0,0,8,0">
+                                    <Hyperlink NavigateUri="https://www.cisnet.co.kr" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#34D399" TextDecorations="None">
+                                        <Run Text="🏢 소속" />
+                                    </Hyperlink>
+                                </TextBlock>
+                                <TextBlock FontSize="9.5" Margin="0,0,8,0">
+                                    <Hyperlink NavigateUri="https://github.com/AhBiYout-all" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#38BDF8" TextDecorations="None">
+                                        <Run Text="📂 GitHub" />
+                                    </Hyperlink>
+                                </TextBlock>
+                                <TextBlock FontSize="9.5">
+                                    <Hyperlink NavigateUri="https://ahbiyoutvibe.blogspot.com/" RequestNavigate="Hyperlink_RequestNavigate" Foreground="#A78BFA" TextDecorations="None">
+                                        <Run Text="🌐 구글 블로그" />
+                                    </Hyperlink>
+                                </TextBlock>
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                     <Button Content="📜 라이선스 정의 (KO / EN)" Command="{Binding OpenLicenseModalCommand}"
@@ -2554,7 +2570,7 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                <TextBlock Text="Copyright © 2026 AhBiYout. All rights reserved." FontSize="11" Foreground="#94A3B8" />
+                                <TextBlock Text="Copyright © 2026 AhBiYout. All rights reserved. · 소속회사: (주)청운정보시스템 (cisnet.co.kr)" FontSize="11" Foreground="#94A3B8" />
                                 <TextBlock Text="설치 시 선택한 언어(한국어/영어)에 맞춰 설치 마법사에서 라이선스 계약서가 자동 출력됩니다." FontSize="10" Foreground="#38BDF8" Margin="0,2,0,0" />
                             </StackPanel>
                             <Button Grid.Column="1" Content="🔄 기본값 복원" Command="{Binding ResetLicenseDefaultsCommand}"

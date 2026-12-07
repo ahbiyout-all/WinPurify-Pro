@@ -1,14 +1,19 @@
 # 📝 WinPurify Pro - 작업 로그 (Work Log)
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
-> **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.75.3`  
-> **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
-> **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
+> **개발자 / 저작권**: AhBiYout / AhBiYout  
+> **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
+> **현재 공식 버전**: `v4.75.4`  
+> **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
+> **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-07] v4.75.4 제작자·저작권·소속((주)청운정보시스템)·공식 채널 안내 전수 반영
+1. **WPF·웹 UI·라이선스·메타데이터 공식 채널 동기화 (`MainWindow.xaml`, `CommanderMainWindow.xaml`, `index.tsx`, `LICENSE_*.txt`, `WinPurifyPro.csproj`, `version.rc`, `installer.iss`, `README.md`, `docs/*`)**:
+   - 개발자(`AhBiYout`), 저작권(`AhBiYout`), GitHub 저장소(`https://github.com/AhBiYout-all`), 공식 구글 블로그(`https://ahbiyoutvibe.blogspot.com/`), 소속(`https://www.cisnet.co.kr`), 소속회사(`(주)청운정보시스템`) 정보를 데스크톱 사이드바·푸터·웹 헤더/업데이트·라이선스 카드·EULA 문서 및 빌드/설치 메타데이터에 일괄 반영했습니다.
 
 ### [2026-12-07] v4.75.3 `GitHubUpdateService` 사이드카 해시 조회 인수 CS1503 수정
 1. **`Services/GitHubUpdateService.cs` 인수 전달 정정**:

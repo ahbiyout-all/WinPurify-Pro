@@ -93,5 +93,9 @@ AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 
 ================================================================================
 Developer: AhBiYout
-Blog: https://ahbiyoutvibe.blogspot.com/
+Copyright: AhBiYout
+GitHub: https://github.com/AhBiYout-all
+Official Google Blog: https://ahbiyoutvibe.blogspot.com/
+Affiliation URL: https://www.cisnet.co.kr
+Affiliation Company: (주)청운정보시스템 (Chungwoon Information System Co., Ltd.)
 ================================================================================

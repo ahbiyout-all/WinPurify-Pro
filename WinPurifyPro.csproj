@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Version>4.75.3</Version>
-    <AssemblyVersion>4.75.3.0</AssemblyVersion>
-    <FileVersion>4.75.3.0</FileVersion>
-    <InformationalVersion>4.75.3 (AhBiYout)</InformationalVersion>
+    <Version>4.75.4</Version>
+    <AssemblyVersion>4.75.4.0</AssemblyVersion>
+    <FileVersion>4.75.4.0</FileVersion>
+    <InformationalVersion>4.75.4 (AhBiYout)</InformationalVersion>
     <OutputType>WinExe</OutputType>
     <!-- Multi-Targeting / .NET 10 SDK & .NET 8 LTS Multi-TFM Support (Default: net8.0-windows;net10.0-windows) -->
     <TargetFrameworks Condition="'$(TargetFramework)' == ''">net8.0-windows;net10.0-windows</TargetFrameworks>
@@ -15,12 +15,12 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyTitle>WinPurify Pro Next-Gen Optimization Suite</AssemblyTitle>
     <Authors>AhBiYout</Authors>
-    <Company>WinPurify Pro</Company>
+    <Company>(주)청운정보시스템</Company>
     <Product>WinPurify Pro</Product>
-    <Description>네이티브 C++ 코어 기반 Windows 11/10 클린 인수인계 및 검증형 시스템 최적화 스위트 (개발자: AhBiYout, 블로그: https://ahbiyoutvibe.blogspot.com/)</Description>
-    <Copyright>Copyright © 2026 AhBiYout All rights reserved.</Copyright>
+    <Description>네이티브 C++ 코어 기반 Windows 11/10 클린 인수인계 및 검증형 시스템 최적화 스위트 (개발자·저작권: AhBiYout, 소속회사: (주)청운정보시스템 https://www.cisnet.co.kr, GitHub: https://github.com/AhBiYout-all, 공식 블로그: https://ahbiyoutvibe.blogspot.com/)</Description>
+    <Copyright>Copyright © 2026 AhBiYout. All rights reserved.</Copyright>
     <NeutralLanguage>ko-KR</NeutralLanguage>
-    <RepositoryUrl>https://ahbiyoutvibe.blogspot.com/</RepositoryUrl>
+    <RepositoryUrl>https://github.com/AhBiYout-all/WinPurifyPro</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup>
