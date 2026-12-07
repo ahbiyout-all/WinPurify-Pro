@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -190,6 +191,34 @@ namespace WinPurifyPro.Services
                             }
                         }
                     }
+
+                    if (string.IsNullOrWhiteSpace(result.ExpectedSha256))
+                    {
+                        foreach (var asset in assetsProp.EnumerateArray())
+                        {
+                            string assetName = asset.TryGetProperty("name", out var aName) ? aName.GetString() ?? "" : "";
+                            if (assetName.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase) ||
+                                assetName.Equals("SHA256SUMS", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string shaUrl = asset.TryGetProperty("browser_download_url", out var dlProp) ? dlProp.GetString() ?? "" : "";
+                                string? fetched = await TryFetchSha256FromSidecarAsync(shaUrl);
+                                if (!string.IsNullOrWhiteSpace(fetched))
+                                {
+                                    result.ExpectedSha256 = fetched;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (string.IsNullOrWhiteSpace(result.ExpectedSha256) && !string.IsNullOrWhiteSpace(result.ReleaseNotes))
+                {
+                    var match = Regex.Match(result.ReleaseNotes, @"SHA-?256[^0-9a-fA-F]{0,20}([0-9a-fA-F]{64})", RegexOptions.IgnoreCase);
+                    if (match.Success)
+                    {
+                        result.ExpectedSha256 = match.Groups[1].Value.ToLowerInvariant();
+                    }
                 }
 
                 // If no specific asset found, fallback to canonical release download URL
@@ -333,19 +362,37 @@ namespace WinPurifyPro.Services
                     actualSha256 = Convert.ToHexString(hashBytes).ToLowerInvariant();
                 }
 
-                if (!string.IsNullOrWhiteSpace(expectedSha256))
+                string normalizedExpected = (expectedSha256 ?? string.Empty).Trim().ToLowerInvariant();
+                if (!Regex.IsMatch(normalizedExpected, "^[0-9a-f]{64}$"))
                 {
-                    string normalizedExpected = expectedSha256.Trim().ToLowerInvariant();
-                    if (!string.Equals(actualSha256, normalizedExpected, StringComparison.OrdinalIgnoreCase))
+                    // Fallback: attempt official sidecar {DownloadUrl}.sha256 lookup before failing closed
+                    string? sidecarSha = await TryFetchSha256FromSidecarAsync(downloadUrl.Trim() + ".sha256", cancellationToken);
+                    if (!string.IsNullOrWhiteSpace(sidecarSha))
                     {
-                        TryDeleteFile(partialPath);
-                        LoggerService.Instance.LogMain($"[GitHub Update 차단] SHA-256 불일치! Expected={normalizedExpected}, Actual={actualSha256}");
-                        return new SelfUpdateResult
-                        {
-                            Success = false,
-                            Message = "설치 파일 SHA-256 무결성 검증에 실패하여 업데이트를 취소했습니다."
-                        };
+                        normalizedExpected = sidecarSha;
                     }
+                }
+
+                if (!Regex.IsMatch(normalizedExpected, "^[0-9a-f]{64}$"))
+                {
+                    TryDeleteFile(partialPath);
+                    LoggerService.Instance.LogMain($"[GitHub Update 차단] 공식 SHA-256 다이제스트 누락으로Fail-Closed 차단 (Actual={actualSha256})");
+                    return new SelfUpdateResult
+                    {
+                        Success = false,
+                        Message = "릴리스에 공식 SHA-256 무결성 해시가 없어 보안 정책상 자동 설치를 차단했습니다."
+                    };
+                }
+
+                if (!string.Equals(actualSha256, normalizedExpected, StringComparison.OrdinalIgnoreCase))
+                {
+                    TryDeleteFile(partialPath);
+                    LoggerService.Instance.LogMain($"[GitHub Update 차단] SHA-256 불일치! Expected={normalizedExpected}, Actual={actualSha256}");
+                    return new SelfUpdateResult
+                    {
+                        Success = false,
+                        Message = "설치 파일 SHA-256 무결성 검증에 실패하여 업데이트를 취소했습니다."
+                    };
                 }
 
                 File.Move(partialPath, installerPath, overwrite: true);
@@ -460,13 +507,32 @@ namespace WinPurifyPro.Services
                 ? null
                 : new Progress<UpdateDownloadProgress>(p => progress.Report(p.Percent));
 
+            var latestCheck = await CheckForUpdatesAsync();
             var res = await DownloadAndApplySelfUpdateAsync(
                 downloadUrl,
                 latestVersion,
-                expectedSha256: null,
+                expectedSha256: latestCheck.ExpectedSha256,
                 autoRestartAfterUpdate: true,
                 progress: mappedProgress);
             return res.Success;
+        }
+
+        private async Task<string?> TryFetchSha256FromSidecarAsync(string sidecarUrl, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                if (!IsAllowedGitHubHttpsUri(sidecarUrl, out var uri) || uri == null) return null;
+                using var resp = await SendWithValidatedRedirectsAsync(uri, cancellationToken);
+                if (!resp.IsSuccessStatusCode) return null;
+
+                string body = await resp.Content.ReadAsStringAsync(cancellationToken);
+                var match = Regex.Match(body ?? string.Empty, @"\b([0-9a-fA-F]{64})\b");
+                return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         private async Task<HttpResponseMessage> SendWithValidatedRedirectsAsync(Uri currentUri, CancellationToken cancellationToken)

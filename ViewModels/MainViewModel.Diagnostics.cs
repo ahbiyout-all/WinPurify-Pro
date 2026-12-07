@@ -164,7 +164,7 @@ namespace WinPurifyPro.ViewModels
             ScheduleStartupDelayMinutes = 1;
             ScheduleProfile = "safe";
             ScheduleModuleScope = "profile";
-            ScheduleAutoTrimRam = true;
+            ScheduleAutoTrimRam = false;
             ScheduleCreateSafepoint = true;
             AddLog("[Task Scheduler] 스케줄 설정을 기본값으로 복원했습니다.");
         }
@@ -471,18 +471,13 @@ namespace WinPurifyPro.ViewModels
         {
             try
             {
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                string[] candidates = new[]
-                {
-                    Path.Combine(baseDir, "WinPurifyCommander.exe"),
-                    Path.Combine(baseDir, "Commander", "WinPurifyCommander.exe"),
-                    Path.Combine(baseDir, "WinPurifyPro.exe")
-                };
+                string? currentExe = Process.GetCurrentProcess().MainModule?.FileName;
+                if (!string.IsNullOrEmpty(currentExe) && File.Exists(currentExe))
+                    return currentExe;
 
-                foreach (var path in candidates)
-                {
-                    if (File.Exists(path)) return path;
-                }
+                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                string primaryExe = Path.Combine(baseDir, "WinPurifyPro.exe");
+                if (File.Exists(primaryExe)) return primaryExe;
             }
             catch { }
             return null;
@@ -505,21 +500,17 @@ namespace WinPurifyPro.ViewModels
                     var psi = new ProcessStartInfo
                     {
                         FileName = exe,
+                        Arguments = "--commander",
                         UseShellExecute = true,
                         WorkingDirectory = Path.GetDirectoryName(exe)
                     };
 
-                    if (exe.EndsWith("WinPurifyPro.exe", StringComparison.OrdinalIgnoreCase))
-                    {
-                        psi.Arguments = "--commander";
-                    }
-
                     Process.Start(psi);
-                    AddLog("[Central Commander 동시 실행] Central Commander 콘솔을 성공적으로 가동하였습니다.");
+                    AddLog("[Central Commander 동시 실행] WinPurifyPro.exe --commander 콘솔을 성공적으로 가동하였습니다.");
                 }
                 else
                 {
-                    MessageBox.Show("WinPurifyCommander.exe 실행 파일을 찾을 수 없습니다.", "실행 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show("WinPurifyPro.exe 실행 파일을 찾을 수 없습니다.", "실행 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
                 }
             }
             catch (Exception ex)
@@ -688,7 +679,7 @@ namespace WinPurifyPro.ViewModels
                     ? File.ReadAllText(koPath)
                     : "WinPurify Pro 최종 사용자 사용권 계약서 (EULA - Korean Edition)\n\n" +
                       "제1조 (사용권의 부여): 개인 및 기업 사용자에게 비독점적이고 양도 불가능한 소프트웨어 사용 권한을 부여합니다.\n" +
-                      "제2조 (보안 원격 관제): TLS 1.3 (TCP 9874), REST (TCP 9870) 및 UDP 9871 포트를 통한 로컬 작업실 관제를 지원합니다.\n" +
+                      "제2조 (보안 원격 관제): TLS 1.3 (TCP 9874) 및 UDP 9871 포트를 통한 선택적(Opt-In) 로컬 작업실 관제를 지원합니다.\n" +
                       "제3조 (저작권): 개발자 AhBiYout에 모든 지적재산권이 귀속됩니다.\n" +
                       "제4조 (데이터 보호): 모든 정화 작업은 로컬 장치 내에서 오프라인 완결형으로 실행됩니다.\n" +
                       "제5조 (보증의 한계): 소프트웨어는 AS-IS로 제공되며 세이프포인트 백업 사용을 권장합니다.";
@@ -697,7 +688,7 @@ namespace WinPurifyPro.ViewModels
                     ? File.ReadAllText(enPath)
                     : "WinPurify Pro End User License Agreement (EULA - Standard English Edition)\n\n" +
                       "1. Grant of License: Lead Developer AhBiYout grants a non-exclusive, non-transferable license to use WinPurify Pro.\n" +
-                      "2. Secure Remote Ports: Operates over TLS 1.3 (TCP 9874), TCP 9870, and UDP 9871 strictly for authorized administration.\n" +
+                      "2. Secure Remote Ports: Optional bench agent operates strictly over TLS 1.3 (TCP 9874) and UDP 9871 for authorized administration.\n" +
                       "3. Intellectual Property: All title and copyright belong exclusively to Lead Developer AhBiYout.\n" +
                       "4. Data Privacy: Operates entirely offline with zero external telemetry transmission.\n" +
                       "5. Disclaimer: Provided 'AS IS'. Users are advised to utilize Live Safepoint registry backups.";

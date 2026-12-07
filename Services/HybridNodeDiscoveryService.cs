@@ -40,7 +40,7 @@ namespace WinPurifyPro.Services
                 {
                     Name = Environment.MachineName + " (현재 PC)",
                     IpAddress = localLanIp,
-                    Port = RemoteAgentService.DefaultHttpPort,
+                    Port = RemoteAgentService.DefaultTlsPort,
                     TlsPort = RemoteAgentService.DefaultTlsPort,
                     TlsEnabled = true,
                     TlsThumbprint = localThumbprint,
@@ -82,15 +82,15 @@ namespace WinPurifyPro.Services
                         if (!message.StartsWith("WINPURIFY_DISCOVER_PONG")) continue;
 
                         // PONG format:
-                        // Legacy: WINPURIFY_DISCOVER_PONG|Machine|HttpPort|OsVer|ONLINE|BestIp
-                        // v4.69+: WINPURIFY_DISCOVER_PONG|Machine|HttpPort|OsVer|ONLINE|BestIp|TlsPort|TlsThumbprint
+                        // TLS Unified: WINPURIFY_DISCOVER_PONG|Machine|TlsPort|OsVer|ONLINE|BestIp|TlsPort|TlsThumbprint
                         var parts = message.Split('|');
                         string nodeName = parts.Length > 1 ? parts[1] : result.RemoteEndPoint.Address.ToString();
-                        int port = parts.Length > 2 && int.TryParse(parts[2], out int p) ? p : RemoteAgentService.DefaultHttpPort;
                         string reportedClientIp = parts.Length > 5 ? parts[5] : string.Empty;
-                        int tlsPort = parts.Length > 6 && int.TryParse(parts[6], out int tp) ? tp : RemoteAgentService.DefaultTlsPort;
+                        int tlsPort = parts.Length > 6 && int.TryParse(parts[6], out int tp) && tp > 0
+                            ? tp
+                            : (parts.Length > 2 && int.TryParse(parts[2], out int p) && p > 0 ? p : RemoteAgentService.DefaultTlsPort);
                         string thumbprint = parts.Length > 7 ? parts[7].Trim() : string.Empty;
-                        bool tlsSupported = parts.Length > 6 && tlsPort > 0;
+                        bool tlsSupported = tlsPort > 0;
 
                         IPAddress remoteIp = result.RemoteEndPoint.Address;
                         if (remoteIp.IsIPv4MappedToIPv6) remoteIp = remoteIp.MapToIPv4();
@@ -111,13 +111,13 @@ namespace WinPurifyPro.Services
                         string bestLocal = RemoteAgentService.GetBestLocalIPv4Address();
                         bool isLocalHost = (finalClientIp == "127.0.0.1" || finalClientIp == bestLocal);
 
-                        if (!discoveredNodes.Any(n => n.IpAddress == finalClientIp && n.Port == port))
+                        if (!discoveredNodes.Any(n => n.IpAddress == finalClientIp && n.TlsPort == tlsPort))
                         {
                             discoveredNodes.Add(new RemoteNodeItem
                             {
                                 Name = isLocalHost ? $"{nodeName} (현재 PC)" : nodeName,
                                 IpAddress = finalClientIp,
-                                Port = port,
+                                Port = tlsPort,
                                 TlsPort = tlsPort,
                                 TlsEnabled = tlsSupported,
                                 TlsThumbprint = thumbprint,
@@ -163,9 +163,8 @@ namespace WinPurifyPro.Services
                         try
                         {
                             bool tlsOpen = await IsTcpPortOpenAsync(candidateIp, RemoteAgentService.DefaultTlsPort, 160);
-                            bool httpOpen = !tlsOpen && await IsTcpPortOpenAsync(candidateIp, RemoteAgentService.DefaultHttpPort, 160);
 
-                            if (tlsOpen || httpOpen)
+                            if (tlsOpen)
                             {
                                 string hostLabel = $"STUDIO-PC-{host:D3}";
                                 lock (discoveredNodes)
@@ -176,12 +175,12 @@ namespace WinPurifyPro.Services
                                         {
                                             Name = hostLabel,
                                             IpAddress = candidateIp,
-                                            Port = RemoteAgentService.DefaultHttpPort,
+                                            Port = RemoteAgentService.DefaultTlsPort,
                                             TlsPort = RemoteAgentService.DefaultTlsPort,
-                                            TlsEnabled = tlsOpen,
+                                            TlsEnabled = true,
                                             IsOnline = true,
                                             GroupName = "서브넷 탐지 PC",
-                                            LastSeen = tlsOpen ? "TCP:9874 서브넷 감지" : "TCP:9870 레거시 감지"
+                                            LastSeen = "TCP:9874 서브넷 감지"
                                         });
                                     }
                                 }

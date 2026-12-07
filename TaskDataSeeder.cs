@@ -6,7 +6,7 @@ namespace WinPurifyPro
 {
     /// <summary>
     /// 통합 JSON 매니페스트(modules.manifest.json) 및 사용자 정의 스튜디오 모듈 기반 태스크 로더
-    /// (기존 1,850줄 하드코딩 중복을 제거하고 WPF/Electron 간 단일 진실 공급원 유지)
+    /// (기존 하드코딩 중복을 제거하고 WPF/Central Commander 간 단일 진실 공급원 유지)
     /// </summary>
     public static class TaskDataSeeder
     {

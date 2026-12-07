@@ -24,7 +24,7 @@ namespace WinPurifyPro.Models
     public enum WorkspaceViewMode
     {
         Handover,
-        Modules144,
+        Modules,
         Commander,
         Diagnostics
     }

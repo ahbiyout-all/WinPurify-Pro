@@ -64,7 +64,7 @@ namespace WinPurifyPro.Models
         public string ScanTargetFolder { get; set; } = string.Empty;
         public string PowerShellCommand { get; set; } = string.Empty;
         public string FastCliCommand { get; set; } = string.Empty;
-        public int NativeActionType { get; set; } = 0; // 0: None, 1: RecycleBin, 2: DnsFlush, 3: TempPurge, 4: RamTrim
+        public int NativeActionType { get; set; } = 0; // 0: None, 1: RecycleBin, 2: DnsFlush, 3: TempPurge
         public int TimeoutSeconds { get; set; } = 15;
         public bool RequiresAdmin { get; set; } = false;
         public bool IsCustomModule { get; set; } = false;
@@ -95,7 +95,7 @@ namespace WinPurifyPro.Models
         {
             get
             {
-                if (EstimatedBytes <= 0) return "0 KB";
+                if (EstimatedBytes <= 0) return string.IsNullOrWhiteSpace(ScanTargetFolder) ? "설정 초기화" : "0 KB";
                 if (EstimatedBytes < 1024 * 1024) return $"{(EstimatedBytes / 1024.0):F1} KB";
                 if (EstimatedBytes < 1024 * 1024 * 1024) return $"{(EstimatedBytes / (1024.0 * 1024.0)):F1} MB";
                 return $"{(EstimatedBytes / (1024.0 * 1024.0 * 1024.0)):F2} GB";

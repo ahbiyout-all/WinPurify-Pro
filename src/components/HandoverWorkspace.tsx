@@ -61,6 +61,8 @@ interface HandoverWorkspaceProps {
     createSafepoint: boolean;
     schedulePendingReboot: boolean;
     includeWlanReset: boolean;
+    restartExplorer: boolean;
+    teardownRemoteAgent: boolean;
   }) => void;
   onDeployToLanFleet: () => void;
 }
@@ -101,12 +103,16 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   const [createSafepoint, setCreateSafepoint] = useState(true);
   const [schedulePendingReboot, setSchedulePendingReboot] = useState(true);
   const [includeWlanReset, setIncludeWlanReset] = useState(true);
+  const [restartExplorer, setRestartExplorer] = useState(true);
+  const [teardownRemoteAgent, setTeardownRemoteAgent] = useState(true);
   const [dryRunTab, setDryRunTab] = useState<'targets' | 'excluded'>('targets');
   const confirmSnapshotRef = useRef<{
     terminateProcesses: boolean;
     createSafepoint: boolean;
     schedulePendingReboot: boolean;
     includeWlanReset: boolean;
+    restartExplorer: boolean;
+    teardownRemoteAgent: boolean;
   } | null>(null);
   const wasConfirmOpenRef = useRef(false);
 
@@ -116,12 +122,14 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
         terminateProcesses,
         createSafepoint,
         schedulePendingReboot,
-        includeWlanReset
+        includeWlanReset,
+        restartExplorer,
+        teardownRemoteAgent
       };
       setDryRunTab('targets');
     }
     wasConfirmOpenRef.current = isConfirmModalOpen;
-  }, [isConfirmModalOpen, terminateProcesses, createSafepoint, schedulePendingReboot, includeWlanReset]);
+  }, [isConfirmModalOpen, terminateProcesses, createSafepoint, schedulePendingReboot, includeWlanReset, restartExplorer, teardownRemoteAgent]);
   const [inspectedArtifactId, setInspectedArtifactId] = useState<string | null>(null);
   const [isExclusionModalOpen, setIsExclusionModalOpen] = useState(false);
   const [newExPath, setNewExPath] = useState('');
@@ -313,12 +321,12 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
     <div className="space-y-4">
       {/* Top Action & Metric Strip (Single-Elevation) */}
       <div className={`border rounded-lg p-5 ${tokens.surface}`}>
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-[18px] font-semibold tracking-tight">
-              새 사용자 클린 환경 인수인계 (Clean Handover Workspace)
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="space-y-1 min-w-0">
+            <h2 className="text-[18px] font-semibold tracking-tight break-keep">
+              새 사용자 클린 환경 인수인계
             </h2>
-            <p className={`text-[13px] ${tokens.muted}`}>
+            <p className={`text-[13px] break-words ${tokens.muted}`}>
               {statusBanner}
             </p>
           </div>
@@ -1142,6 +1150,24 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 />
                 <span>저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증까지 함께 소거 (원격 작업 중에는 해제 권장)</span>
               </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={restartExplorer}
+                  onChange={e => setRestartExplorer(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded accent-sky-600"
+                />
+                <span>OS 환경 초기화 후 explorer.exe 안전 재시작 (작업표시줄·시작메뉴 캐시 즉시 반영)</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={teardownRemoteAgent}
+                  onChange={e => setTeardownRemoteAgent(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded accent-emerald-600"
+                />
+                <span>인수인계 완료 후 벤치 원격 에이전트·서비스(WinPurifyAgentService)·방화벽 포트(9874/9871) 자동 정리</span>
+              </label>
             </div>
 
             <div className={`flex flex-wrap items-center justify-between gap-2 pt-3 border-t ${tokens.rowBorder}`}>
@@ -1157,6 +1183,8 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                     setCreateSafepoint(true);
                     setSchedulePendingReboot(true);
                     setIncludeWlanReset(true);
+                    setRestartExplorer(true);
+                    setTeardownRemoteAgent(true);
                   }}
                   className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
                 >
@@ -1171,6 +1199,8 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                       setCreateSafepoint(snap.createSafepoint);
                       setSchedulePendingReboot(snap.schedulePendingReboot);
                       setIncludeWlanReset(snap.includeWlanReset);
+                      setRestartExplorer(snap.restartExplorer);
+                      setTeardownRemoteAgent(snap.teardownRemoteAgent);
                     }
                     onCloseConfirmModal();
                   }}
@@ -1180,7 +1210,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onExecutePurge({ terminateProcesses, createSafepoint, schedulePendingReboot, includeWlanReset })}
+                  onClick={() => onExecutePurge({ terminateProcesses, createSafepoint, schedulePendingReboot, includeWlanReset, restartExplorer, teardownRemoteAgent })}
                   className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer"
                 >
                   세이프포인트 백업 후 초기화 실행

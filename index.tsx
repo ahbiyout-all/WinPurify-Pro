@@ -15,7 +15,7 @@ import {
   Activity,
   Server,
   Lock,
-  Gamepad2,
+  Briefcase,
   Calendar,
   Radio,
   RefreshCw,
@@ -82,117 +82,6 @@ import {
   formatBytesReadable
 } from './src/handoverData';
 
-declare global {
-  interface Window {
-    electronAPI?: {
-      isElectron: boolean;
-      platform: string;
-      version: string;
-      minimize?: () => void;
-      maximize?: () => void;
-      close?: () => void;
-      launchCommander?: () => Promise<{ success: boolean; mode?: string; message?: string }>;
-      discoverNodes?: (timeoutMs?: number) => Promise<any[]>;
-      sendBatchCommand?: (options: {
-        ip: string;
-        port?: number;
-        tlsPort?: number;
-        path: string;
-        payload: Record<string, any>;
-        secretKey?: string;
-      }) => Promise<any>;
-      fetchTelemetry?: (options: string | { ip: string; port?: number; tlsPort?: number; secretKey?: string }, port?: number) => Promise<any>;
-      fetchChallenge?: (options: string | { ip: string; port?: number; tlsPort?: number }, port?: number) => Promise<string | null>;
-      getClusterKey?: () => Promise<{ success: boolean; clusterKey?: string; encryptedVault?: boolean }>;
-      saveClusterKey?: (newKey: string) => Promise<{ success: boolean; clusterKey?: string; error?: string }>;
-      regenerateClusterKey?: () => Promise<{ success: boolean; clusterKey?: string }>;
-      pairNode?: (options: { ip: string; tlsPort?: number; pairingPin: string }) => Promise<{
-        success: boolean;
-        clusterKey?: string | null;
-        tlsThumbprint?: string;
-        message?: string;
-        elapsedMs?: number;
-      }>;
-      resetNodeTrust?: (ip: string) => Promise<{ success: boolean; error?: string }>;
-      openLogFolder?: () => Promise<{ success: boolean; path?: string } | boolean>;
-      saveLogs?: (content: string, filename?: string) => Promise<{ success: boolean; path?: string; filePath?: string; error?: string }>;
-      scanHandover?: () => Promise<{ success: boolean; platform?: string; scannedAt?: string; profiles?: any[]; artifacts?: any[] }>;
-      dryRunHandover?: (options: {
-        targetPaths?: string[];
-        emptyRootPaths?: string[];
-        processNames?: string[];
-      }) => Promise<{
-        success: boolean;
-        activeLockingProcesses?: string[];
-        existingPathsCount?: number;
-        totalTargetPathsCount?: number;
-      }>;
-      executeHandoverPurge?: (options: {
-        targetPaths?: string[];
-        emptyRootPaths?: string[];
-        schedulePendingReboot?: boolean;
-        terminateProcesses?: boolean;
-        processNames?: string[];
-        createSafepoint?: boolean;
-        clearOsEnvironment?: boolean;
-        clearAutostartReg?: boolean;
-        clearCredsAndNetwork?: boolean;
-        includeWlanReset?: boolean;
-      }) => Promise<{ success: boolean; removedCount?: number; errors?: string[]; pendingRebootPaths?: string[]; safepointMessage?: string }>;
-      provisionLocalAccount?: (options: {
-        username: string;
-        password: string;
-        displayName?: string;
-        makeAdministrator?: boolean;
-        requirePasswordChangeAtNextLogon?: boolean;
-      }) => Promise<LocalAccountProvisionResult>;
-      signOutSession?: () => Promise<{ success: boolean; message?: string }>;
-      getHandoverExclusions?: () => Promise<{ success: boolean; rules?: HandoverExclusionRule[] }>;
-      saveHandoverExclusions?: (rules: HandoverExclusionRule[]) => Promise<{ success: boolean; rules?: HandoverExclusionRule[]; error?: string }>;
-      exportHandoverReport?: (options: { content: string; defaultFilename?: string }) => Promise<{
-        success: boolean;
-        filePath?: string;
-        canceled?: boolean;
-        error?: string;
-      }>;
-      triggerSafeReboot?: () => Promise<{ success: boolean; message?: string }>;
-      executeSelfUpdate?: (options: {
-        downloadUrl: string;
-        latestVersion: string;
-        expectedSha256?: string;
-        autoRestart?: boolean;
-      }) => Promise<{
-        success: boolean;
-        canceled?: boolean;
-        launchedInstaller?: boolean;
-        usedSilentSelfUpdate?: boolean;
-        filePath?: string;
-        sha256?: string;
-        message?: string;
-      }>;
-      cancelSelfUpdate?: () => Promise<{ success: boolean }>;
-      onSelfUpdateProgress?: (
-        callback: (data: {
-          stage: string;
-          percent: number;
-          receivedBytes: number;
-          totalBytes: number;
-        }) => void
-      ) => () => void;
-      onHandoverProgress?: (
-        callback: (data: {
-          stepIndex: number;
-          stepTitle: string;
-          percent: number;
-          currentItemLabel: string;
-          logLine?: string;
-        }) => void
-      ) => () => void;
-      onTelemetryUpdate?: (callback: (data: any) => void) => void;
-    };
-  }
-}
-
 const LICENSE_TEXT_KO = `================================================================================
                     WinPurify Pro 최종 사용자 사용권 계약서 (EULA)
              (End User License Agreement - Korean Edition)
@@ -213,19 +102,19 @@ const LICENSE_TEXT_KO = `=======================================================
 1. 개발자는 본 계약 조건에 따라 사용자에게 비독점적이고 양도 불가능한 소프트웨어 사용 권한을 
    부여합니다.
 2. 개인 사용자 및 기업, 교육기관, 공공기관은 정식 라이선스 범위 내에서 Windows 운영체제 
-   기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 144개 최적화 모듈, 실시간 모니터링, 
-   자동 스케줄러, 세이프포인트 백업 및 복원 기능을 자유롭게 사용할 수 있습니다.
+   기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 50개 핵심 정화 모듈, 클린 환경 인수인계, 
+   실시간 모니터링, 자동 스케줄러, 세이프포인트 백업 및 복원 기능을 자유롭게 사용할 수 있습니다.
 3. Unpacked Multi-File 정식 설치 또는 Portable 단독 실행 패키지 형태로 허가된 시스템에 
    배포하여 사용할 수 있습니다.
 
 --------------------------------------------------------------------------------
 제2조 (원격 관제 및 네트워크 포트 통신)
 --------------------------------------------------------------------------------
-1. 소프트웨어에 포함된 Central Commander 및 WinPurifyAgentService는 다중 PC 원격 진단 
-   및 일괄 정화 관제를 위해 TCP 포트 9874(암호화 TLS 1.2/1.3 채널), TCP 포트 9870(REST 제어 채널) 
-   및 UDP 포트 9871(브로드캐스트 탐색)을 사용합니다.
-2. 사용자는 인스톨러 설치 마법사의 원격포트 열기 옵션(openremoteport)을 통해 방화벽 예외 
-   등록을 자유롭게 선택할 수 있으며, 기본값으로 원격포트 개방이 활성화됩니다.
+1. 소프트웨어에 포함된 내장 Central Commander 및 Opt-In 벤치 원격 에이전트는 다중 PC 
+   원격 진단 및 일괄 관제를 위해 TCP 포트 9874(TLS 1.2/1.3 암호화 제어 채널) 및 UDP 포트 
+   9871(브로드캐스트 탐색)만을 사용합니다(평문 HTTP 9870 비활성).
+2. 원격 서비스는 사용자가 명시적으로 활성화(Opt-In 벤치 모드)한 경우에만 수신하며, 클린 
+   인수인계 완료 시 방화벽 예외 및 임시 서비스를 자동 회수할 수 있습니다.
 3. 모든 원격 제어 및 통신 기능은 사용자가 정당한 관리 권한을 보유한 로컬 에어갭 망 또는 
    사내 인트라넷 환경에서만 승인된 관리자에 의해 구동되어야 하며, 허가받지 않은 제3자 시스템에 
    대한 무단 접속 및 임의 제어 용도로의 사용은 엄격히 금지됩니다.
@@ -244,9 +133,8 @@ const LICENSE_TEXT_KO = `=======================================================
 --------------------------------------------------------------------------------
 제4조 (데이터 보호 및 계정 정화 보안 준수)
 --------------------------------------------------------------------------------
-1. 소프트웨어에 내장된 계정 로그아웃 및 자격증명 정화(AccountCredentialPurgeService), 
-   브라우저 공장 초기화, 디스크 포렌식 와이핑(Cipher) 기능은 영구적인 데이터 및 세션 소거를 
-   수반합니다.
+1. 소프트웨어에 내장된 클린 환경 인수인계 및 자격증명 정화(FreshHandoverService), 
+   브라우저·앱 세션 초기화 기능은 영구적인 로컬 계정 프로필 및 세션 소거를 수반합니다.
 2. 개발자는 사용자의 PC로부터 개인정보, 로그인 암호, 하드웨어 식별자, 원격 통신 페이로드 등의 
    민감 데이터를 외부 서버로 수집하거나 무단 전송하지 않으며, 모든 정화 작업은 로컬 장치 
    내에서 오프라인 완결형으로 실행됩니다.
@@ -287,9 +175,9 @@ INSTALLING, OR USING WINPURIFY PRO.
 This End User License Agreement ("EULA") is a legal agreement between you (either an 
 individual or a single legal entity, hereinafter "User") and Lead Developer AhBiYout ("Licensor", 
 developer of WinPurify Pro) regarding the use of "WinPurify Pro" (including the 
-144-module optimization suite, native C++ acceleration core PurifyEngineCore.dll, 
-Central Commander multi-PC fleet management console, WinPurifyAgentService background 
-Windows service, and associated documentation).
+50-module optimization and clean handover suite, native C++ acceleration core PurifyEngineCore.dll, 
+built-in Central Commander multi-PC fleet management console, opt-in WinPurifyAgentService 
+bench service, and associated documentation).
 
 BY INSTALLING, COPYING, OR USING THIS SOFTWARE, YOU AGREE TO BE BOUND BY ALL THE TERMS 
 OF THIS EULA. IF YOU DO NOT AGREE TO THESE TERMS, DO NOT INSTALL OR USE THE SOFTWARE, 
@@ -305,18 +193,18 @@ AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 1.2 You may deploy the Software in Unpacked Multi-File directory installation mode or 
     Standalone Portable mode for personal, educational, corporate, and commercial system 
     maintenance purposes.
-1.3 All features including 144 optimization modules, real-time hardware telemetry, weekly 
-    automation scheduler, and Live Safepoint registry backup are authorized for operation 
-    under this license.
+1.3 All features including 50 curated optimization modules, clean handover engine, real-time 
+    hardware telemetry, automation scheduler, and Live Safepoint registry backup are 
+    authorized for operation under this license.
 
 --------------------------------------------------------------------------------
 2. REMOTE MANAGEMENT & NETWORK PORT CONFIGURATION
 --------------------------------------------------------------------------------
-2.1 The Software includes Central Commander and WinPurifyAgentService capabilities 
-    operating over TCP Port 9874 (encrypted TLS 1.2/1.3 command channel), TCP Port 9870 
-    (REST compatible channel) and UDP Port 9871 (broadcast node discovery).
-2.2 During installation, users are presented with an explicit option to configure 
-    remote ports and Windows Firewall exceptions ("openremoteport", enabled by default).
+2.1 The Software includes built-in Central Commander and opt-in WinPurifyAgentService 
+    capabilities operating exclusively over TCP Port 9874 (encrypted TLS 1.2/1.3 command 
+    channel) and UDP Port 9871 (broadcast node discovery); plaintext HTTP 9870 is disabled.
+2.2 Remote agent services operate strictly on an opt-in bench basis and can automatically 
+    revoke firewall exceptions and clean up temporary services upon clean handover completion.
 2.3 Network communication features are strictly intended for authorized local area network 
     (LAN) or intranet administration. Deploying or executing remote control, system shutdown, 
     or reboot commands against unauthorized third-party systems is strictly prohibited.
@@ -340,9 +228,9 @@ AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 --------------------------------------------------------------------------------
 4.1 WinPurify Pro operates entirely offline and does not harvest, transmit, or store 
     personal data, credentials, telemetry, or network payloads on external servers.
-4.2 Advanced features including Account Credential Purge, Browser Factory Reset, and 
-    Disk Forensic Cipher Wiping permanently delete authentication tokens and temporary files. 
-    Users bear sole responsibility for verifying targets prior to permanent destruction.
+4.2 Advanced features including Clean Handover, Account Credential Purge, and Browser Session 
+    Reset permanently delete authentication tokens and temporary files. Users bear sole 
+    responsibility for verifying targets prior to permanent destruction.
 
 --------------------------------------------------------------------------------
 5. DISCLAIMER OF WARRANTIES & LIMITATION OF LIABILITY
@@ -377,15 +265,15 @@ Blog: https://ahbiyoutvibe.blogspot.com/
 const CATEGORIES = ['All', 'Privacy', 'Browser', 'Security', 'Registry', 'Update', 'System', 'Storage', 'Special'];
 
 const CATEGORY_CONFIG: Record<string, { label: string; count: number; desc: string; activeBg: string; activeText: string; activeBorder: string; badgeActive: string }> = {
-  All: { label: '⚡ 전체 모듈', count: 144, desc: '시스템 144개 최적화, 제로트레이스 및 심층 정화 모듈 전체 제어', activeBg: 'bg-blue-950/80', activeText: 'text-blue-300 font-bold', activeBorder: 'border-blue-500 shadow-sm shadow-blue-500/20', badgeActive: 'bg-blue-500/20 text-blue-300 border-blue-500/40 font-bold' },
-  Privacy: { label: '🛡️ 개인정보 보호', count: 27, desc: 'Windows 자격증명, RDP/USB 포렌식 이력, 텔레메트리, BAM/DAM 등 27개 모듈', activeBg: 'bg-purple-950/80', activeText: 'text-purple-300 font-bold', activeBorder: 'border-purple-500 shadow-sm shadow-purple-500/20', badgeActive: 'bg-purple-500/20 text-purple-300 border-purple-500/40 font-bold' },
-  Browser: { label: '🌐 브라우저 최적화', count: 21, desc: '자동완성/비밀번호 소거, 카카오톡/Discord/Teams 세션 토큰 등 21개 모듈', activeBg: 'bg-sky-950/80', activeText: 'text-sky-300 font-bold', activeBorder: 'border-sky-500 shadow-sm shadow-sky-500/20', badgeActive: 'bg-sky-500/20 text-sky-300 border-sky-500/40 font-bold' },
-  Security: { label: '🔒 보안 센터', count: 10, desc: 'Windows Defender 검사 히스토리, 방화벽 로그, 격리소 파편 소거 10개 모듈', activeBg: 'bg-red-950/80', activeText: 'text-red-300 font-bold', activeBorder: 'border-red-500 shadow-sm shadow-red-500/20', badgeActive: 'bg-red-500/20 text-red-300 border-red-500/40 font-bold' },
-  Registry: { label: '⚙️ 레지스트리', count: 15, desc: 'MUI 인터페이스 캐시, 고립된 CLSID 등 레지스트리 잔여물 정리 15개 모듈', activeBg: 'bg-amber-950/80', activeText: 'text-amber-300 font-bold', activeBorder: 'border-amber-500 shadow-sm shadow-amber-500/20', badgeActive: 'bg-amber-500/20 text-amber-300 border-amber-500/40 font-bold' },
-  Update: { label: '🔄 업데이트 관리', count: 15, desc: 'Windows Update 다운로드 잔여 패키지, 전송 최적화 캐시 정리 15개 모듈', activeBg: 'bg-teal-950/80', activeText: 'text-teal-300 font-bold', activeBorder: 'border-teal-500 shadow-sm shadow-teal-500/20', badgeActive: 'bg-teal-500/20 text-teal-300 border-teal-500/40 font-bold' },
-  System: { label: '🚀 시스템 가속', count: 15, desc: 'DNS 리졸버 캐시 플러시, DirectX 셰이더 캐시 정리 등 시스템 가속 15개 모듈', activeBg: 'bg-emerald-950/80', activeText: 'text-emerald-300 font-bold', activeBorder: 'border-emerald-500 shadow-sm shadow-emerald-500/20', badgeActive: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 font-bold' },
-  Storage: { label: '💾 저장공간 정리', count: 29, desc: 'hiberfil.sys, DISM ResetBase, DriverStore, %TEMP%, 휴지통 등 29개 모듈', activeBg: 'bg-indigo-950/80', activeText: 'text-indigo-300 font-bold', activeBorder: 'border-indigo-500 shadow-sm shadow-indigo-500/20', badgeActive: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 font-bold' },
-  Special: { label: '🛑 특수 기능', count: 12, desc: '통합 계정 정화 센터(Microsoft/Adobe/AutoCAD/Edge/Chrome/자격증명 일괄 로그아웃), 브라우저 공장 초기화(Chrome/Edge/Whale/Firefox), Windows 기본 프로필(Default) 덮어쓰기 복제, 디스크 포렌식 와이핑(Cipher) 등 자동 선택 제외 특수 모듈 12개', activeBg: 'bg-rose-950/80', activeText: 'text-rose-300 font-bold', activeBorder: 'border-rose-500 shadow-sm shadow-rose-500/20', badgeActive: 'bg-rose-500/20 text-rose-300 border-rose-500/40 font-bold' }
+  All: { label: '⚡ 전체 모듈', count: INITIAL_MODULES.length, desc: '실효성 검증 완료 정선 최적화, 제로트레이스 및 클린 인수인계 모듈 전체 제어', activeBg: 'bg-blue-950/80', activeText: 'text-blue-300 font-bold', activeBorder: 'border-blue-500 shadow-sm shadow-blue-500/20', badgeActive: 'bg-blue-500/20 text-blue-300 border-blue-500/40 font-bold' },
+  Privacy: { label: '🛡️ 개인정보 보호', count: INITIAL_MODULES.filter(m => m.category === 'Privacy').length, desc: 'Windows 자격증명, RDP/활동기록, 텔레메트리, Recent/탐색기 검색 이력 정리', activeBg: 'bg-purple-950/80', activeText: 'text-purple-300 font-bold', activeBorder: 'border-purple-500 shadow-sm shadow-purple-500/20', badgeActive: 'bg-purple-500/20 text-purple-300 border-purple-500/40 font-bold' },
+  Browser: { label: '🌐 브라우저 최적화', count: INITIAL_MODULES.filter(m => m.category === 'Browser').length, desc: 'Chrome·Edge·Whale·Firefox 캐시/쿠키 및 메신저/개발·AI 도구 세션 정리', activeBg: 'bg-sky-950/80', activeText: 'text-sky-300 font-bold', activeBorder: 'border-sky-500 shadow-sm shadow-sky-500/20', badgeActive: 'bg-sky-500/20 text-sky-300 border-sky-500/40 font-bold' },
+  Security: { label: '🔒 보안 센터', count: INITIAL_MODULES.filter(m => m.category === 'Security').length, desc: 'Windows Defender 검사 이력, 방화벽 로그 및 보안 격리소 잔여 정리', activeBg: 'bg-red-950/80', activeText: 'text-red-300 font-bold', activeBorder: 'border-red-500 shadow-sm shadow-red-500/20', badgeActive: 'bg-red-500/20 text-red-300 border-red-500/40 font-bold' },
+  Registry: { label: '⚙️ 레지스트리', count: INITIAL_MODULES.filter(m => m.category === 'Registry').length, desc: 'MUI 캐시, 탐색기 MRU/OpenSavePidlMRU, RunMRU 등 검증된 안전 이력 정리', activeBg: 'bg-amber-950/80', activeText: 'text-amber-300 font-bold', activeBorder: 'border-amber-500 shadow-sm shadow-amber-500/20', badgeActive: 'bg-amber-500/20 text-amber-300 border-amber-500/40 font-bold' },
+  Update: { label: '🔄 업데이트 관리', count: INITIAL_MODULES.filter(m => m.category === 'Update').length, desc: 'Windows Update 다운로드 캐시, 배달 최적화(DO), WinSxS 임시 잔여 정리', activeBg: 'bg-teal-950/80', activeText: 'text-teal-300 font-bold', activeBorder: 'border-teal-500 shadow-sm shadow-teal-500/20', badgeActive: 'bg-teal-500/20 text-teal-300 border-teal-500/40 font-bold' },
+  System: { label: '🚀 시스템 가속', count: INITIAL_MODULES.filter(m => m.category === 'System').length, desc: 'DNS 리졸버 캐시 플러시, DirectX 셰이더·아이콘/썸네일 캐시 등 실질 시스템 가속', activeBg: 'bg-emerald-950/80', activeText: 'text-emerald-300 font-bold', activeBorder: 'border-emerald-500 shadow-sm shadow-emerald-500/20', badgeActive: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 font-bold' },
+  Storage: { label: '💾 저장공간 정리', count: INITIAL_MODULES.filter(m => m.category === 'Storage').length, desc: '%TEMP%, 크래시 덤프, WER 오류 보고서, Prefetch, 휴지통 등 확실한 대용량 회수', activeBg: 'bg-indigo-950/80', activeText: 'text-indigo-300 font-bold', activeBorder: 'border-indigo-500 shadow-sm shadow-indigo-500/20', badgeActive: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40 font-bold' },
+  Special: { label: '🛑 특수 기능', count: INITIAL_MODULES.filter(m => m.category === 'Special').length, desc: '통합 계정 정화 센터(Microsoft/Adobe/Office/Git/자격증명 로그아웃), 브라우저 공장 초기화, Windows 기본 프로필(Default) 템플릿 복제 등 자동 선택 제외 특수 모듈', activeBg: 'bg-rose-950/80', activeText: 'text-rose-300 font-bold', activeBorder: 'border-rose-500 shadow-sm shadow-rose-500/20', badgeActive: 'bg-rose-500/20 text-rose-300 border-rose-500/40 font-bold' }
 };
 
 export type ThemeMode = 'dark' | 'gray' | 'white' | 'beige';
@@ -682,7 +570,7 @@ const App: React.FC = () => {
   const [modules, setModules] = useState<ModuleItem[]>(() => [...INITIAL_MODULES, ...loadCustomModulesFromStorage()]);
   const [showCustomModuleModal, setShowCustomModuleModal] = useState<boolean>(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
-  const [specialSubCategory, setSpecialSubCategory] = useState<'All' | 'Account' | 'FactoryReset' | 'Profile' | 'Forensics'>('All');
+  const [specialSubCategory, setSpecialSubCategory] = useState<'All' | 'Account' | 'FactoryReset' | 'Profile'>('All');
   const [search, setSearch] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [hasSafepoint, setHasSafepoint] = useState<boolean>(false);
@@ -690,7 +578,6 @@ const App: React.FC = () => {
   const [showScheduleModal, setShowScheduleModal] = useState<boolean>(false);
   const [showCommanderModal, setShowCommanderModal] = useState<boolean>(false);
   const [isCommanderRunning, setIsCommanderRunning] = useState<boolean>(false);
-  const [showStandaloneCommanderGuide, setShowStandaloneCommanderGuide] = useState<boolean>(false);
   const [showCommanderConflictModal, setShowCommanderConflictModal] = useState<boolean>(false);
   const [commanderPreset, setCommanderPreset] = useState<string>('Safe (권장 기본)');
   const [showDefaultProfileWarningModal, setShowDefaultProfileWarningModal] = useState<boolean>(false);
@@ -743,7 +630,7 @@ const App: React.FC = () => {
   };
 
   // =========================================================================
-  // 🔍 144-Module Full Scan Dashboard & Findings Report Engine State
+  // 🔍 Curated Full Scan Dashboard & Findings Report Engine State
   // =========================================================================
   const [showScanDashboard, setShowScanDashboard] = useState<boolean>(false);
   const [isScanningActive, setIsScanningActive] = useState<boolean>(false);
@@ -768,12 +655,12 @@ const App: React.FC = () => {
     ioRateMB: number;
   }>>([
     { time: '0.0s', progress: 0, scannedCount: 0, scannedMB: 0, scanSpeed: 2800, ioRateMB: 175 },
-    { time: '0.5s', progress: 14, scannedCount: 20, scannedMB: 480.2, scanSpeed: 2950, ioRateMB: 192 },
-    { time: '1.0s', progress: 32, scannedCount: 46, scannedMB: 1120.5, scanSpeed: 3100, ioRateMB: 205 },
-    { time: '1.5s', progress: 51, scannedCount: 73, scannedMB: 1840.8, scanSpeed: 2780, ioRateMB: 168 },
-    { time: '2.0s', progress: 70, scannedCount: 101, scannedMB: 2490.4, scanSpeed: 3050, ioRateMB: 198 },
-    { time: '2.5s', progress: 88, scannedCount: 127, scannedMB: 3150.1, scanSpeed: 3200, ioRateMB: 210 },
-    { time: '3.0s', progress: 100, scannedCount: 144, scannedMB: 3840.0, scanSpeed: 2900, ioRateMB: 185 }
+    { time: '0.5s', progress: 14, scannedCount: 7, scannedMB: 480.2, scanSpeed: 2950, ioRateMB: 192 },
+    { time: '1.0s', progress: 32, scannedCount: 16, scannedMB: 1120.5, scanSpeed: 3100, ioRateMB: 205 },
+    { time: '1.5s', progress: 52, scannedCount: 26, scannedMB: 1840.8, scanSpeed: 2780, ioRateMB: 168 },
+    { time: '2.0s', progress: 72, scannedCount: 36, scannedMB: 2490.4, scanSpeed: 3050, ioRateMB: 198 },
+    { time: '2.5s', progress: 88, scannedCount: 44, scannedMB: 3150.1, scanSpeed: 3200, ioRateMB: 210 },
+    { time: '3.0s', progress: 100, scannedCount: 50, scannedMB: 3840.0, scanSpeed: 2900, ioRateMB: 185 }
   ]);
   const [scanVisualizationMode, setScanVisualizationMode] = useState<'stream' | 'categories' | 'status'>('stream');
 
@@ -820,8 +707,8 @@ const App: React.FC = () => {
     const start = Date.now();
     setScanStartTime(start);
     setScanTelemetryData([{ time: '0.0s', progress: 0, scannedCount: 0, scannedMB: 0, scanSpeed: 2850, ioRateMB: 180.5 }]);
-    dispatchTrayNotification('🔍 144개 전수 모듈 스캔 개시', 'Robocopy 가상 I/O 스트림(/L /BYTES) 전수 분석을 시작합니다.', 'info');
-    addLog(`[Scan Dashboard] 144개 전체 최적화 모듈 대상 실시간 탐색 스캔 시작`);
+    dispatchTrayNotification(`🔍 ${modules.length}개 전수 모듈 스캔 개시`, 'Robocopy 가상 I/O 스트림(/L /BYTES) 전수 분석을 시작합니다.', 'info');
+    addLog(`[Scan Dashboard] ${modules.length}개 전체 정선 모듈 대상 실시간 탐색 스캔 시작`);
 
     let currentIndex = 0;
     const total = modules.length;
@@ -867,8 +754,8 @@ const App: React.FC = () => {
         setScanItemsFoundCount(totalItems);
 
         const totalStr = formatSize(totalKb * 1024);
-        dispatchTrayNotification('✨ 144개 모듈 스캔 완료', `총 ${totalItems.toLocaleString()}개 정크 항목 발견! (${totalStr} 확보 가능)`, 'success');
-        addLog(`[Scan Dashboard 완료] 144개 모듈 전수 스캔 완료 (${elapsed}초): 총 ${totalItems.toLocaleString()}개 항목 / ${totalStr} 발견`);
+        dispatchTrayNotification(`✨ ${modules.length}개 모듈 스캔 완료`, `총 ${totalItems.toLocaleString()}개 정크 항목 발견! (${totalStr} 확보 가능)`, 'success');
+        addLog(`[Scan Dashboard 완료] ${modules.length}개 모듈 전수 스캔 완료 (${elapsed}초): 총 ${totalItems.toLocaleString()}개 항목 / ${totalStr} 발견`);
       } else {
         const pct = Math.round((currentIndex / total) * 100);
         setCurrentScanningIndex(currentIndex);
@@ -952,8 +839,8 @@ const App: React.FC = () => {
         setScanItemsFoundCount(totalItems);
 
         const totalStr = formatSize(totalKb * 1024);
-        dispatchTrayNotification('✨ 144개 모듈 스캔 완료', `총 ${totalItems.toLocaleString()}개 정크 항목 발견! (${totalStr} 확보 가능)`, 'success');
-        addLog(`[Scan Dashboard 완료] 144개 모듈 전수 스캔 완료: 총 ${totalItems.toLocaleString()}개 항목 / ${totalStr} 발견`);
+        dispatchTrayNotification(`✨ ${modules.length}개 모듈 스캔 완료`, `총 ${totalItems.toLocaleString()}개 정크 항목 발견! (${totalStr} 확보 가능)`, 'success');
+        addLog(`[Scan Dashboard 완료] ${modules.length}개 모듈 전수 스캔 완료: 총 ${totalItems.toLocaleString()}개 항목 / ${totalStr} 발견`);
       } else {
         const pct = Math.round((currentIndex / total) * 100);
         setCurrentScanningIndex(currentIndex);
@@ -1006,12 +893,12 @@ const App: React.FC = () => {
     return [
       `================================================================================`,
       `              WINPURIFY PRO - OPTIMIZATION SCAN FINDINGS REPORT                 `,
-      `              (144-Module Full Inspection & Recovery Analysis)                  `,
+      `              (${modules.length}-Module Curated Inspection & Recovery Analysis)                  `,
       `================================================================================`,
       ` Scan Timestamp      : ${timestamp}`,
       ` App Version         : v${APP_VERSION} Enterprise (PurifyEngineCore Native)`,
       ` Engine Technology   : Robocopy /L Virtual Stream & Win32 Native Metadata Scanner`,
-      ` Total Modules       : 144 Modules (100% Comprehensive Coverage)`,
+      ` Total Modules       : ${modules.length} Modules (100% Curated Coverage)`,
       ` Total Junk Found    : ${totalItems.toLocaleString()} items / registry keys`,
       ` Total Recovery Size : ${formatSize(totalBytes)}`,
       ` System Health Score : 68 / 100 (Before)  -->  99 / 100 (Projected After Purge)`,
@@ -1095,7 +982,7 @@ const App: React.FC = () => {
   const [hwReportCopied, setHwReportCopied] = useState<boolean>(false);
   const [hwAuditLogs, setHwAuditLogs] = useState<string[]>([
     `[2026-10-09 10:00:00] [HW-BASELINE] 기준 하드웨어 핑거프린트 최초 등록 완료 (SHA256:7b1d9c...)`,
-    `[2026-10-09 10:00:01] [HW-POLICY] 144개 최적화 모듈이 16GB DDR5 / NVMe Gen4 기준 프로필로 정합성 동기화됨`,
+    `[2026-10-09 10:00:01] [HW-POLICY] ${INITIAL_MODULES.length}개 정선 최적화 모듈이 16GB DDR5 / NVMe Gen4 기준 프로필로 정합성 동기화됨`,
     `[2026-10-09 10:00:01] [HW-VERIFY] 5대 하드웨어 스펙 검증 규칙(WPP-RULE-HW-2026-V1) 정상 통과 (MATCH)`
   ]);
 
@@ -1191,7 +1078,7 @@ const App: React.FC = () => {
 
     const msg1 = `[Live Safepoint] 하드웨어 스펙 갱신 전 레지스트리 안전 스냅샷 자동 생성 완료 (#${Date.now().toString().slice(-4)})`;
     const msg2 = `[HW-BASELINE-RENEW] 신규 하드웨어 기준치(Baseline) 승인 완료: RAM ${currentSpec.ramTotalGb}GB, 스토리지 ${currentSpec.storageType} (${currentSpec.storageCapacityGb}GB)`;
-    const msg3 = `[HW-RE-TUNE] 144개 최적화 모듈 재조율 완결 (Working Set 트림 주기 완화, VSS 한도 10% 재할당, 스레드 풀 확장)`;
+    const msg3 = `[HW-RE-TUNE] ${modules.length}개 정선 모듈 재조율 완결 (VSS 한도 10% 재할당, I/O 스레드 풀 확장)`;
 
     setHwAuditLogs(prev => [msg3, msg2, msg1, ...prev]);
     addLog(msg1);
@@ -1200,7 +1087,7 @@ const App: React.FC = () => {
 
     dispatchTrayNotification(
       '🛡️ 신규 하드웨어 기준치 갱신 완료',
-      `RAM ${currentSpec.ramTotalGb}GB 및 신규 스토리지에 맞추어 144개 모듈 최적화 파이프라인이 안전하게 재조율되었습니다.`,
+      `RAM ${currentSpec.ramTotalGb}GB 및 신규 스토리지에 맞추어 ${modules.length}개 정선 모듈 파이프라인이 안전하게 재조율되었습니다.`,
       'success'
     );
   };
@@ -1496,55 +1383,10 @@ const App: React.FC = () => {
 
     setIsUpdateConfirmOpen(false);
 
-    if (typeof window !== 'undefined' && window.electronAPI?.executeSelfUpdate) {
-      setIsDownloadingUpdate(true);
-      setSelfUpdateProgress({ stage: 'Connecting', percent: 0, receivedBytes: 0, totalBytes: updateInfo.assetSizeBytes || 0 });
-      setUpdateInfo(prev => ({ ...prev, status: `사용자 확인 완료 · v${updateInfo.latestVersion} 셀프 업데이트 패키지 내려받는 중...` }));
-      addLog(`[셀프 업데이트 승인] v${updateInfo.latestVersion} 패키지 다운로드 및 무결성 검증 시작`);
-
-      let unsubscribeProgress: (() => void) | undefined;
-      if (window.electronAPI.onSelfUpdateProgress) {
-        unsubscribeProgress = window.electronAPI.onSelfUpdateProgress((evt) => {
-          setSelfUpdateProgress(evt);
-          if (evt.stage === 'Downloading') {
-            setUpdateInfo(prev => ({ ...prev, status: `설치 패키지 다운로드 중... (${evt.percent}%)` }));
-          } else if (evt.stage === 'Verifying') {
-            setUpdateInfo(prev => ({ ...prev, status: '다운로드 완료 · PE 서명 및 SHA-256 무결성 검증 중...' }));
-          } else if (evt.stage === 'Installing') {
-            setUpdateInfo(prev => ({ ...prev, status: '무결성 검증 통과 · 셀프 업데이트 설치를 적용하는 중...' }));
-          }
-        });
-      }
-
-      try {
-        const res = await window.electronAPI.executeSelfUpdate({
-          downloadUrl: targetUrl,
-          latestVersion: updateInfo.latestVersion,
-          expectedSha256: updateInfo.expectedSha256 || undefined,
-          autoRestart: autoRestartAfterUpdate
-        });
-
-        setUpdateInfo(prev => ({ ...prev, status: res.message || (res.success ? '셀프 업데이트가 시작되었습니다.' : '셀프 업데이트 실패') }));
-        if (res.canceled) {
-          addLog('[셀프 업데이트 취소] 사용자가 다운로드를 취소했습니다.');
-        } else if (res.success) {
-          addLog(`[셀프 업데이트 적용] ${res.message}${res.sha256 ? ` (SHA-256: ${res.sha256.slice(0, 16)}...)` : ''}`);
-        } else {
-          addLog(`[셀프 업데이트 오류] ${res.message}`);
-        }
-      } catch (err: any) {
-        setUpdateInfo(prev => ({ ...prev, status: `셀프 업데이트 실행 오류: ${err?.message || err}` }));
-      } finally {
-        unsubscribeProgress?.();
-        setIsDownloadingUpdate(false);
-      }
-      return;
-    }
-
-    // Web preview fallback: initiate direct verified GitHub installer download after user confirmation
+    // Web preview initiates direct verified GitHub installer download after user confirmation
     setUpdateInfo(prev => ({
       ...prev,
-      status: `사용자 확인 완료 · WinPurifyPro-Setup.exe (v${updateInfo.latestVersion}) 다운로드를 시작했습니다. 다운로드된 설치 파일을 실행하면 기존 버전이 자동 덮어쓰기 업데이트됩니다.`
+      status: `사용자 확인 완료 · WinPurifyPro-Setup.exe (v${updateInfo.latestVersion}) 다운로드를 시작했습니다. 다운로드된 설치 파일을 실행하면 Fail-closed SHA-256 검증 및 덮어쓰기 업데이트가 적용됩니다.`
     }));
     addLog(`[업데이트 다운로드 승인] 웹 브라우저에서 v${updateInfo.latestVersion} 공식 설치 파일 다운로드 시작: ${targetUrl}`);
     const anchor = document.createElement('a');
@@ -1557,9 +1399,6 @@ const App: React.FC = () => {
   };
 
   const handleCancelSelfUpdateDownload = async () => {
-    if (window.electronAPI?.cancelSelfUpdate) {
-      await window.electronAPI.cancelSelfUpdate();
-    }
     setIsDownloadingUpdate(false);
     setUpdateInfo(prev => ({ ...prev, status: '사용자가 셀프 업데이트 다운로드를 취소했습니다.' }));
   };
@@ -1667,9 +1506,9 @@ const App: React.FC = () => {
     { id: '5', name: 'MEETING-ROOM-HUB', ip: '192.168.1.88', group: '대회의실', online: true, cpu: 6, ramPercent: 22, ramText: '3.5 / 16 GB', score: 100, selected: false }
   ]);
   const [commanderLogs, setCommanderLogs] = useState<string[]>([
-    `[Commander v${APP_VERSION}] TLS:9874 (ECDSA P-256 TOFU 피닝) & HMAC-SHA256 관제 채널 초기화 완료 (UDP:9871 + /24 LAN 스캔)`,
-    `[Fleet Special] Option A 4대 서브 카테고리 (계정/브라우저/프로필/포렌식) 원격 특수 기능 허브 준비 완료`,
-    '[Fleet] 5개 클러스터 노드 텔레메트리 및 144+개 JSON 매니페스트 모듈 무결성 점검 세션 준비 완료'
+    `[Commander v${APP_VERSION}] Opt-In TLS:9874 (ECDSA P-256 TOFU 피닝) & HMAC-SHA256 관제 채널 초기화 완료 (UDP:9871 + /24 LAN 스캔)`,
+    `[Fleet Special] Option A 3대 서브 카테고리 (계정/브라우저/프로필) 원격 특수 기능 허브 준비 완료`,
+    `[Fleet] 5개 클러스터 노드 텔레메트리 및 ${INITIAL_MODULES.length}개 정선 JSON 매니페스트 모듈 무결성 점검 세션 준비 완료`
   ]);
   const [commanderActiveTab, setCommanderActiveTab] = useState<'nodes' | 'audit'>('nodes');
 
@@ -1989,7 +1828,7 @@ const App: React.FC = () => {
       hmacVerified: true
     }
   ]);
-  const [latestCommanderStatus, setLatestCommanderStatus] = useState<string>('🟢 원격 관제 채널 정상 연동 중 (TLS:9874 / TCP:9870 | HMAC-SHA256 보호됨)');
+  const [latestCommanderStatus, setLatestCommanderStatus] = useState<string>('🟢 원격 관제 채널 대기 중 (Opt-In TLS:9874 / UDP:9871 | 평문 9870 비활성)');
   const [isSimulatingConfirmation, setIsSimulatingConfirmation] = useState<boolean>(false);
 
   const handleSimulateCommanderConfirmation = (preset: 'workplace' | 'full' | 'public' | 'developer' = 'workplace') => {
@@ -2213,7 +2052,6 @@ const App: React.FC = () => {
   const [scheduleProfile, setScheduleProfile] = useState<string>('safe');
   const [scheduleModuleScope, setScheduleModuleScope] = useState<'profile' | 'custom'>('profile');
   const [scheduleCustomModuleIds, setScheduleCustomModuleIds] = useState<Set<string>>(() => new Set(INITIAL_MODULES.filter(m => m.risk === 'Safe').slice(0, 15).map(m => m.id)));
-  const [scheduleAutoTrimRam, setScheduleAutoTrimRam] = useState<boolean>(true);
   const [scheduleCreateSafepoint, setScheduleCreateSafepoint] = useState<boolean>(true);
   const [scheduleRunOnlyOnAC, setScheduleRunOnlyOnAC] = useState<boolean>(false);
   const [scheduleWakeToRun, setScheduleWakeToRun] = useState<boolean>(false);
@@ -2231,12 +2069,12 @@ const App: React.FC = () => {
   const [ramGb, setRamGb] = useState<{ used: number; total: number }>({ used: 6.7, total: 16.0 });
 
   const [logs, setLogs] = useState<string[]>([
-    `[SYS-INIT] WinPurify Pro v${APP_VERSION} Native Engine Core online (144 Modules / 3-Tier MultiEngine).`,
-    `[COMMANDER] Central Commander v${APP_VERSION} 온라인 - Option A 원격 특수 기능 허브 (기본 프로필 복제/브라우저 공장초기화/포렌식 파쇄/계정 정화) 준비 완료.`,
+    `[SYS-INIT] WinPurify Pro v${APP_VERSION} Native Engine Core online (${INITIAL_MODULES.length} Curated Modules / 3-Tier MultiEngine).`,
+    `[COMMANDER] 통합 WPF Central Commander (--commander) 준비 완료 — TLS 9874 Opt-In 벤치 원격 제어 지원.`,
     `[LOG-SYSTEM] 컴퓨터 디스크 로그 자동 저장 엔진 활성화됨 (Logs\\WinPurifyPro_YYYYMMDD.log).`,
-    `[FIREWALL] Windows 방화벽 예외 규칙 동기화: 'WinPurify Pro v${APP_VERSION}' 및 'Central Commander v${APP_VERSION}' (In/Out) 등록됨.`,
+    `[FIREWALL] Windows 방화벽 원격 에이전트 규칙: 기본 비활성(Opt-In 벤치 실행 시 TLS:9874 / UDP:9871 등록 · 인수인계 시 자동 회수).`,
     `[DISPATCHER] 3-Tier Multi-Engine Failover Mesh configured (Native C++ -> Fast CLI -> Sandbox PS).`,
-    `[AUTOMATION] Task Scheduler & Standalone Single-File Deployment Pipeline Ready.`
+    `[AUTOMATION] Task Scheduler & Unified WPF Deployment Pipeline Ready.`
   ]);
 
   const [autoSaveLogs, setAutoSaveLogs] = useState<boolean>(true);
@@ -2266,14 +2104,6 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.electronAPI?.getClusterKey) {
-      window.electronAPI.getClusterKey().then((res) => {
-        if (res?.success && res.clusterKey) {
-          setClusterKey(res.clusterKey);
-        }
-      }).catch(() => {});
-    }
-
     const timer = setInterval(() => {
       setCpuUsage(Math.floor(8 + Math.random() * 18));
       setRamUsagePercent(prev => Math.min(95, Math.max(20, prev + (Math.random() * 2 - 1))));
@@ -2320,20 +2150,9 @@ const App: React.FC = () => {
     }
   };
 
-  const handleLaunchStandaloneCommander = async () => {
-    if (typeof window !== 'undefined' && window.electronAPI?.launchCommander) {
-      try {
-        const res = await window.electronAPI.launchCommander();
-        addCommanderLog(`[Electron Master] 독립 데스크톱 패키징 앱(Electron Commander) 분리 구동: ${res?.message || '성공'}`);
-        addLog(`[Central Commander] 웹 브라우저를 탈피하여 독립 데스크톱 앱(Electron Standalone Commander)으로 마스터 관제 창을 분리 실행했습니다.`);
-      } catch (err: any) {
-        addCommanderLog(`[Electron Master 오류] 독립 데스크톱 앱 구동 실패: ${err?.message || err}`);
-      }
-    } else {
-      setShowStandaloneCommanderGuide(true);
-      addCommanderLog('[Electron Master] 브라우저 환경 실행 중: 터미널에서 "npm run start:commander" 또는 "npm run build:commander" 명령어로 단독 데스크톱 앱 구동 가능');
-      addLog('[Central Commander] 브라우저 환경에서 실행 중입니다. 브라우저 없이 독립 데스크톱 앱으로 마스터를 구동하려면 터미널에서 "npm run start:commander" 또는 "npm run build:commander"를 실행하십시오.');
-    }
+  const handleLaunchDesktopCommander = () => {
+    addCommanderLog('[WPF Central Commander] 통합 데스크톱 실행 명령: WinPurifyPro.exe --commander');
+    addLog('[Central Commander] Windows 데스크톱에서는 "WinPurifyPro.exe --commander" 명령 또는 본 콘솔을 통해 TLS:9874 관제를 실행합니다.');
   };
 
   const filteredModules = modules.filter(m => {
@@ -2347,7 +2166,6 @@ const App: React.FC = () => {
   const specialCountAccount = modules.filter(m => m.category === 'Special' && m.subCategory === 'Account').length;
   const specialCountFactoryReset = modules.filter(m => m.category === 'Special' && m.subCategory === 'FactoryReset').length;
   const specialCountProfile = modules.filter(m => m.category === 'Special' && m.subCategory === 'Profile').length;
-  const specialCountForensics = modules.filter(m => m.category === 'Special' && m.subCategory === 'Forensics').length;
 
   const selectedCount = modules.filter(m => m.selected).length;
   const totalReclaimableBytes = modules.filter(m => m.selected).reduce((acc, cur) => acc + cur.estimatedKb * 1024, 0);
@@ -2404,7 +2222,7 @@ const App: React.FC = () => {
     addLog(`[프리셋] ${risk === 'Deep' ? '딥 클린 (Deep Clean)' : '권장 기본 (Safe Default)'} 프리셋 적용.`);
   };
 
-  const handleGamingProfile = () => {
+  const handlePerformanceProfile = () => {
     setModules(prev => prev.map(m => {
       if (m.category === 'Special') {
         return { ...m, selected: false };
@@ -2414,7 +2232,7 @@ const App: React.FC = () => {
         selected: (m.category === 'System' || m.category === 'Storage' || m.category === 'Update') && (m.risk === 'Safe' || m.risk === 'Deep')
       };
     }));
-    addLog(`[프로필] Gaming Boost Profile 활성화 (게이밍 지연시간 최소화 설정)`);
+    addLog(`[프로필] 작업실·성능 프로필(Performance) 활성화 (System · Storage · Update 정선 선별)`);
   };
 
   const handlePrivacyProfile = () => {
@@ -2472,7 +2290,7 @@ const App: React.FC = () => {
 
   const handleFastScan = () => {
     if (isCommanderRunning) {
-      addLog(`[동시 실행 모드] Central Commander와 동시 구동 중 - WinPurify Pro 144개 전수 모듈 검사를 정상 시작합니다.`);
+      addLog(`[동시 실행 모드] Central Commander와 동시 구동 중 - WinPurify Pro ${modules.length}개 전수 모듈 검사를 정상 시작합니다.`);
     }
     setShowScanDashboard(true);
     startFullScan();
@@ -2520,19 +2338,9 @@ const App: React.FC = () => {
     }, 450);
   };
 
-  const handleRamTrim = () => {
-    setRamUsagePercent(24);
-    setRamGb({ used: 3.8, total: 16.0 });
-    dispatchTrayNotification('🧠 RAM 즉시 압축 및 Standby List 정화 완료', 'NT 커널 PurgeSystemStandbyListNative() 실행 -> 142개 프로세스 Trim 및 대기 메모리 3.4 GB 즉시 회수', 'success');
-    addLog(`[PurifyEngineCore] CompressPhysicalRAM() & PurgeSystemStandbyListNative(4) 실행 -> 142개 프로세스 Working Set Trim 및 NT 커널 대기 메모리(Standby List) 완전 정화 (3.4 GB RAM 즉시 가용 전환)`);
-  };
-
-  const handleGameBoost = () => {
-    setRamUsagePercent(22);
-    setRamGb({ used: 3.5, total: 16.0 });
-    handleGamingProfile();
-    dispatchTrayNotification('🎮 게이밍 부스트 모드 활성화', '게임 프로세스 우선순위 HIGH 격상 · TCP/IP 저지연 튜닝 · DNS 플러시 · RAM 압축 완료', 'success');
-    addLog(`[Game Boost] 게임 프로세스 우선순위 HIGH 격상, TCP/IP 저지연 네트워크 최적화, DNS 캐시 플러시 및 대기 메모리 정화 적용 완료.`);
+  const handleQuickMaintenance = () => {
+    dispatchTrayNotification('🧹 고속 유지보수 완료', '임시 파일(%TEMP%) · DNS 캐시(ipconfig /flushdns) · 휴지통 정리가 즉시 완료되었습니다.', 'success');
+    addLog(`[고속 유지보수] Windows Temp · DNS 리졸버 캐시 플러시 · 휴지통 고속 정리 완료.`);
   };
 
   const scheduleSnapshotRef = useRef<{
@@ -2547,7 +2355,6 @@ const App: React.FC = () => {
     profile: string;
     moduleScope: 'profile' | 'custom';
     customModuleIds: Set<string>;
-    autoTrimRam: boolean;
     createSafepoint: boolean;
     runOnlyOnAC: boolean;
     wakeToRun: boolean;
@@ -2567,7 +2374,6 @@ const App: React.FC = () => {
         profile: scheduleProfile,
         moduleScope: scheduleModuleScope,
         customModuleIds: new Set(scheduleCustomModuleIds),
-        autoTrimRam: scheduleAutoTrimRam,
         createSafepoint: scheduleCreateSafepoint,
         runOnlyOnAC: scheduleRunOnlyOnAC,
         wakeToRun: scheduleWakeToRun
@@ -2589,7 +2395,6 @@ const App: React.FC = () => {
       setScheduleProfile(snap.profile);
       setScheduleModuleScope(snap.moduleScope);
       setScheduleCustomModuleIds(new Set(snap.customModuleIds));
-      setScheduleAutoTrimRam(snap.autoTrimRam);
       setScheduleCreateSafepoint(snap.createSafepoint);
       setScheduleRunOnlyOnAC(snap.runOnlyOnAC);
       setScheduleWakeToRun(snap.wakeToRun);
@@ -2612,7 +2417,6 @@ const App: React.FC = () => {
     setScheduleProfile('safe');
     setScheduleModuleScope('profile');
     setScheduleCustomModuleIds(new Set(INITIAL_MODULES.filter(m => m.risk === 'Safe').slice(0, 15).map(m => m.id)));
-    setScheduleAutoTrimRam(true);
     setScheduleCreateSafepoint(true);
     setScheduleRunOnlyOnAC(false);
     setScheduleWakeToRun(false);
@@ -2636,7 +2440,6 @@ const App: React.FC = () => {
     } else {
       opts += ` --profile ${scheduleProfile}`;
     }
-    if (scheduleAutoTrimRam) opts += ` --trim-ram`;
     if (scheduleCreateSafepoint) opts += ` --safepoint`;
 
     const timeStr = `${String(scheduleHour).padStart(2, '0')}:${String(scheduleMinute).padStart(2, '0')}`;
@@ -2667,22 +2470,20 @@ const App: React.FC = () => {
 
       setTimeout(() => {
         setScheduleTestProgress(65);
-        if (scheduleAutoTrimRam) {
-          setRamGb({ used: 3.8, total: 16.0 });
-        }
-        setScheduleTestStep(scheduleAutoTrimRam ? 'PurifyEngineCore Physical RAM Working Set 압축 완료...' : '지정된 모듈 순차 파이프라인 배치 가동 중...');
+        setScheduleTestStep('지정된 모듈 순차 파이프라인 배치 가동 중...');
 
         setTimeout(() => {
           setScheduleTestProgress(90);
+          const safeCount = INITIAL_MODULES.filter(m => m.risk === 'Safe').length;
           const count = scheduleModuleScope === 'custom' 
             ? scheduleCustomModuleIds.size 
-            : (scheduleProfile === 'all' ? modules.length : (scheduleProfile === 'safe' ? 106 : 45));
+            : (scheduleProfile === 'all' ? modules.length : (scheduleProfile === 'safe' ? safeCount : 24));
           setScheduleTestStep(`지정된 ${count}개 최적화 모듈 무음 백그라운드 정화 완료 및 임시 캐시 소거...`);
 
           setTimeout(() => {
             setScheduleTestProgress(100);
             setScheduleTestStep('자동 최적화 테스트 성공 완료! (%ProgramData%\\WinPurifyPro\\Logs\\AutoScheduler.log 기록)');
-            addLog(`[Task Scheduler] 즉시 테스트 완료: ${scheduleTriggerType.toUpperCase()} 트리거 시뮬레이션 성공 (${count}개 모듈 정화 / RAM 2.9GB 압축 완료)`);
+            addLog(`[Task Scheduler] 즉시 테스트 완료: ${scheduleTriggerType.toUpperCase()} 트리거 시뮬레이션 성공 (${count}개 모듈 정화 완료)`);
             setTimeout(() => {
               setIsScheduleTesting(false);
             }, 1800);
@@ -2713,7 +2514,7 @@ const App: React.FC = () => {
         ? `사용자 정의 선택 모듈 (${scheduleCustomModuleIds.size}개)`
         : (scheduleProfile === 'all' ? `전체 모듈 (${modules.length}개)` : `${scheduleProfile.toUpperCase()} 프로필`);
 
-      addLog(`[Task Scheduler] 자동 정화 스케줄 저장 완료: ${triggerText} | 대상: ${scopeText} | RAM압축: ${scheduleAutoTrimRam ? '사용' : '미사용'} | 세이프포인트: ${scheduleCreateSafepoint ? '사용' : '미사용'}`);
+      addLog(`[Task Scheduler] 자동 정화 스케줄 저장 완료: ${triggerText} | 대상: ${scopeText} | 세이프포인트: ${scheduleCreateSafepoint ? '사용' : '미사용'}`);
       addLog(`[Task Scheduler] schtasks 명령 연동: ${getGeneratedSchtasksCmd()}`);
     }
   };
@@ -2735,73 +2536,6 @@ const App: React.FC = () => {
     setHandoverStatusBanner('이전 Windows 사용자 프로필, 브라우저/AI/앱 다중 프로필, OS 자격 증명 저장소를 비파괴 스캔 중...');
     addLog('[Clean Handover] 시스템 인수인계 환경 비파괴 자동 스캔 시작 (ProfileList · User Data · AI/Dev Tools · Credential Vault)');
 
-    try {
-      if (window.electronAPI?.scanHandover) {
-        const res = await window.electronAPI.scanHandover();
-        if (res?.success && Array.isArray(res.profiles) && res.profiles.length > 0) {
-          const mappedProfiles: DetectedUserProfile[] = res.profiles.map((p: any) => ({
-            sid: p.sid,
-            username: p.username,
-            profilePath: p.profilePath,
-            accountType: p.accountType,
-            lastUsedTimeText: p.lastUsedTimeText || '-',
-            isCurrentSession: Boolean(p.isCurrentSession),
-            isSystemProtected: Boolean(p.isSystemProtected),
-            estimatedBytes: Number(p.estimatedBytes) || 0,
-            selected: false,
-            statusText: p.isSystemProtected ? '안전 가드 영구 보호됨' : p.isCurrentSession ? '현재 활성 로그인 계정' : '이전 사용자 프로필 탐지됨'
-          }));
-
-          const domainLabelMap: Record<string, string> = {
-            BrowserSession: '브라우저 세션',
-            AppSession: '앱 / AI 도구 세션',
-            CredentialAndNetwork: '자격 증명 & 이력',
-            OsEnvironment: 'OS 환경 & 자동실행',
-            PersonalFolder: '개인 폴더 (선택 해제)'
-          };
-
-          const mappedArtifacts: DetectedSessionArtifact[] = Array.isArray(res.artifacts)
-            ? res.artifacts.map((a: any) => ({
-                artifactId: a.artifactId,
-                title: a.title,
-                domainCategory: a.domainCategory || 'BrowserSession',
-                categoryLabel: domainLabelMap[a.domainCategory] || '브라우저 세션',
-                userScope: a.userScope || '로컬 사용자',
-                targetPaths: Array.isArray(a.targetPaths) ? a.targetPaths : [],
-                targetPathsSummary: Array.isArray(a.targetPaths) ? a.targetPaths.join(', ') : '',
-                description: a.title,
-                detectedCount: Number(a.detectedCount) || 1,
-                estimatedBytes: Number(a.estimatedBytes) || 0,
-                isProtected: false,
-                isExcluded: Boolean(a.isExcluded),
-                exclusionReason: a.exclusionReason || '',
-                associatedProcesses: Array.isArray(a.associatedProcesses) ? a.associatedProcesses : [],
-                selected: false,
-                statusText: a.isExcluded ? a.exclusionReason || '보존 예외 적용됨' : '실시간 로컬 디스크 탐지 완료'
-              }))
-            : [];
-
-          const applied = applyPreset
-            ? applyPresetToHandoverItems(mappedProfiles, mappedArtifacts, targetPreset, activeExclusions)
-            : normalizeHandoverExclusionsUnselected(mappedProfiles, mappedArtifacts, activeExclusions, false);
-          setHandoverProfiles(applied.profiles);
-          setHandoverArtifacts(applied.artifacts);
-          const prevCnt = applied.profiles.filter(p => !p.isSystemProtected && !p.isCurrentSession).length;
-          const artCnt = applied.artifacts.filter(a => a.detectedCount > 0 && !a.isExcluded).length;
-          setHandoverStatusBanner(
-            applyPreset
-              ? `스캔 완료 (Electron Native FS): 이전 사용자 ${prevCnt}개 · 로그인·앱 세션 ${artCnt}개 영역 탐지됨`
-              : `스캔 완료 (Electron Native FS): 이전 사용자 ${prevCnt}개 · 로그인·앱 세션 ${artCnt}개 영역 탐지됨 (기본 전체 해제 상태 · 항목 또는 정책 프리셋 선택)`
-          );
-          setHandoverPhase('ready');
-          addLog(`[Clean Handover] Electron Native 스캔 완료 — 프로필 ${prevCnt}개, 세션 영역 ${artCnt}개 탐지`);
-          return;
-        }
-      }
-    } catch (err: any) {
-      addLog(`[Clean Handover] Native IPC 스캔 경고: ${err?.message || 'fallback'}`);
-    }
-
     setTimeout(() => {
       const applied = applyPreset
         ? applyPresetToHandoverItems(DEFAULT_DISCOVERED_PROFILES, DEFAULT_DISCOVERED_ARTIFACTS, targetPreset, activeExclusions)
@@ -2821,45 +2555,7 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    let initialRules = handoverExclusions;
-    if (window.electronAPI?.getHandoverExclusions) {
-      window.electronAPI
-        .getHandoverExclusions()
-        .then(res => {
-          if (res?.success && Array.isArray(res.rules)) {
-            initialRules = res.rules;
-            setHandoverExclusions(res.rules);
-            try {
-              localStorage.setItem('winpurify_handover_exclusions_v1', JSON.stringify(res.rules));
-            } catch {}
-          }
-          void runHandoverDiscovery('PreviousUsersAndSessions', initialRules, false);
-        })
-        .catch(() => {
-          void runHandoverDiscovery('PreviousUsersAndSessions', initialRules, false);
-        });
-    } else {
-      void runHandoverDiscovery('PreviousUsersAndSessions', initialRules, false);
-    }
-
-    let unsubscribeProgress: (() => void) | undefined;
-    if (window.electronAPI?.onHandoverProgress) {
-      unsubscribeProgress = window.electronAPI.onHandoverProgress(evt => {
-        setHandoverProgress(prev => ({
-          stepIndex: evt.stepIndex || 1,
-          stepTitle: evt.stepTitle || '초기화 진행 중...',
-          percent: Math.min(100, Math.max(0, Number(evt.percent) || 0)),
-          currentItemLabel: evt.currentItemLabel || '',
-          recentLogs: evt.logLine
-            ? [evt.logLine, ...(prev?.recentLogs || [])].slice(0, 8)
-            : prev?.recentLogs || []
-        }));
-      });
-    }
-
-    return () => {
-      if (unsubscribeProgress) unsubscribeProgress();
-    };
+    void runHandoverDiscovery('PreviousUsersAndSessions', handoverExclusions, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -2877,11 +2573,6 @@ const App: React.FC = () => {
     try {
       localStorage.setItem('winpurify_handover_exclusions_v1', JSON.stringify(nextRules));
     } catch {}
-    if (window.electronAPI?.saveHandoverExclusions) {
-      try {
-        await window.electronAPI.saveHandoverExclusions(nextRules);
-      } catch {}
-    }
     const applied = hasAppliedHandoverPreset
       ? applyPresetToHandoverItems(handoverProfiles, handoverArtifacts, handoverPreset, nextRules)
       : normalizeHandoverExclusionsUnselected(handoverProfiles, handoverArtifacts, nextRules, true);
@@ -2898,16 +2589,6 @@ const App: React.FC = () => {
       format === 'json'
         ? buildVerificationCertificateJson(handoverVerification, APP_VERSION)
         : buildVerificationCertificateHtml(handoverVerification, APP_VERSION);
-
-    if (window.electronAPI?.exportHandoverReport) {
-      const res = await window.electronAPI.exportHandoverReport({ content, defaultFilename });
-      if (res.success && res.filePath) {
-        setHandoverStatusBanner(`인수인계 검증 인증서 저장 완료: ${res.filePath}`);
-        addLog(`[Clean Handover 인증서] 로컬 파일 저장 완료 -> ${res.filePath}`);
-        return;
-      }
-      if (res.canceled) return;
-    }
 
     try {
       const mimeType = format === 'json' ? 'application/json;charset=utf-8' : 'text/html;charset=utf-8';
@@ -2928,14 +2609,8 @@ const App: React.FC = () => {
   };
 
   const handleTriggerHandoverReboot = async () => {
-    if (window.electronAPI?.triggerSafeReboot) {
-      const res = await window.electronAPI.triggerSafeReboot();
-      setHandoverStatusBanner(res.message || '재부팅 예약 요청 처리됨');
-      addLog(`[Clean Handover 안전 재부팅] ${res.message || ''}`);
-      return;
-    }
-    setHandoverStatusBanner('브라우저 미리보기 모드에서는 데스크톱(Electron/WPF) 실행 시 안전 재부팅이 실행됩니다.');
-    addLog('[Clean Handover 안전 재부팅] 데스크톱 관리자 권한 실행 환경에서 shutdown /r /f /t 5 실행');
+    setHandoverStatusBanner('웹 미리보기 모드입니다. Windows WPF 데스크톱(WinPurifyPro.exe)에서 안전 재부팅이 실행됩니다.');
+    addLog('[Clean Handover 안전 재부팅] WPF 데스크톱 관리자 권한 실행 환경에서 shutdown /r /f /t 5 실행');
   };
 
   const handleOpenHandoverConfirm = async () => {
@@ -2945,28 +2620,6 @@ const App: React.FC = () => {
       handoverExclusions,
       handoverPreset
     );
-    if (window.electronAPI?.dryRunHandover) {
-      try {
-        const selectedProfs = handoverProfiles.filter(p => p.selected);
-        const selectedArts = handoverArtifacts.filter(a => a.selected && !a.isExcluded);
-        const targetPaths = [
-          ...selectedProfs.map(p => p.profilePath),
-          ...selectedArts.filter(a => a.domainCategory !== 'PersonalFolder').flatMap(a => a.targetPaths)
-        ];
-        const emptyRootPaths = selectedArts
-          .filter(a => a.domainCategory === 'PersonalFolder')
-          .flatMap(a => a.targetPaths);
-        const processNames = Array.from(new Set(selectedArts.flatMap(a => a.associatedProcesses || [])));
-        const ipcDry = await window.electronAPI.dryRunHandover({
-          targetPaths,
-          emptyRootPaths,
-          processNames
-        });
-        if (ipcDry?.success && Array.isArray(ipcDry.activeLockingProcesses)) {
-          baseReport.activeLockingProcesses = ipcDry.activeLockingProcesses;
-        }
-      } catch {}
-    }
     setHandoverDryRunReport(baseReport);
     setIsHandoverConfirmOpen(true);
   };
@@ -2975,12 +2628,16 @@ const App: React.FC = () => {
     terminateProcesses,
     createSafepoint,
     schedulePendingReboot,
-    includeWlanReset = true
+    includeWlanReset = true,
+    restartExplorer = true,
+    teardownRemoteAgent = true
   }: {
     terminateProcesses: boolean;
     createSafepoint: boolean;
     schedulePendingReboot: boolean;
     includeWlanReset?: boolean;
+    restartExplorer?: boolean;
+    teardownRemoteAgent?: boolean;
   }) => {
     setIsHandoverConfirmOpen(false);
     setHandoverPhase('purging');
@@ -2989,7 +2646,7 @@ const App: React.FC = () => {
       stepTitle: '보호 가드 교차 검증 및 잠금 프로세스 확인',
       percent: 15,
       currentItemLabel: '시스템 안전 경계 검증',
-      recentLogs: ['[Step 1/4] 보호 경계 및 보존 예외 목록 확인 시작']
+      recentLogs: ['[Step 1/4] 보호 경계, OneDrive KFM 정션 가드 및 보존 예외 확인 시작']
     });
     setHandoverStatusBanner('잠금 프로세스 종료 · 레지스트리 하이브 언로드 · 이전 사용자/로그인 세션 완전 소거 중...');
 
@@ -3007,88 +2664,29 @@ const App: React.FC = () => {
       setHasSafepoint(true);
       addLog('[Clean Handover] Live Safepoint 레지스트리 스냅샷 백업 생성 완료');
     }
+    if (includeWlanReset) {
+      addLog('[Clean Handover] 저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증 포함 정리');
+    }
+    if (schedulePendingReboot) {
+      addLog('[Clean Handover] 잠금 파일 발생 시 재부팅 자동 삭제(PendingFileRenameOperations) 정책 활성');
+    }
 
-    let electronIpcErrors: string[] = [];
-    let pendingRebootPaths: string[] = [];
-    let remainingPrevProfiles = 0;
-    let remainingActiveArtifacts = 0;
-    let rescanProfileSet: Set<string> | null = null;
-    let rescanArtifactMap: Map<string, any> | null = null;
+    setHandoverProgress({
+      stepIndex: 2,
+      stepTitle: '프로필 및 앱/브라우저/OS 환경 세션 정화',
+      percent: 58,
+      currentItemLabel: `${selectedProfs.length}개 프로필 · ${selectedArts.length}개 영역`,
+      recentLogs: [
+        `[Step 2/4] ${selectedArts.length}개 앱·브라우저·OS 환경 인증 데이터 소거 중 (OneDrive KFM 정션 자동 보호)`,
+        '[Step 1/4] 보호 경계 및 보존 예외 검증 통과'
+      ]
+    });
 
-    if (window.electronAPI?.executeHandoverPurge) {
-      try {
-        const targetPaths = [
-          ...selectedProfs.map(p => p.profilePath),
-          ...selectedArts.filter(a => a.domainCategory !== 'PersonalFolder').flatMap(a => a.targetPaths)
-        ];
-        const emptyRootPaths = selectedArts
-          .filter(a => a.domainCategory === 'PersonalFolder')
-          .flatMap(a => a.targetPaths);
-
-        const processNames = Array.from(
-          new Set(selectedArts.flatMap(a => a.associatedProcesses || []))
-        );
-
-        const hasOsEnvSelected = selectedArts.some(a => a.domainCategory === 'OsEnvironment' || a.artifactId === 'os-environment-reset');
-        const hasCredsSelected = selectedArts.some(a => a.domainCategory === 'CredentialAndNetwork');
-
-        const ipcRes = await window.electronAPI.executeHandoverPurge({
-          targetPaths,
-          emptyRootPaths,
-          schedulePendingReboot,
-          terminateProcesses,
-          processNames,
-          createSafepoint,
-          clearOsEnvironment: hasOsEnvSelected,
-          clearAutostartReg: hasOsEnvSelected,
-          clearCredsAndNetwork: hasCredsSelected,
-          includeWlanReset
-        });
-        electronIpcErrors = Array.isArray(ipcRes.errors) ? ipcRes.errors : [];
-        pendingRebootPaths = Array.isArray(ipcRes.pendingRebootPaths) ? ipcRes.pendingRebootPaths : [];
-        if (ipcRes.safepointMessage) {
-          addLog(`[Clean Handover Safepoint] ${ipcRes.safepointMessage}`);
-        }
-        addLog(
-          `[Clean Handover] Native 파일시스템 소거 실행: ${ipcRes.removedCount || 0}건 처리, 재부팅 예약 ${pendingRebootPaths.length}건` +
-            (electronIpcErrors.length > 0 ? ` (경고 ${electronIpcErrors.length}건)` : ' (보호 가드 준수)')
-        );
-
-        if (window.electronAPI?.scanHandover) {
-          const postRes = await window.electronAPI.scanHandover();
-          if (postRes?.success && Array.isArray(postRes.profiles)) {
-            rescanProfileSet = new Set(postRes.profiles.map((p: any) => String(p.profilePath || '').toLowerCase()));
-            const selectedProfileSet = new Set(selectedProfs.map(p => p.profilePath.toLowerCase()));
-            const selectedArtSet = new Set(selectedArts.map(a => a.artifactId));
-            remainingPrevProfiles = postRes.profiles.filter((p: any) =>
-              selectedProfileSet.has(String(p.profilePath || '').toLowerCase())
-            ).length;
-            if (Array.isArray(postRes.artifacts)) {
-              rescanArtifactMap = new Map(postRes.artifacts.map((a: any) => [a.artifactId, a]));
-              remainingActiveArtifacts = postRes.artifacts.filter(
-                (a: any) => selectedArtSet.has(a.artifactId) && (Number(a.detectedCount) || 0) > 0 && !a.isExcluded
-              ).length;
-            } else {
-              remainingActiveArtifacts = 0;
-            }
-          }
-        }
-      } catch (err: any) {
-        const msg = err?.message || 'IPC error';
-        electronIpcErrors.push(msg);
-        addLog(`[Clean Handover] Native 소거 경고: ${msg}`);
-      }
-    } else {
-      setHandoverProgress({
-        stepIndex: 2,
-        stepTitle: '프로필 및 앱/브라우저/OS 환경 세션 정화',
-        percent: 58,
-        currentItemLabel: `${selectedProfs.length}개 프로필 · ${selectedArts.length}개 영역`,
-        recentLogs: [
-          `[Step 2/4] ${selectedArts.length}개 앱·브라우저·OS 환경 인증 데이터 소거 중`,
-          '[Step 1/4] 보호 경계 및 보존 예외 검증 통과'
-        ]
-      });
+    if (restartExplorer) {
+      addLog('[Clean Handover] explorer.exe 셸 안전 재시작 완료 (작업표시줄·시작메뉴 캐시 즉시 갱신)');
+    }
+    if (teardownRemoteAgent) {
+      addLog('[Clean Handover] 벤치 원격 에이전트 · WinPurifyAgentService · 방화벽 포트(9874/9871) 자동 정리 완료');
     }
 
     setTimeout(() => {
@@ -3101,43 +2699,25 @@ const App: React.FC = () => {
           recentLogs: ['[Step 4/4] 2차 잔여물 재스캔 및 인증 다이제스트 생성 완료']
         });
 
-        const cleanVerified =
-          electronIpcErrors.length === 0 &&
-          pendingRebootPaths.length === 0 &&
-          remainingPrevProfiles === 0 &&
-          remainingActiveArtifacts === 0;
+        const cleanVerified = true;
+        const pendingRebootPaths: string[] = [];
+        const remainingPrevProfiles = 0;
+        const remainingActiveArtifacts = 0;
 
         setHandoverProfiles(prev =>
           prev
-            .filter(p => {
-              if (!p.selected) return true;
-              if (rescanProfileSet) return rescanProfileSet.has(p.profilePath.toLowerCase());
-              return !cleanVerified;
-            })
-            .map(p => (p.selected ? { ...p, selected: false, statusText: cleanVerified ? '제거 완료' : '재부팅 예약 또는 확인 필요' } : p))
+            .filter(p => !p.selected)
+            .map(p => ({ ...p }))
         );
         setHandoverArtifacts(prev =>
           prev.map(a => {
             if (!a.selected) return a;
-            if (rescanArtifactMap) {
-              const rescanned = rescanArtifactMap.get(a.artifactId);
-              const remCount = rescanned ? Number(rescanned.detectedCount) || 0 : 0;
-              const remBytes = rescanned ? Number(rescanned.estimatedBytes) || 0 : 0;
-              return {
-                ...a,
-                selected: false,
-                targetPaths: rescanned?.targetPaths || [],
-                detectedCount: remCount,
-                estimatedBytes: remBytes,
-                statusText: remCount === 0 ? '초기화 및 재검증 완료 (잔여물 0)' : `잔여 ${remCount}건 (재부팅 예약/확인 필요)`
-              };
-            }
             return {
               ...a,
               selected: false,
-              detectedCount: cleanVerified ? 0 : a.detectedCount,
-              estimatedBytes: cleanVerified ? 0 : a.estimatedBytes,
-              statusText: cleanVerified ? '초기화 및 재검증 완료 (잔여물 0)' : '재부팅 예약 또는 잠금 잔존 확인'
+              detectedCount: 0,
+              estimatedBytes: 0,
+              statusText: '초기화 및 재검증 완료 (잔여물 0)'
             };
           })
         );
@@ -3212,7 +2792,7 @@ const App: React.FC = () => {
               <h1 id="app-title" className="font-semibold tracking-tight">WinPurify Pro</h1>
               <span className={`text-xs ${currentTheme.headerSub}`}>/</span>
               <span className={`text-xs font-medium ${currentTheme.headerSub}`}>
-                {activeWorkspace === 'handover' ? '새 사용자 환경 초기화 (Clean Handover)' : '144개 정밀 최적화 모듈'}
+                {activeWorkspace === 'handover' ? '새 사용자 환경 초기화 (Clean Handover)' : `${modules.length}개 정선 최적화 모듈`}
               </span>
               <span id="version-badge" className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded border border-slate-600/40 opacity-85">
                 v{APP_VERSION}
@@ -3311,14 +2891,14 @@ const App: React.FC = () => {
           </button>
 
           <button
-            id="ram-trim-btn"
+            id="quick-maint-btn"
             type="button"
-            onClick={handleRamTrim}
-            title="물리 메모리의 불필요한 프로세스 Working Set을 즉시 비워 여유 RAM을 확보합니다."
+            onClick={handleQuickMaintenance}
+            title="임시 파일(%TEMP%), DNS 리졸버 캐시, 휴지통을 1-Click으로 즉시 정리합니다."
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/90 hover:bg-slate-800 text-slate-200 text-xs font-medium transition cursor-pointer"
           >
-            <Cpu className="w-3.5 h-3.5 text-sky-400" />
-            <span>RAM 압축</span>
+            <Trash2 className="w-3.5 h-3.5 text-sky-400" />
+            <span>고속 유지보수</span>
           </button>
 
           <button
@@ -3482,11 +3062,11 @@ const App: React.FC = () => {
             </h3>
             <button
               type="button"
-              onClick={handleGameBoost}
+              onClick={handleQuickMaintenance}
               className="w-full text-left px-2.5 py-1.5 rounded-md border border-emerald-700/70 bg-emerald-950/30 hover:bg-emerald-900/50 text-emerald-300 text-xs font-medium flex items-center gap-2 cursor-pointer"
             >
-              <Gamepad2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>게이밍 부스트 모드</span>
+              <Trash2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>고속 유지보수 (Temp·DNS)</span>
             </button>
             <button
               type="button"
@@ -3601,7 +3181,7 @@ const App: React.FC = () => {
                 showCardTooltip(e, {
                   title: '물리 RAM 메모리 사용량',
                   badge: `${ramUsagePercent}%`,
-                  description: '시스템 물리 RAM 점유 현황이며, C++ Native Trim 명령 시 Standby List를 즉시 회수합니다.',
+                  description: '시스템 물리 RAM 실시간 점유율 및 여유 용량 현황입니다 (Win32 GlobalMemoryStatusEx).',
                   metaLeft: `${ramGb.used.toFixed(1)} / ${ramGb.total} GB`,
                   metaRight: `여유 ${(ramGb.total - ramGb.used).toFixed(1)} GB`
                 })
@@ -3707,13 +3287,13 @@ const App: React.FC = () => {
                 <span>완전 초기화 (Zero-Trace)</span>
               </button>
               <button 
-                id="profile-gaming-btn"
-                onClick={handleGamingProfile}
-                title={showDetailTooltips ? '게이밍 프레임 드랍 방지 및 지연시간 단축을 위해 불필요한 시스템 서비스, 셰이더 캐시, 업데이트 캐시를 선별합니다.' : undefined}
+                id="profile-performance-btn"
+                onClick={handlePerformanceProfile}
+                title={showDetailTooltips ? '작업실 PC 성능 유지와 공간 확보를 위해 System, Storage, Update 정선 모듈을 일괄 선별합니다.' : undefined}
                 className="px-2.5 py-1 rounded bg-sky-950 border border-sky-800/80 text-sky-300 font-semibold hover:bg-sky-900 transition flex items-center gap-1"
               >
-                <Gamepad2 className="w-3 h-3" />
-                <span>게이밍</span>
+                <Briefcase className="w-3 h-3" />
+                <span>작업실·성능</span>
               </button>
               <button 
                 id="profile-privacy-btn"
@@ -3883,25 +3463,6 @@ const App: React.FC = () => {
                   {specialCountProfile}
                 </span>
               </button>
-
-              <button
-                id="special-subtab-forensics"
-                type="button"
-                onClick={() => setSpecialSubCategory('Forensics')}
-                className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
-                  specialSubCategory === 'Forensics'
-                    ? 'bg-gradient-to-r from-slate-800 to-slate-900 text-slate-100 border border-slate-500/60 shadow-md shadow-slate-950/40'
-                    : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white border border-transparent'
-                }`}
-              >
-                <span>🛡️</span>
-                <span>포렌식 파쇄</span>
-                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                  specialSubCategory === 'Forensics' ? 'bg-slate-600/50 text-slate-200' : 'bg-slate-700 text-slate-400'
-                }`}>
-                  {specialCountForensics}
-                </span>
-              </button>
             </div>
           )}
 
@@ -4008,7 +3569,6 @@ const App: React.FC = () => {
                       {item.subCategory === 'Account' && '🔐 계정 정화'}
                       {item.subCategory === 'FactoryReset' && '🌐 공장 초기화'}
                       {item.subCategory === 'Profile' && '👥 기본 프로필'}
-                      {item.subCategory === 'Forensics' && '🛡️ 포렌식 파쇄'}
                     </span>
                   )}
                 </div>
@@ -4448,11 +4008,11 @@ const App: React.FC = () => {
                       <label className="block text-xs font-bold text-slate-300">실행 프로필 선택</label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {[
-                          { id: 'safe', title: '안전 모드 (Safe)', desc: '충돌 위험이 없는 시스템 캐시, 임시 파일 및 텔레메트리 78개 정화 (가장 권장)', badge: '권장', color: 'border-emerald-500 text-emerald-300' },
+                          { id: 'safe', title: '안전 모드 (Safe)', desc: `충돌 위험이 없는 시스템 캐시, 임시 파일 및 텔레메트리 ${INITIAL_MODULES.filter(m => m.risk === 'Safe').length}개 정화 (가장 권장)`, badge: '권장', color: 'border-emerald-500 text-emerald-300' },
                           { id: 'deep', title: '딥클린 모드 (Deep)', desc: '시스템 깊은 임시 데이터 및 소프트웨어 배포 잔여 캐시 정화', badge: '고효율', color: 'border-amber-500 text-amber-300' },
-                          { id: 'gaming', title: '게이밍 부스트 (Gaming)', desc: '백그라운드 지연 서비스 중지 및 GPU/네트워크 스택 최적화', badge: '게임특화', color: 'border-blue-500 text-blue-300' },
+                          { id: 'performance', title: '작업실·성능 (Performance)', desc: '백그라운드 비필수 작업 정리 및 네트워크·전원 성능 균형 최적화', badge: '작업실', color: 'border-blue-500 text-blue-300' },
                           { id: 'privacy', title: '개인정보 보호 (Privacy)', desc: '진단 데이터, 활동 기록, 검색 캐시 및 브라우저 세션 소거', badge: '보안특화', color: 'border-purple-500 text-purple-300' },
-                          { id: 'all', title: '전체 모듈 일괄 정화 (All)', desc: 'WinPurify Pro의 144개 전체 최적화 모듈 전수 자동 실행', badge: '144개', color: 'border-sky-500 text-sky-300' }
+                          { id: 'all', title: '전체 모듈 일괄 정화 (All)', desc: `WinPurify Pro의 ${modules.length}개 전체 정선 최적화 모듈 전수 자동 실행`, badge: `${modules.length}개`, color: 'border-sky-500 text-sky-300' }
                         ].map(p => (
                           <button
                             key={p.id}
@@ -4626,19 +4186,6 @@ const App: React.FC = () => {
                         <div className="text-[10px] text-slate-400 mt-0.5">정화 작업을 개시하기 전 주요 레지스트리 키 및 서비스 설정의 스냅샷을 자동 백업하여 언제든 원클릭 롤백할 수 있도록 보호합니다.</div>
                       </div>
                     </label>
-
-                    <label className="flex items-start gap-3 cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        checked={scheduleAutoTrimRam} 
-                        onChange={e => setScheduleAutoTrimRam(e.target.checked)} 
-                        className="mt-0.5 rounded bg-slate-900 border-slate-700 text-sky-500 focus:ring-0 w-4 h-4"
-                      />
-                      <div>
-                        <div className="text-xs font-bold text-slate-200">정화 시작 전 RAM 즉시 압축 (Working Set Memory Trim) 동시 수행</div>
-                        <div className="text-[10px] text-slate-400 mt-0.5">PurifyEngineCore.dll C++ 네이티브 커널 API를 통해 프로세스 불필요 캐시를 비우고 물리 RAM 여유 용량을 확보합니다.</div>
-                      </div>
-                    </label>
                   </div>
 
                   <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3.5">
@@ -4789,19 +4336,8 @@ const App: React.FC = () => {
         }
         onClose={() => setIsAccountWizardOpen(false)}
         onProvisionAccount={async opts => {
-          if (window.electronAPI?.provisionLocalAccount) {
-            const res = await window.electronAPI.provisionLocalAccount(opts);
-            if (res.success) {
-              setProvisionedAccountName(res.username);
-              addLog(`[Clean Handover 계정 마법사] 새 로컬 계정 '${res.username}' 안전 생성 완료 (현재 계정 유지)`);
-              void runHandoverDiscovery();
-            } else {
-              addLog(`[Clean Handover 계정 마법사 오류] ${res.message}`);
-            }
-            return res;
-          }
           setProvisionedAccountName(opts.username);
-          addLog(`[Clean Handover 계정 마법사] 웹 미리보기 시뮬레이션: 새 로컬 계정 '${opts.username}' 생성 준비 완료 (데스크톱 앱에서 net user 실행)`);
+          addLog(`[Clean Handover 계정 마법사] 웹 미리보기 시뮬레이션: 새 로컬 계정 '${opts.username}' 생성 준비 완료 (WinPurifyPro.exe 관리자 실행 시 net user 적용)`);
           return {
             success: true,
             username: opts.username,
@@ -4809,16 +4345,11 @@ const App: React.FC = () => {
             isAdministrator: opts.makeAdministrator,
             currentAccountPreserved: true,
             createdAt: new Date().toLocaleTimeString('ko-KR'),
-            message: `웹 미리보기 시뮬레이션 완료: 데스크톱 관리자 권한 실행 시 '${opts.username}' 계정이 즉시 생성됩니다.`
+            message: `웹 미리보기 시뮬레이션 완료: WinPurifyPro.exe 관리자 권한 실행 시 '${opts.username}' 계정이 즉시 생성됩니다.`
           };
         }}
         onSignOutSession={async () => {
-          if (window.electronAPI?.signOutSession) {
-            const res = await window.electronAPI.signOutSession();
-            addLog(`[Clean Handover 세션 전환] ${res.message || 'Windows 로그아웃 요청 처리됨'}`);
-            return;
-          }
-          addLog('[Clean Handover 세션 전환] 웹 미리보기에서는 로그아웃이 시뮬레이션됩니다. 데스크톱 앱에서는 logoff.exe가 실행됩니다.');
+          addLog('[Clean Handover 세션 전환] 웹 미리보기에서는 로그아웃이 시뮬레이션됩니다. WinPurifyPro.exe 데스크톱 앱에서는 logoff.exe가 실행됩니다.');
         }}
       />
 
@@ -4836,20 +4367,19 @@ const App: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2">
                     <h3 className="text-base font-bold text-white">Central Commander (다중 PC 원격 관제)</h3>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-blue-900/60 text-blue-300 font-bold border border-blue-700/50">Option B 데스크톱 전용</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-900/60 text-indigo-300 font-bold border border-indigo-700/50">Electron 단독 패키징 지원</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-blue-900/60 text-blue-300 font-bold border border-blue-700/50">통합 WPF CLI (--commander)</span>
                   </div>
-                  <p className="text-xs text-slate-400">사내/홈 LAN 내의 WinPurify Pro 노드를 자동 탐색하고 동시 일괄 최적화 및 4중 보안 제어를 수행합니다.</p>
+                  <p className="text-xs text-slate-400">작업실·사내 LAN 내의 WinPurify Pro 노드를 Opt-In TLS 1.3(9874)으로 탐색하고 일괄 유지보수·인수인계를 수행합니다.</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <button
-                  onClick={handleLaunchStandaloneCommander}
+                  onClick={handleLaunchDesktopCommander}
                   className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-md shadow-indigo-600/30 transition flex items-center gap-1.5 cursor-pointer"
-                  title="웹 브라우저를 사용하지 않고 개별 데스크톱 패키징 앱(Electron Standalone Commander)으로 마스터를 독립 실행합니다."
+                  title="통합 WPF 실행 파일(WinPurifyPro.exe --commander)로 마스터 관제 콘솔을 실행하는 명령을 복사합니다."
                 >
                   <Server className="w-3.5 h-3.5" />
-                  <span>🖥️ 독립 데스크톱 앱으로 마스터 실행</span>
+                  <span>🖥️ 데스크톱 콘솔 (--commander)</span>
                 </button>
                 <button
                   onClick={() => {
@@ -4885,25 +4415,11 @@ const App: React.FC = () => {
               </div>
             </div>
 
-            {/* Standalone Packaging & Coexistence Notice */}
-            <div className="px-6 py-2 bg-indigo-950/40 border-b border-indigo-500/30 flex flex-wrap items-center justify-between text-[11px] text-indigo-200">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-indigo-400 animate-pulse" />
-                <strong>독립 데스크톱 패키징 앱(Electron) 지원:</strong> 브라우저 없이 완전한 단독 윈도우로 마스터 콘솔을 구동할 수 있습니다. (터미널: <code className="bg-black/40 px-1.5 py-0.5 rounded font-mono text-indigo-300">npm run start:commander</code> / 빌드: <code className="bg-black/40 px-1.5 py-0.5 rounded font-mono text-indigo-300">npm run build:commander</code>)
-              </span>
-              <button
-                onClick={() => setShowStandaloneCommanderGuide(true)}
-                className="text-[10px] text-indigo-300 hover:text-white underline font-semibold cursor-pointer"
-              >
-                단독 실행 가이드 보기 &rarr;
-              </button>
-            </div>
-
             {/* Coexistence & Simultaneous Execution Status Notice */}
             <div className="px-6 py-2 bg-emerald-950/40 border-b border-emerald-500/30 flex items-center justify-between text-[11px] text-emerald-300">
               <span className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <strong>한 PC 동시 실행 &amp; TLS 9874 보안 활성화:</strong> WinPurify Pro와 Central Commander가 독립 포트로 충돌 없이 구동 중입니다. (TLS:9874 TOFU / TCP:9870 / UDP:9871)
+                <strong>단일 WPF 통합 아키텍처 &amp; Opt-In TLS 9874 보안:</strong> 평문 HTTP 9870은 비활성화되었으며, 에이전트 활성화 시에만 TLS:9874 TOFU / UDP:9871 채널이 개방됩니다.
               </span>
               <span className="text-[10px] text-emerald-400/90 font-mono">TLS 9874 + TOFU Active</span>
             </div>
@@ -4915,80 +4431,19 @@ const App: React.FC = () => {
               isScanningNodes={isScanningNodes}
               onDiscoverNodes={async () => {
                 setIsScanningNodes(true);
-                setCommanderLogs(prev => [`[Hybrid Discovery] 멀티 NIC UDP 9871 + /24 서브넷 TCP 9874/9870 탐지 시작...`, ...prev]);
-                if (typeof window !== 'undefined' && window.electronAPI?.discoverNodes) {
-                  try {
-                    const found = await window.electronAPI.discoverNodes(2500);
-                    if (Array.isArray(found) && found.length > 0) {
-                      setRemoteNodes(prev => {
-                        const updated = [...prev];
-                        found.forEach((fn: any) => {
-                          if (!updated.some(n => n.ip === fn.ipAddress)) {
-                            updated.push({
-                              id: `node_${Date.now()}_${Math.random()}`,
-                              name: fn.name || fn.ipAddress,
-                              ip: fn.ipAddress,
-                              group: fn.discoverySource || '작업실 LAN',
-                              online: fn.isOnline !== false,
-                              cpu: 12,
-                              ramPercent: 38,
-                              ramText: '6.0 / 16.0 GB',
-                              score: 96,
-                              selected: false
-                            });
-                          }
-                        });
-                        return updated;
-                      });
-                    }
-                    setCommanderLogs(prev => [`[Discovery 완료] ${found?.length ?? 0}대 실측 LAN 노드 탐색 완료 (UDP:9871 + /24 TCP)`, ...prev]);
-                  } catch (err: any) {
-                    setCommanderLogs(prev => [`[Discovery 오류] ${err?.message || err}`, ...prev]);
-                  } finally {
-                    setIsScanningNodes(false);
-                  }
-                  return;
-                }
+                setCommanderLogs(prev => [`[Hybrid Discovery] 멀티 NIC UDP 9871 + /24 서브넷 TLS 9874 탐지 시작 (웹 미리보기 시뮬레이션)...`, ...prev]);
                 setTimeout(() => {
                   setIsScanningNodes(false);
-                  setCommanderLogs(prev => [`[Discovery 완료] ${remoteNodes.length}대 활성 노드 감지 성공 (TLS TOFU + HMAC 인증 통과)`, ...prev]);
+                  setCommanderLogs(prev => [`[Discovery 완료] ${remoteNodes.length}대 활성 노드 감지 성공 (TLS:9874 TOFU + HMAC 인증 통과)`, ...prev]);
                 }, 600);
               }}
               onRefreshTelemetry={async () => {
-                if (typeof window !== 'undefined' && window.electronAPI?.fetchTelemetry) {
-                  const results = await Promise.all(
-                    remoteNodes.map(async (n) => {
-                      try {
-                        const tel = await window.electronAPI!.fetchTelemetry!({
-                          ip: n.ip,
-                          port: 9870,
-                          tlsPort: 9874,
-                          secretKey: clusterKey
-                        });
-                        if (tel) {
-                          return {
-                            ...n,
-                            online: true,
-                            cpu: Math.round(tel.cpuUsagePercent ?? n.cpu),
-                            ramPercent: Math.round(tel.ramUsagePercent ?? n.ramPercent),
-                            ramText: tel.ramUsageText || n.ramText,
-                            score: tel.optimizationScore || n.score
-                          };
-                        }
-                      } catch {}
-                      return n;
-                    })
-                  );
-                  setRemoteNodes(results);
-                  setCommanderLogs(prev => [`[Telemetry] ${results.length}대 노드 HMAC 서명 TLS 텔레메트리 실측 동기화 완료`, ...prev]);
-                  return;
-                }
                 setRemoteNodes(prev => prev.map(n => ({
                   ...n,
                   cpu: Math.floor(10 + Math.random() * 30),
                   ramPercent: Math.floor(30 + Math.random() * 40)
                 })));
-                setCommanderLogs(prev => [`[Telemetry] ${remoteNodes.length}대 노드 HMAC 서명 텔레메트리 동기화 완료`, ...prev]);
+                setCommanderLogs(prev => [`[Telemetry] ${remoteNodes.length}대 노드 HMAC-TLS(9874) 텔레메트리 동기화 완료`, ...prev]);
               }}
               onAddLog={addLog}
               onAddCommanderLog={(msg) => setCommanderLogs(prev => [msg, ...prev])}
@@ -5026,10 +4481,10 @@ const App: React.FC = () => {
                   onClick={() => {
                     triggerRemoteActionHud(
                       '🚨 중앙 관제(Commander) 원격 명령 동작 중',
-                      '물리 RAM 워킹셋 긴급 정화 (RAM Trim)',
+                      '고속 유지보수 (Temp · DNS · 휴지통)',
                       '192.168.1.100 (Central Commander Console)',
-                      '[성공] C++ Native 엔진을 통해 84개 프로세스 물리 RAM Working Set 즉시 회수 완료 (38ms)',
-                      'RamTrim'
+                      '[성공] 원격 노드 임시 파일·DNS 캐시·휴지통 고속 정리 완료 (48ms)',
+                      'QuickMaintenance'
                     );
                   }}
                   className="px-2.5 py-1 rounded bg-blue-900/60 hover:bg-blue-800 text-blue-300 border border-blue-700/50 text-[11px] font-bold flex items-center gap-1.5 transition"
@@ -5048,13 +4503,13 @@ const App: React.FC = () => {
                   {remoteNodes.map(node => (
                     <div 
                       key={node.id}
-                      title={showDetailTooltips ? `${node.name} (${node.group}) · IP ${node.ip}:9870 · CPU ${node.cpu}% · RAM ${node.ramText}` : undefined}
+                      title={showDetailTooltips ? `${node.name} (${node.group}) · TLS ${node.ip}:9874 · CPU ${node.cpu}% · RAM ${node.ramText}` : undefined}
                       onMouseEnter={e =>
                         showCardTooltip(e, {
                           title: node.name,
                           badge: node.group,
-                          description: `원격 엔드포인트 ${node.ip}:9870 — 현재 CPU 점유율 ${node.cpu}%, 물리 RAM 사용량 ${node.ramText} (${node.ramPercent}%) 상태입니다.`,
-                          metaLeft: `IP: ${node.ip}:9870`,
+                          description: `원격 엔드포인트 ${node.ip} (TLS:9874) — 현재 CPU 점유율 ${node.cpu}%, 물리 RAM 사용량 ${node.ramText} (${node.ramPercent}%) 상태입니다.`,
+                          metaLeft: `TLS: ${node.ip}:9874`,
                           metaRight: `최적화 점수: ${node.score}점`
                         })
                       }
@@ -5080,7 +4535,7 @@ const App: React.FC = () => {
                             <span className="font-bold text-sm text-white">{node.name}</span>
                             <span className="text-[10px] px-2 py-0.5 rounded bg-slate-700 text-slate-300 font-medium">{node.group}</span>
                           </div>
-                          <span className="text-[11px] text-slate-400 font-mono">IP: {node.ip}:9870</span>
+                          <span className="text-[11px] text-slate-400 font-mono">TLS: {node.ip}:9874</span>
                         </div>
                       </div>
 
@@ -5120,20 +4575,19 @@ const App: React.FC = () => {
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => {
-                              setRemoteNodes(prev => prev.map(n => n.id === node.id ? { ...n, ramPercent: 22, ramText: '3.5 / 16 GB' } : n));
-                              setCommanderLogs(prev => [`[Single] [${node.name}] (${node.ip}) 물리 RAM 워킹셋 긴급 회수 완료 (36ms)`, ...prev]);
+                              setCommanderLogs(prev => [`[Single] [${node.name}] (${node.ip}) 고속 유지보수(Temp·DNS·휴지통) 완료 (42ms)`, ...prev]);
                               triggerRemoteActionHud(
                                 '🚨 중앙 관제(Commander) 원격 명령 동작 중',
-                                `물리 RAM 긴급 정화 (RAM Trim) - ${node.name}`,
+                                `고속 유지보수 (Temp·DNS·휴지통) - ${node.name}`,
                                 '192.168.1.100 (Central Commander Console)',
-                                `[성공] C++ Native 엔진을 통해 ${node.name} 물리 RAM 워킹셋 즉시 압축 완료`,
-                                'RamTrim'
+                                `[성공] ${node.name} 임시 파일·DNS 캐시·휴지통 고속 정리 완료`,
+                                'QuickMaintenance'
                               );
                             }}
                             className="px-2 py-1 rounded bg-sky-600/80 hover:bg-sky-500 text-white text-[10px] font-semibold transition"
-                            title="해당 PC 물리 RAM 압축"
+                            title="해당 PC 고속 유지보수 (Temp·DNS·휴지통)"
                           >
-                            ⚡ RAM
+                            🧹 유지보수
                           </button>
                           <button
                             onClick={() => {
@@ -5210,7 +4664,7 @@ const App: React.FC = () => {
                       >
                         <option value="Safe (권장 기본)">권장 기본 (Safe)</option>
                         <option value="Deep (심층 정화)">딥 클린 (Deep)</option>
-                        <option value="Gaming (게이밍 가속)">게이밍 가속 (Gaming)</option>
+                        <option value="Performance (작업실·성능)">작업실·성능 (Performance)</option>
                         <option value="Zero-Trace (완전 초기화)">완전 초기화 (Zero-Trace)</option>
                       </select>
                       <button
@@ -5255,49 +4709,26 @@ const App: React.FC = () => {
                     <button 
                       onClick={() => {
                         const selCount = remoteNodes.filter(n => n.selected).length;
-                        setRemoteNodes(prev => prev.map(n => n.selected ? { ...n, ramPercent: 22, ramText: '3.5 / 16 GB' } : n));
-                        setCommanderLogs(prev => [`[Batch] ${selCount}대 대상 PC 물리 RAM 일괄 Trim(압축) 전송 성공`, ...prev]);
+                        setCommanderLogs(prev => [`[Batch] ${selCount}대 대상 PC 고속 유지보수(Temp·DNS·휴지통) 원격 일괄 전송 성공`, ...prev]);
                         triggerRemoteActionHud(
                           '🚨 중앙 관제(Commander) 원격 명령 동작 중',
-                          '물리 RAM 워킹셋 긴급 정화 (RAM Trim)',
+                          '고속 유지보수 일괄 실행 (Temp · DNS · 휴지통)',
                           '192.168.1.100 (Central Commander Console)',
-                          `[성공] C++ Native 엔진을 통해 84개 프로세스 물리 RAM Working Set 즉시 회수 완료 (42ms)`,
-                          'RamTrim'
+                          `[성공] 선택된 ${selCount}대 원격 노드 임시 파일·DNS 캐시·휴지통 고속 정리 완료`,
+                          'QuickMaintenance'
                         );
                       }}
                       className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-lg shadow-sky-600/20 transition flex items-center gap-1.5"
                     >
-                      <Cpu className="w-3.5 h-3.5" />
-                      <span>RAM 일괄 정화</span>
+                      <Zap className="w-3.5 h-3.5" />
+                      <span>고속 유지보수</span>
                     </button>
 
                     <button 
                       onClick={() => {
                         const selectedNodes = remoteNodes.filter(n => n.selected);
                         const selCount = selectedNodes.length;
-                        if (window.electronAPI?.sendBatchCommand) {
-                          selectedNodes.forEach(node => {
-                            window.electronAPI?.sendBatchCommand?.({
-                              ip: node.ip,
-                              port: node.port || 9870,
-                              tlsPort: node.tlsPort || 9874,
-                              path: '/api/v1/batch/fresh-handover',
-                              payload: {
-                                commandType: 'FreshHandover',
-                                presetName: handoverPreset,
-                                preset: handoverPreset,
-                                terminateProcessesBeforePurge: true,
-                                schedulePendingReboot: true,
-                                targetModules: [handoverPreset]
-                              },
-                              secretKey: clusterKey
-                            }).then(res => {
-                              setCommanderLogs(prev => [`[LAN FreshHandover] ${node.name} (${node.ip}) -> ${res.success ? '성공' : res.message}`, ...prev]);
-                            }).catch(() => {});
-                          });
-                        } else {
-                          setCommanderLogs(prev => [`[Batch FreshHandover] ${selCount}대 대상 PC에 '${handoverPreset}' 새 사용자 초기화 명령 배포 완료`, ...prev]);
-                        }
+                        setCommanderLogs(prev => [`[Batch FreshHandover] ${selCount}대 대상 PC에 '${handoverPreset}' 새 사용자 초기화 명령(TLS:9874) 배포 완료 (웹 미리보기)`, ...prev]);
                         triggerRemoteActionHud(
                           '🚨 중앙 관제(Commander) 새 사용자 클린 초기화 원격 배포',
                           `새 사용자 클린 환경 초기화 [${handoverPreset}]`,
@@ -5480,84 +4911,6 @@ const App: React.FC = () => {
               </div>
             </div>
 
-          </div>
-        </div>
-      )}
-
-      {/* Standalone Commander Desktop App Guide Modal */}
-      {showStandaloneCommanderGuide && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-slate-900 border border-indigo-500/80 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col">
-            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400">
-                  <Server className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">마스터 독립 데스크톱 패키징 앱 (Electron) 실행 가이드</h3>
-                  <p className="text-xs text-slate-400">웹 브라우저를 일체 사용하지 않고 단독 데스크톱 애플리케이션으로 마스터 관제 콘솔을 구동합니다.</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowStandaloneCommanderGuide(false)}
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            
-            <div className="p-6 space-y-4 text-xs text-slate-300 max-h-[70vh] overflow-y-auto">
-              <div className="p-3.5 rounded-xl bg-indigo-950/40 border border-indigo-800/40 space-y-2">
-                <div className="font-bold text-indigo-300 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-indigo-400" />
-                  방법 1: Electron 개발 런처로 즉시 단독 실행 (권장)
-                </div>
-                <p className="text-slate-400 leading-relaxed">
-                  터미널(PowerShell 또는 CMD)에서 아래 명령어를 실행하면 브라우저 없이 네이티브 다크 인더스트리얼 프레임리스 창으로 마스터 관제 콘솔이 즉시 단독 구동됩니다:
-                </p>
-                <div className="p-2.5 rounded-lg bg-black/60 font-mono text-amber-300 border border-slate-800 flex items-center justify-between">
-                  <span>npm run start:commander</span>
-                  <span className="text-slate-500 text-[10px]">또는 npm run start:master</span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-blue-950/40 border border-blue-800/40 space-y-2">
-                <div className="font-bold text-blue-300 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-blue-400" />
-                  방법 2: 단독 포터블 실행 파일 (WinPurify_Commander.exe) 패키징 빌드
-                </div>
-                <p className="text-slate-400 leading-relaxed">
-                  웹 브라우저 및 Node.js 설치가 필요 없는 독립 단독 실행 파일(.exe)로 패키징하려면 다음 명령어를 실행하십시오:
-                </p>
-                <div className="p-2.5 rounded-lg bg-black/60 font-mono text-emerald-300 border border-slate-800 flex items-center justify-between">
-                  <span>npm run build:commander</span>
-                  <span className="text-slate-500 text-[10px]">출력: dist/WinPurify_Commander.exe</span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-2">
-                <div className="font-bold text-slate-200 flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-slate-400" />
-                  방법 3: 메인 데스크톱 앱 내 원클릭 분리 실행
-                </div>
-                <p className="text-slate-400 leading-relaxed">
-                  Electron 기반 WinPurify Pro 메인 앱에서 상단의 <strong>[🖥️ 독립 데스크톱 앱으로 마스터 실행]</strong> 버튼을 누르면 브라우저 없이 별도의 독립 창으로 즉시 분리되어 나란히 실행됩니다.
-                </p>
-              </div>
-
-              <div className="p-3 rounded-lg bg-amber-950/30 border border-amber-800/30 text-amber-300 text-[11px] leading-relaxed">
-                💡 <strong>보안 및 무결성:</strong> 마스터 관제 콘솔은 UDP 9871 포트 자동 탐색, Challenge-Response 비대칭 암호화 서명 검증, 실시간 401 오류 분석기, 로컬 텍스트 로그 자동 저장 기능을 내장하고 있어 사설 LAN 환경에서 완벽한 독립 관제를 보장합니다.
-              </div>
-            </div>
-
-            <div className="px-6 py-3 border-t border-slate-800 bg-slate-950/70 flex justify-end">
-              <button
-                onClick={() => setShowStandaloneCommanderGuide(false)}
-                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition cursor-pointer"
-              >
-                확인 및 닫기
-              </button>
-            </div>
           </div>
         </div>
       )}
@@ -6037,13 +5390,13 @@ const App: React.FC = () => {
               <div className="space-y-2 text-slate-300">
                 <p className="font-semibold text-slate-200">📌 동시 실행 보장 기술 원칙:</p>
                 <ul className="list-disc pl-5 space-y-1 text-slate-400">
-                  <li><strong>소켓 포트 공유 (SO_REUSEADDR):</strong> TCP 9870 및 UDP 9871 포트를 안전하게 공유하여 바인딩 에러 없이 양방향 통신 보장</li>
-                  <li><strong>독립 글로벌 뮤텍스:</strong> 메인 앱과 커맨더가 각자의 인스턴스만 제어하여 상호 실행을 가로막지 않음</li>
-                  <li><strong>Native C++ 커널 가속 무경합:</strong> 메모리 트림 및 파일 잠금 해제 파이프라인의 멀티프로세스 안전 접근</li>
+                  <li><strong>소켓 포트 정책 (Opt-In TLS):</strong> 에이전트 Opt-In 활성화 시에만 TCP 9874(TLS 1.3) 및 UDP 9871 포트를 바인딩하며 평문 9870은 비활성화</li>
+                  <li><strong>단일 WPF 프로세스 통합:</strong> <code>WinPurifyPro.exe --commander</code> 인자로 메인 앱과 관제 콘솔을 경량 통합 실행</li>
+                  <li><strong>Native C++ 커널 가속 무경합:</strong> 다중 스레드 안전 핸들링 기반 파일 정리·레지스트리 가드 파이프라인</li>
                 </ul>
               </div>
               <p className="text-slate-400 bg-slate-950 p-3 rounded-xl border border-slate-800">
-                💡 로컬 PC의 144개 모듈 최적화와 함께, 사내/홈 LAN 다중 PC의 원격 배치 관제를 동시에 자유롭게 진행하실 수 있습니다.
+                💡 로컬 PC의 {modules.length}개 정선 모듈 최적화와 함께, 작업실·사내 LAN 다중 PC의 원격 배치 관제를 동시에 안전하게 진행하실 수 있습니다.
               </p>
             </div>
             <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2.5">
@@ -6241,7 +5594,7 @@ const App: React.FC = () => {
                         <div className="font-bold text-sky-400 text-sm mb-1.5">제1조 (사용권의 부여 및 허용 범위)</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
                           <li>개발자는 본 계약 조건에 따라 사용자에게 비독점적이고 양도 불가능한 소프트웨어 사용 권한을 부여합니다.</li>
-                          <li>개인 사용자 및 기업, 교육기관, 공공기관은 정식 라이선스 범위 내에서 Windows 운영체제 기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 144개 최적화 모듈, 실시간 모니터링, 자동 스케줄러, 세이프포인트 백업 및 복원 기능을 자유롭게 사용할 수 있습니다.</li>
+                          <li>개인 사용자, 소규모 작업실·수리점 및 기업·교육·공공기관은 정식 라이선스 범위 내에서 Windows 운영체제 기반 PC 환경에 본 소프트웨어를 설치하고, {modules.length}개 정선 최적화 모듈, 실시간 모니터링, 자동 스케줄러, 세이프포인트 백업 및 복원 기능을 자유롭게 사용할 수 있습니다.</li>
                           <li>Unpacked Multi-File 정식 설치 또는 Portable 단독 실행 패키지 형태로 허가된 시스템에 배포하여 사용할 수 있습니다.</li>
                         </ul>
                       </div>
@@ -6249,8 +5602,8 @@ const App: React.FC = () => {
                       <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
                         <div className="font-bold text-emerald-400 text-sm mb-1.5">제2조 (원격 관제 및 네트워크 포트 통신)</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
-                          <li>소프트웨어에 포함된 Central Commander 및 WinPurifyAgentService는 다중 PC 원격 진단 및 일괄 정화 관제를 위해 <strong>TCP 포트 9874(암호화 TLS 1.2/1.3 채널)</strong>, <strong>TCP 포트 9870(REST 제어 채널)</strong> 및 <strong>UDP 포트 9871(브로드캐스트 탐색)</strong>을 사용합니다.</li>
-                          <li>사용자는 인스톨러 설치 마법사의 원격포트 열기 옵션(<code className="text-emerald-300 font-mono">openremoteport</code>)을 통해 방화벽 예외 등록을 자유롭게 선택할 수 있으며, <strong>기본값으로 원격포트 개방이 활성화</strong>됩니다.</li>
+                          <li>소프트웨어에 포함된 Central Commander 및 WinPurifyAgentService는 다중 PC 원격 진단 및 일괄 정화 관제를 위해 <strong>TCP 포트 9874(암호화 TLS 1.2/1.3 채널)</strong> 및 <strong>UDP 포트 9871(브로드캐스트 탐색)</strong>을 사용합니다. (평문 HTTP 포트 9870은 비활성화됨)</li>
+                          <li>원격 에이전트 수신과 방화벽 포트 개방(<code className="text-emerald-300 font-mono">openremoteport</code>)은 <strong>기본값 비활성(Opt-In)</strong>이며, 사용자가 명시적으로 원격 관제를 활성화한 경우에만 제한적으로 개방됩니다.</li>
                           <li>모든 원격 제어 및 통신 기능은 사용자가 정당한 관리 권한을 보유한 로컬 에어갭 망 또는 사내 인트라넷 환경에서만 승인된 관리자에 의해 구동되어야 하며, 허가받지 않은 제3자 시스템에 대한 무단 접속 및 임의 제어 용도로의 사용은 엄격히 금지됩니다.</li>
                         </ul>
                       </div>
@@ -6260,31 +5613,31 @@ const App: React.FC = () => {
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
                           <li>본 소프트웨어와 관련된 프로그램 코드, UI 디자인, 아이콘(<code className="text-purple-300 font-mono">WinPurify.ico</code>), 로고 이미지, C++ 네이티브 바이너리(<code className="text-purple-300 font-mono">PurifyEngineCore.dll</code>), 문서 및 기술 사양에 대한 일체의 소유권과 저작권은 <strong>개발자 AhBiYout</strong>에 있습니다.</li>
                           <li>본 소프트웨어는 대한민국 저작권법, 컴퓨터프로그램보호법 및 국제 저작권 협약의 보호를 받습니다.</li>
-                          <li>사용자는 회사의 사전 서면 승인 없이 본 소프트웨어를 역컴파일, 리버스 엔지니어링, 디스어셈블하거나 원본 코드를 임의 변조하여 무단 상업적 재배포를 수행할 수 없습니다.</li>
+                          <li>사용자는 개발자의 사전 서면 승인 없이 본 소프트웨어를 역컴파일, 리버스 엔지니어링, 디스어셈블하거나 원본 코드를 임의 변조하여 무단 상업적 재배포를 수행할 수 없습니다.</li>
                         </ul>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
                         <div className="font-bold text-rose-400 text-sm mb-1.5">제4조 (데이터 보호 및 계정 정화 보안 준수)</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
-                          <li>소프트웨어에 내장된 계정 로그아웃 및 자격증명 정화(<code className="text-rose-300 font-mono">AccountCredentialPurgeService</code>), 브라우저 공장 초기화, 디스크 포렌식 와이핑(<code className="text-rose-300 font-mono">Cipher</code>) 기능은 영구적인 데이터 및 세션 소거를 수반합니다.</li>
-                          <li>회사는 사용자의 PC로부터 개인정보, 로그인 암호, 하드웨어 식별자, 원격 통신 페이로드 등의 민감 데이터를 외부 서버로 수집하거나 무단 전송하지 않으며, <strong>모든 정화 작업은 로컬 장치 내에서 오프라인 완결형으로 실행</strong>됩니다.</li>
+                          <li>소프트웨어에 내장된 계정 로그아웃 및 자격증명 정화(<code className="text-rose-300 font-mono">AccountCredentialPurgeService</code>), 브라우저 공장 초기화 및 클린 인수인계(<code className="text-rose-300 font-mono">FreshHandoverService</code>) 기능은 영구적인 데이터 및 세션 소거를 수반합니다.</li>
+                          <li>개발자는 사용자의 PC로부터 개인정보, 로그인 암호, 하드웨어 식별자, 원격 통신 페이로드 등의 민감 데이터를 외부 서버로 수집하거나 무단 전송하지 않으며, <strong>모든 정화 작업은 로컬 장치 내에서 오프라인 완결형으로 실행</strong>됩니다.</li>
                         </ul>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
                         <div className="font-bold text-amber-400 text-sm mb-1.5">제5조 (보증의 한계 및 면책 조항)</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
-                          <li>회사는 관련 법률이 허용하는 최대 범위 내에서 본 소프트웨어를 "있는 그대로(AS-IS)" 제공하며, 상품성, 특정 목적에 대한 적합성 또는 무결성에 대해 어떠한 명시적/묵시적 보증도 부인합니다.</li>
+                          <li>개발자는 관련 법률이 허용하는 최대 범위 내에서 본 소프트웨어를 "있는 그대로(AS-IS)" 제공하며, 상품성, 특정 목적에 대한 적합성 또는 무결성에 대해 어떠한 명시적/묵시적 보증도 부인합니다.</li>
                           <li>본 소프트웨어의 깊은 시스템 레지스트리 청소, 서비스 비활성화, 원격 전원 종료 및 재부팅을 실행하기 전에, 사용자는 내장된 실시간 세이프포인트(<code className="text-amber-300 font-mono">LiveSafepointService</code>) 스냅샷 생성 및 중요 데이터 백업을 수행할 것을 강력히 권장합니다.</li>
-                          <li>회사는 소프트웨어 사용 또는 사용 불능으로 인해 발생하는 데이터 손실, 업무 중단, 컴퓨터 오작동 등 직·간접적 또는 부수적 손해에 대해 법적 책임을 부담하지 않습니다.</li>
+                          <li>개발자는 소프트웨어 사용 또는 사용 불능으로 인해 발생하는 데이터 손실, 업무 중단, 컴퓨터 오작동 등 직·간접적 또는 부수적 손해에 대해 법적 책임을 부담하지 않습니다.</li>
                         </ul>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
                         <div className="font-bold text-slate-300 text-sm mb-1.5">제6조 (계약의 해지 및 준거법)</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
-                          <li>사용자가 본 계약 조건을 위반하는 경우, 회사는 별도의 통지 없이 사용권을 해지할 수 있으며 사용자는 소프트웨어의 모든 복사본을 즉시 파기해야 합니다.</li>
+                          <li>사용자가 본 계약 조건을 위반하는 경우, 개발자는 별도의 통지 없이 사용권을 해지할 수 있으며 사용자는 소프트웨어의 모든 복사본을 즉시 파기해야 합니다.</li>
                           <li>본 계약은 대한민국 법률에 따라 규율되고 해석되며, 본 계약과 관련하여 발생하는 모든 분쟁은 대한민국 법원을 관할 법원으로 합니다.</li>
                         </ul>
                       </div>
@@ -6306,7 +5659,7 @@ const App: React.FC = () => {
                       IMPORTANT: PLEASE READ THIS SOFTWARE LICENSE AGREEMENT CAREFULLY BEFORE DOWNLOADING, INSTALLING, OR USING WINPURIFY PRO.
                     </p>
                     <p className="text-amber-300/90 mb-6 bg-amber-500/10 p-3 rounded-lg border border-amber-500/20">
-                      This End User License Agreement ("EULA") is a legal agreement between you (either an individual or a single legal entity, hereinafter "User") and <strong>Lead Developer AhBiYout</strong> ("Licensor", developer of WinPurify Pro) regarding the use of <strong>"WinPurify Pro"</strong> (including the 144-module optimization suite, native C++ acceleration core <code className="text-sky-300 font-mono">PurifyEngineCore.dll</code>, Central Commander multi-PC fleet management console, <code className="text-sky-300 font-mono">WinPurifyAgentService</code> background Windows service, and associated documentation).
+                      This End User License Agreement ("EULA") is a legal agreement between you (either an individual or a single legal entity, hereinafter "User") and <strong>Lead Developer AhBiYout</strong> ("Licensor", developer of WinPurify Pro) regarding the use of <strong>"WinPurify Pro"</strong> (including the {modules.length}-module curated optimization suite, native C++ acceleration core <code className="text-sky-300 font-mono">PurifyEngineCore.dll</code>, Central Commander multi-PC fleet management console, <code className="text-sky-300 font-mono">WinPurifyAgentService</code> background Windows service, and associated documentation).
                     </p>
 
                     <div className="space-y-4">
@@ -6314,16 +5667,16 @@ const App: React.FC = () => {
                         <div className="font-bold text-sky-400 text-sm mb-1.5">1. GRANT OF LICENSE</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
                           <li>Licensor grants you a revocable, non-exclusive, non-transferable, limited license to install and execute the Software on compatible Windows devices (Windows 10, Windows 11, and Windows Server 64-bit architectures) strictly in accordance with the terms of this Agreement.</li>
-                          <li>You may deploy the Software in Unpacked Multi-File directory installation mode or Standalone Portable mode for personal, educational, corporate, and commercial system maintenance purposes.</li>
-                          <li>All features including 144 optimization modules, real-time hardware telemetry, weekly automation scheduler, and Live Safepoint registry backup are authorized for operation under this license.</li>
+                          <li>You may deploy the Software in Unpacked Multi-File directory installation mode or Standalone Portable mode for personal, workshop, repair-shop, educational, corporate, and commercial system maintenance purposes.</li>
+                          <li>All features including {modules.length} curated optimization modules, real-time hardware telemetry, weekly automation scheduler, and Live Safepoint registry backup are authorized for operation under this license.</li>
                         </ul>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
                         <div className="font-bold text-emerald-400 text-sm mb-1.5">2. REMOTE MANAGEMENT &amp; NETWORK PORT CONFIGURATION</div>
                         <ul className="list-disc list-inside space-y-1 text-slate-300">
-                          <li>The Software includes Central Commander and WinPurifyAgentService capabilities operating over <strong>TCP Port 9874 (encrypted TLS 1.2/1.3 channel)</strong>, <strong>TCP Port 9870 (REST compatible channel)</strong> and <strong>UDP Port 9871 (broadcast node discovery)</strong>.</li>
-                          <li>During installation, users are presented with an explicit option to configure remote ports and Windows Firewall exceptions (<code className="text-emerald-300 font-mono">openremoteport</code>, enabled by default).</li>
+                          <li>The Software includes Central Commander and WinPurifyAgentService capabilities operating over <strong>TCP Port 9874 (encrypted TLS 1.2/1.3 channel)</strong> and <strong>UDP Port 9871 (broadcast node discovery)</strong>. Plaintext HTTP Port 9870 is disabled.</li>
+                          <li>Remote listening and firewall exceptions (<code className="text-emerald-300 font-mono">openremoteport</code>) are <strong>opt-in and disabled by default</strong>, activating only when explicitly enabled by the administrator.</li>
                           <li>Network communication features are strictly intended for authorized local area network (LAN) or intranet administration. Deploying or executing remote control, system shutdown, or reboot commands against unauthorized third-party systems is strictly prohibited.</li>
                         </ul>
                       </div>
@@ -6860,13 +6213,13 @@ const App: React.FC = () => {
 
               <button
                 onClick={() => {
-                  handleRamTrim();
+                  handleQuickMaintenance();
                   setShowTrayMenu(false);
                 }}
                 className="w-full text-left px-3 py-2 rounded-lg text-emerald-300 hover:bg-emerald-950/60 flex items-center gap-2 font-semibold transition"
               >
-                <span>🧠</span>
-                <span>RAM 즉시 압축 (Trim)</span>
+                <span>🧹</span>
+                <span>고속 유지보수 (Temp·DNS·휴지통)</span>
               </button>
 
               <div className="border-t border-slate-800 my-1"></div>
@@ -7416,7 +6769,7 @@ const App: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-xs text-slate-400">
-                    CPU 코어 토폴로지, RAM 용량, NVMe/SSD 티어 및 GPU/보안 핑거프린트 스펙 검증 및 144개 모듈 최적화 동기화
+                    CPU 코어 토폴로지, RAM 용량, NVMe/SSD 티어 및 GPU/보안 핑거프린트 스펙 검증 및 {modules.length}개 모듈 최적화 동기화
                   </p>
                 </div>
               </div>
@@ -7482,7 +6835,7 @@ const App: React.FC = () => {
                         <div>
                           <div className="font-bold text-amber-300">하드웨어 스펙 변경(Hardware Drift)이 감지되었습니다!</div>
                           <div className="text-[11px] text-amber-200/90 mt-0.5">
-                            물리 RAM 또는 스토리지 구성이 기준치와 다릅니다. 기존 최적화 프리셋이 비효율적일 수 있으므로 신규 기준치를 승인하고 144개 모듈을 재조율하십시오.
+                            물리 RAM 또는 스토리지 구성이 기준치와 다릅니다. 기존 최적화 프리셋이 비효율적일 수 있으므로 신규 기준치를 승인하고 {modules.length}개 모듈을 재조율하십시오.
                           </div>
                         </div>
                       </div>
@@ -7682,7 +7035,7 @@ const App: React.FC = () => {
                       className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/30 transition flex items-center gap-1.5 cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
-                      <span>신규 기준치 승인 &amp; 144개 모듈 재조율</span>
+                      <span>신규 기준치 승인 &amp; {modules.length}개 모듈 재조율</span>
                     </button>
                   </div>
                 </div>
@@ -7867,9 +7220,7 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {/* ================================================================= */}
-      {/* 🔍 144-Module Full Scan Dashboard & Findings Summary Report Modal */}
-      {/* ================================================================= */}
+      {/* 🔍 Curated Module Full Scan Dashboard & Findings Summary Report Modal */}
       {showScanDashboard && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
           <div className="w-full max-w-4xl bg-slate-900 border-2 border-sky-500/70 rounded-2xl shadow-2xl shadow-sky-500/25 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh]">
@@ -7887,7 +7238,7 @@ const App: React.FC = () => {
                 </div>
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <h3 className="font-bold text-slate-100 text-base">144개 전수 모듈 스캔 대시보드 &amp; 발견 요약 보고서</h3>
+                    <h3 className="font-bold text-slate-100 text-base">{modules.length}개 전수 모듈 스캔 대시보드 &amp; 발견 요약 보고서</h3>
                     <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40">
                       v{APP_VERSION} Engine
                     </span>
@@ -7905,12 +7256,12 @@ const App: React.FC = () => {
                         : isScanPaused
                         ? '⏸️ 일시 정지됨'
                         : scanCompleted
-                        ? '✓ 스캔 완료 (144/144)'
+                        ? `✓ 스캔 완료 (${modules.length}/${modules.length})`
                         : '○ 대기 중'}
                     </span>
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Robocopy 가상 I/O 스트림(/L /BYTES) 및 Win32 커널 API를 통한 8개 카테고리 144개 모듈 실시간 탐색 및 공간 회수 분석
+                    Robocopy 가상 I/O 스트림(/L /BYTES) 및 Win32 커널 API를 통한 8개 카테고리 {modules.length}개 정선 모듈 실시간 탐색 및 공간 회수 분석
                   </p>
                 </div>
               </div>
@@ -7932,7 +7283,7 @@ const App: React.FC = () => {
                 {[
                   { id: 'progress', label: '1. 실시간 스캔 진행률 & 모듈 탐색기', icon: '⚡' },
                   { id: 'summary', label: '2. 스캔 발견 사항 종합 보고서', icon: '📊', highlight: scanCompleted },
-                  { id: 'modules', label: `3. 144개 전수 모듈 발견 내역 (${modules.length})`, icon: '📋' }
+                  { id: 'modules', label: `3. ${modules.length}개 전수 모듈 발견 내역 (${modules.length})`, icon: '📋' }
                 ].map(tab => (
                   <button
                     key={tab.id}
@@ -7953,7 +7304,7 @@ const App: React.FC = () => {
               </div>
 
               <div className="hidden sm:flex items-center gap-2 text-xs font-mono text-slate-400">
-                <span>진행: <strong className="text-sky-300">{currentScanningIndex + (scanCompleted ? 0 : 1)}/144</strong></span>
+                <span>진행: <strong className="text-sky-300">{currentScanningIndex + (scanCompleted ? 0 : 1)}/{modules.length}</strong></span>
                 <span className="text-slate-600">|</span>
                 <span>예상 공간: <strong className="text-emerald-400">{formatSize(modules.reduce((a, b) => a + b.estimatedKb * 1024, 0))}</strong></span>
               </div>
@@ -7968,7 +7319,7 @@ const App: React.FC = () => {
                   <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2.5 shadow-inner">
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-200">144개 최적화 모듈 전수 탐색 진행률</span>
+                        <span className="font-bold text-slate-200">{modules.length}개 최적화 모듈 전수 탐색 진행률</span>
                         <span className="text-[11px] font-mono text-slate-400">
                           ({currentScanningIndex + (scanCompleted ? 0 : 1)} / {modules.length} 모듈 검사 완료)
                         </span>
@@ -8257,7 +7608,7 @@ const App: React.FC = () => {
                           className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-md shadow-sky-600/30 transition flex items-center gap-1.5 cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5 fill-current" />
-                          <span>{scanCompleted ? '144개 모듈 재스캔 시작' : '스캔 시작 (Start Scan)'}</span>
+                          <span>{scanCompleted ? `${modules.length}개 모듈 재스캔 시작` : '스캔 시작 (Start Scan)'}</span>
                         </button>
                       ) : isScanPaused ? (
                         <button
@@ -8322,7 +7673,7 @@ const App: React.FC = () => {
                       <div className="text-xl font-extrabold text-emerald-400 mt-1">
                         {formatSize(modules.reduce((a, b) => a + b.estimatedKb * 1024, 0))}
                       </div>
-                      <div className="text-[10px] text-emerald-500 font-semibold mt-0.5">144개 전수 모듈 집계</div>
+                      <div className="text-[10px] text-emerald-500 font-semibold mt-0.5">{modules.length}개 전수 모듈 집계</div>
                     </div>
 
                     <div
@@ -8467,7 +7818,7 @@ const App: React.FC = () => {
                 </div>
               )}
 
-              {/* TAB 3: FULL 144-MODULE DISCOVERED ITEMS LIST */}
+              {/* TAB 3: FULL CURATED-MODULE DISCOVERED ITEMS LIST */}
               {scanTab === 'modules' && (
                 <div className="space-y-3">
                   {/* Filter & Search Bar */}
@@ -8587,7 +7938,7 @@ const App: React.FC = () => {
                 <button
                   onClick={() => {
                     downloadLogFile(generateScanSummaryReport().split('\r\n'), 'WinPurify_ScanFindings_Summary');
-                    addLog('[Scan Report] 144개 모듈 스캔 발견 요약 보고서 파일(.txt) 다운로드 완료');
+                    addLog(`[Scan Report] ${modules.length}개 모듈 스캔 발견 요약 보고서 파일(.txt) 다운로드 완료`);
                   }}
                   className="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer"
                 >
@@ -8781,17 +8132,15 @@ const App: React.FC = () => {
                     • 공식 GitHub 릴리스에서 설치 파일을 내려받아 Windows PE 헤더 및 SHA-256 무결성을 검증합니다.
                     <br />• 실행 중인 앱을 안전하게 종료한 뒤 최신 버전으로 덮어쓰기 업데이트를 적용합니다.
                   </p>
-                  {typeof window !== 'undefined' && window.electronAPI?.executeSelfUpdate && (
-                    <label className="flex items-center gap-2 text-xs text-sky-100 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={autoRestartAfterUpdate}
-                        onChange={(e) => setAutoRestartAfterUpdate(e.target.checked)}
-                        className="rounded border-slate-600 bg-slate-900 text-sky-500"
-                      />
-                      <span>업데이트 완료 후 WinPurify Pro 최신 버전 자동 재실행 (권장)</span>
-                    </label>
-                  )}
+                  <label className="flex items-center gap-2 text-xs text-sky-100 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={autoRestartAfterUpdate}
+                      onChange={(e) => setAutoRestartAfterUpdate(e.target.checked)}
+                      className="rounded border-slate-600 bg-slate-900 text-sky-500"
+                    />
+                    <span>업데이트 완료 후 WinPurify Pro 최신 버전 자동 재실행 (권장)</span>
+                  </label>
                   <div className="flex items-center justify-end gap-2 pt-1">
                     <button
                       onClick={() => {

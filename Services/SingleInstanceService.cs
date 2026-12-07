@@ -76,34 +76,25 @@ namespace WinPurifyPro.Services
             }
             catch { }
 
-            // 2. 프로세스 목록 확인 (WinPurifyCommander.exe 또는 WinPurifyPro.exe --commander)
+            // 2. 프로세스 목록 확인 (WinPurifyPro.exe --commander)
             try
             {
                 int currentPid = Process.GetCurrentProcess().Id;
-                var procs = Process.GetProcesses();
+                var procs = Process.GetProcessesByName("WinPurifyPro");
                 foreach (var proc in procs)
                 {
                     try
                     {
                         if (proc.Id == currentPid) continue;
 
-                        string pName = proc.ProcessName;
-                        if (string.Equals(pName, "WinPurifyCommander", StringComparison.OrdinalIgnoreCase))
+                        if (proc.MainWindowHandle != IntPtr.Zero)
                         {
-                            return true;
-                        }
-
-                        if (string.Equals(pName, "WinPurifyPro", StringComparison.OrdinalIgnoreCase))
-                        {
-                            if (proc.MainWindowHandle != IntPtr.Zero)
+                            string title = proc.MainWindowTitle;
+                            if (!string.IsNullOrEmpty(title) &&
+                                (title.Contains("Central Commander", StringComparison.OrdinalIgnoreCase) ||
+                                 title.Contains("Commander Console", StringComparison.OrdinalIgnoreCase)))
                             {
-                                string title = proc.MainWindowTitle;
-                                if (!string.IsNullOrEmpty(title) &&
-                                    (title.Contains("Central Commander", StringComparison.OrdinalIgnoreCase) ||
-                                     title.Contains("Commander Console", StringComparison.OrdinalIgnoreCase)))
-                                {
-                                    return true;
-                                }
+                                return true;
                             }
                         }
                     }
@@ -180,7 +171,7 @@ namespace WinPurifyPro.Services
             }
             catch { }
 
-            return ActivateWindowByProcessName("WinPurifyCommander", "Central Commander");
+            return ActivateWindowByProcessName("WinPurifyPro", "Central Commander");
         }
 
         /// <summary>

@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Security.Principal;
 using System.Threading.Tasks;
+using WinPurifyPro.Models;
 
 namespace WinPurifyPro.Services
 {
@@ -50,9 +52,10 @@ namespace WinPurifyPro.Services
                 {
                     if (NativeEngineService.IsNativeCoreAvailable())
                     {
-                        int hash = NativeEngineService.VerifyModuleRegistryKey("SYS_HEALTH_CHECK");
-                        nativeOk = (hash != 0);
-                        nativeDetail = nativeOk ? $"PurifyEngineCore.dll 정상 연결 (C-Linkage Hash: 0x{hash:X})" : "네이티브 함수 호출 반환값 비정상";
+                        nativeOk = NativeEngineService.TryQueryFleetHealth(out _, out _, out _, out _, out int procCount);
+                        nativeDetail = nativeOk
+                            ? $"PurifyEngineCore.dll 정상 연결 (커널 상태 점검 활성 프로세스: {procCount}개)"
+                            : "PurifyEngineCore.dll 로드 완료 (상태 쿼리 반환값 비정상)";
                     }
                     else
                     {
@@ -121,16 +124,26 @@ namespace WinPurifyPro.Services
                     Severity = safepointOk ? "Info" : "Error"
                 });
 
-                // 5. Check 144 (143 Standard + 1 Forensic Special) Module Database Integrity
+                // 5. Check Core Manifest Module Database Integrity
                 var tasks = TaskDataSeeder.GetAllTasks();
                 int count = tasks?.Count ?? 0;
-                bool dataOk = (tasks != null && count >= 143);
+                bool dataOk = (tasks != null && count >= 40);
+                string breakdown = tasks == null
+                    ? "0"
+                    : $"개인정보: {tasks.Count(t => t.Category == TaskCategory.Privacy)}, " +
+                      $"브라우저: {tasks.Count(t => t.Category == TaskCategory.Browser)}, " +
+                      $"보안: {tasks.Count(t => t.Category == TaskCategory.Security)}, " +
+                      $"레지스트리: {tasks.Count(t => t.Category == TaskCategory.Registry)}, " +
+                      $"업데이트: {tasks.Count(t => t.Category == TaskCategory.Update)}, " +
+                      $"시스템: {tasks.Count(t => t.Category == TaskCategory.System)}, " +
+                      $"저장공간: {tasks.Count(t => t.Category == TaskCategory.Storage)}, " +
+                      $"특수기능: {tasks.Count(t => t.Category == TaskCategory.Special)}";
                 results.Add(new DiagnosticCheckItem
                 {
-                    Title = $"{count}개 최적화 모듈 데이터셋 무결성 (143 표준 + 특수 기능)",
+                    Title = $"{count}개 핵심 정화 모듈 데이터셋 무결성",
                     Description = "8개 전체 카테고리 및 Failover 파이프라인 매핑 정합성",
                     Passed = dataOk,
-                    ResultDetail = dataOk ? $"{count}개 전수 모듈 데이터 매핑 완결 (개인정보: 27, 브라우저: 21, 보안: 10, 레지스트리: 15, 업데이트: 15, 시스템: 15, 저장공간: 29, 특수기능: 12)" : $"모듈 데이터 개수 불일치 ({count}/143)",
+                    ResultDetail = dataOk ? $"{count}개 검증 모듈 매핑 완결 ({breakdown})" : $"모듈 데이터 개수 부족 ({count}/40+)",
                     Severity = dataOk ? "Info" : "Error"
                 });
 

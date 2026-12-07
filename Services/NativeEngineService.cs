@@ -7,13 +7,13 @@ using System.Text;
 namespace WinPurifyPro.Services
 {
     /// <summary>
-    /// PurifyEngineCore.dll 순수 C++ 네이티브 엔진 P/Invoke 바인딩 및 고성능 래퍼 서비스
-    /// 5대 네이티브 엔진:
-    /// 1. 실시간 파일 잠금 해제 및 강제 소거 엔진 (Lock Hunter & Force Deleter)
+    /// PurifyEngineCore.dll 순수 C++ 네이티브 엔진 P/Invoke 바인딩 및 경량 래퍼 서비스
+    /// 핵심 네이티브 엔진:
+    /// 1. 실시간 파일 잠금 해제 및 강제 소거 엔진 (Restart Manager Lock Hunter)
     /// 2. C++ VSS / Native System Restore Point & Registry Hive Snapshot
-    /// 3. 초저지연 게임/작업 가속 커널 튜너 (Kernel MMCSS, Memory Priority, Power Throttling)
-    /// 4. 딥 MFT / 커널 캐시 고속 볼륨 디렉터리 분석기 (Fast Native Scanner)
-    /// 5. 커널 소켓 TCP/IP 네트워크 스택 즉시 최적화기 (Low-Level Winsock & NDIS Optimizer)
+    /// 3. 고속 볼륨 디렉터리 분석기 (Fast Native Scanner)
+    /// 4. 자격 증명(CredEnumerate/Delete) & 세션 토큰 정화
+    /// 5. 하드웨어 WOL / ICMP / CNG HMAC-SHA256 / 플릿 헬스 진단
     /// </summary>
     public static class NativeEngineService
     {
@@ -24,9 +24,6 @@ namespace WinPurifyPro.Services
         // ====================================================================
         // Standard Windows System DLL P/Invoke (Always present on Windows 10/11)
         // ====================================================================
-
-        [DllImport("psapi.dll", SetLastError = true)]
-        private static extern bool EmptyWorkingSet(IntPtr hProcess);
 
         [DllImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache")]
         private static extern bool DnsFlushResolverCache();
@@ -58,13 +55,6 @@ namespace WinPurifyPro.Services
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         public static extern int BackupRegistryHiveNative(int hKeyRootType, string subKeyPath, string destFilePath);
 
-        // [Feature 3] 초저지연 게임/작업 가속 커널 튜너
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-        public static extern int SetKernelGameBoost(int active);
-
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-        public static extern int TuneProcessKernelPriority(uint pid, int profileMode);
-
         // [Feature 4] 딥 MFT / 커널 캐시 고속 볼륨 디렉터리 분석기
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         public static extern int FastScanDirectoryNative(string rootPath, string filterExtension, out long outTotalBytes, out int outCount);
@@ -76,24 +66,12 @@ namespace WinPurifyPro.Services
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern void NativeDeallocate(IntPtr ptr);
 
-        // [Feature 5] 커널 소켓 TCP/IP 네트워크 스택 즉시 최적화기
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-        public static extern int OptimizeNetworkStackNative(int profileType);
-
         // [Feature 6] 계정 자격 증명 & 애플리케이션 세션 토큰 완전 정화 / 강제 로그아웃
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         public static extern int PurifyWindowsCredentialsByFilter(string filterKeyword);
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern int PurifyApplicationSessionTokens(int appType);
-
-        // [Feature 7 - 순수 창작] NT 커널 메모리 Standby List & Modified Pages 정화
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-        public static extern int PurgeSystemStandbyListNative(int purgeType);
-
-        // [Feature 8 - 순수 창작] 초고속 네이티브 디스크 빈 공간 포렌식 0x00 와이퍼
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-        public static extern int NativeZeroWipeFreeSpace(string targetDriveRoot, out long outBytesWiped);
 
         // [Feature 9 - 순수 창작] NTFS ADS Mark-of-the-Web (:Zone.Identifier) 일괄 소거
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
@@ -125,21 +103,8 @@ namespace WinPurifyPro.Services
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern int QuerySystemFleetHealthNative(out uint outCpuUsagePercent, out long outFreeRamBytes, out long outTotalRamBytes, out long outFreeDiskBytes, out int outProcessCount);
 
-        // 기본 레거시 호환 함수군
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-        public static extern int CompressPhysicalRAM();
-
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-        public static extern int SetProcessPriorityTuning(int active);
-
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern int ExecuteQuickMaintenance(int type);
-
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-        public static extern int ExecuteOptimizationTask(string taskId);
-
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-        public static extern int VerifyModuleRegistryKey(string moduleId);
 
         // ====================================================================
         // Safe Managed Wrappers with Automatic Fallback
@@ -264,67 +229,6 @@ namespace WinPurifyPro.Services
         }
 
         /// <summary>
-        /// [Feature 3 래퍼] 초저지연 게임/작업 가속 커널 튜닝 (PurifyEngineCore 미탑재 시 C# Managed 우선순위 튜닝 폴백)
-        /// </summary>
-        public static int TrySetKernelGameBoost(bool active)
-        {
-            if (IsNativeCoreAvailable())
-            {
-                try
-                {
-                    int nativeRes = SetKernelGameBoost(active ? 1 : 0);
-                    if (nativeRes >= 0) return nativeRes;
-                }
-                catch { }
-            }
-
-            // C# Managed Fallback: Process.PriorityClass 기반 게임/백그라운드 우선순위 조정
-            int tunedCount = 0;
-            var highPriorityNames = new[]
-            {
-                "discord", "steam", "valorant", "league of legends",
-                "explorer", "cs2", "overwatch", "fortniteclient-win64-shipping",
-                "apexlegends", "genshinimpact", "minecraft"
-            };
-            var lowPriorityNames = new[]
-            {
-                "searchindexer", "compattelrunner", "microsoftedgeupdate",
-                "googleupdate", "onedrive"
-            };
-
-            try
-            {
-                foreach (var proc in Process.GetProcesses())
-                {
-                    try
-                    {
-                        if (proc.Id <= 4) continue;
-                        string name = proc.ProcessName.ToLowerInvariant();
-                        if (Array.Exists(highPriorityNames, h => h == name))
-                        {
-                            proc.PriorityClass = active ? ProcessPriorityClass.High : ProcessPriorityClass.Normal;
-                            tunedCount++;
-                        }
-                        else if (Array.Exists(lowPriorityNames, l => l == name))
-                        {
-                            proc.PriorityClass = active ? ProcessPriorityClass.Idle : ProcessPriorityClass.Normal;
-                        }
-                    }
-                    catch { }
-                    finally
-                    {
-                        try { proc.Dispose(); } catch { }
-                    }
-                }
-            }
-            catch { }
-
-            return tunedCount;
-        }
-
-        public static int TrySetProcessPriorityTuning(bool active) => TrySetKernelGameBoost(active);
-
-        /// <summary>
         /// [Feature 4 래퍼] 커널 캐시 기반 고속 디렉터리 스캐너
         /// </summary>
         public static bool TryFastScanDirectory(string rootPath, string filterExtension, out long totalBytes, out int fileCount)
@@ -345,101 +249,7 @@ namespace WinPurifyPro.Services
         }
 
         /// <summary>
-        /// [Feature 5 래퍼] 커널 소켓 TCP/IP 네트워크 스택 즉시 최적화 (C# netsh / DnsFlushResolverCache 폴백 포함)
-        /// </summary>
-        public static bool TryOptimizeNetwork(int profileType = 1)
-        {
-            if (IsNativeCoreAvailable())
-            {
-                try
-                {
-                    int res = OptimizeNetworkStackNative(profileType);
-                    if (res == 1) return true;
-                }
-                catch { }
-            }
-
-            // C# Managed Fallback
-            bool anyOk = false;
-            try
-            {
-                if (OperatingSystem.IsWindows())
-                {
-                    if (profileType == 1)
-                    {
-                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "autotuninglevel=normal" }, 2500);
-                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "ecncapability=enabled" }, 2500);
-                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "timestamps=disabled" }, 2500);
-                    }
-                    else if (profileType == 2)
-                    {
-                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "rss=enabled" }, 2500);
-                    }
-                    else
-                    {
-                        anyOk |= RunSilentCli("netsh.exe", new[] { "int", "tcp", "set", "global", "autotuninglevel=normal" }, 2500);
-                    }
-
-                    try { anyOk |= DnsFlushResolverCache(); } catch { }
-                    if (!anyOk)
-                    {
-                        anyOk |= RunSilentCli("ipconfig.exe", new[] { "/flushdns" }, 2500);
-                    }
-                }
-            }
-            catch { }
-
-            return anyOk;
-        }
-
-        /// <summary>
-        /// 물리 RAM Working Set 안전 압축 래퍼 (PurifyEngineCore 미탑재 시 Win32 psapi EmptyWorkingSet 폴백)
-        /// </summary>
-        public static int TryCompressPhysicalRAM()
-        {
-            if (IsNativeCoreAvailable())
-            {
-                try
-                {
-                    int res = CompressPhysicalRAM();
-                    if (res >= 0) return res;
-                }
-                catch { }
-            }
-
-            int trimmed = 0;
-            try
-            {
-                if (OperatingSystem.IsWindows())
-                {
-                    foreach (var proc in Process.GetProcesses())
-                    {
-                        try
-                        {
-                            if (proc.Id <= 4) continue;
-                            if (EmptyWorkingSet(proc.Handle))
-                            {
-                                trimmed++;
-                            }
-                        }
-                        catch { }
-                        finally
-                        {
-                            try { proc.Dispose(); } catch { }
-                        }
-                    }
-                }
-
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-            }
-            catch { }
-
-            return trimmed;
-        }
-
-        /// <summary>
-        /// 고속 유지보수 안전 래퍼 (1: 휴지통 비우기, 2: DNS 플러시, 3: Temp 정리, 4: RAM 압축)
+        /// 고속 유지보수 안전 래퍼 (1: 휴지통 비우기, 2: DNS 플러시, 3: Temp 정리)
         /// </summary>
         public static int TryExecuteQuickMaintenance(int type)
         {
@@ -485,9 +295,6 @@ namespace WinPurifyPro.Services
                         }
                         return 1;
 
-                    case 4:
-                        return TryCompressPhysicalRAM();
-
                     default:
                         return -1;
                 }
@@ -524,42 +331,6 @@ namespace WinPurifyPro.Services
             try
             {
                 int res = PurifyApplicationSessionTokens(appType);
-                return (res == 1);
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// [Feature 7 래퍼] NT 커널 시스템 콜 직결 대기 메모리(Standby List) 완전 정화
-        /// purgeType: 1 = Standby List, 2 = Empty Working Sets, 3 = Flush Modified, 4 = All Combined
-        /// </summary>
-        public static bool TryPurgeStandbyList(int purgeType = 4)
-        {
-            if (!IsNativeCoreAvailable()) return false;
-            try
-            {
-                int res = PurgeSystemStandbyListNative(purgeType);
-                return (res > 0);
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// [Feature 8 래퍼] 네이티브 초고속 디스크 빈 공간 0x00 포렌식 와이퍼
-        /// </summary>
-        public static bool TryNativeZeroWipe(string targetDriveRoot, out long bytesWiped)
-        {
-            bytesWiped = 0;
-            if (!IsNativeCoreAvailable()) return false;
-            try
-            {
-                int res = NativeZeroWipeFreeSpace(targetDriveRoot, out bytesWiped);
                 return (res == 1);
             }
             catch

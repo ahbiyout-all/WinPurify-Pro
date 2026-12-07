@@ -22,7 +22,7 @@ namespace WinPurifyPro.ViewModels
         public string ProcessInstanceId => AppEnvironment.ProcessInstanceId;
 
         public string WindowTitle => $"WinPurify Pro v{AppVersion} - Clean Handover & Fresh Environment Suite";
-        public string AppHeaderSubtitle => $"v{AppVersion} 이전 사용자·앱 세션 완전 초기화 ({ProcessInstanceId})";
+        public string AppHeaderSubtitle => $"v{AppVersion} 클린 환경 초기화 ({ProcessInstanceId})";
 
         public ObservableCollection<OptimizationTask> AllTasks { get; set; } = new();
         public ObservableCollection<OptimizationTask> FilteredTasks { get; set; } = new();
@@ -810,14 +810,14 @@ namespace WinPurifyPro.ViewModels
 
         public string ScheduleTimeFormatted => $"{ScheduleHour:D2}:{ScheduleMinute:D2}";
 
-        private string _scheduleProfile = "safe"; // "all", "safe", "deep", "gaming", "privacy", "custom"
+        private string _scheduleProfile = "safe"; // "all", "safe", "deep", "performance", "privacy", "custom"
         public string ScheduleProfile
         {
             get => _scheduleProfile;
             set { if (_scheduleProfile != value) { _scheduleProfile = value; OnPropertyChanged(); } }
         }
 
-        private bool _scheduleAutoTrimRam = true;
+        private bool _scheduleAutoTrimRam = false;
         public bool ScheduleAutoTrimRam
         {
             get => _scheduleAutoTrimRam;
@@ -882,7 +882,6 @@ namespace WinPurifyPro.ViewModels
         public int SpecialSubCategoryCountAccount => AllTasks.Count(t => t.Category == TaskCategory.Special && string.Equals(t.SubCategory, "Account", StringComparison.OrdinalIgnoreCase));
         public int SpecialSubCategoryCountFactoryReset => AllTasks.Count(t => t.Category == TaskCategory.Special && string.Equals(t.SubCategory, "FactoryReset", StringComparison.OrdinalIgnoreCase));
         public int SpecialSubCategoryCountProfile => AllTasks.Count(t => t.Category == TaskCategory.Special && string.Equals(t.SubCategory, "Profile", StringComparison.OrdinalIgnoreCase));
-        public int SpecialSubCategoryCountForensics => AllTasks.Count(t => t.Category == TaskCategory.Special && string.Equals(t.SubCategory, "Forensics", StringComparison.OrdinalIgnoreCase));
 
         private string _searchQuery = string.Empty;
         public string SearchQuery
@@ -955,13 +954,21 @@ namespace WinPurifyPro.ViewModels
 
         public int SelectedCount => AllTasks.Count(t => t.IsSelected);
         public int TotalTasksCount => AllTasks.Count;
+        public int AllTasksCount => AllTasks.Count;
+        public int PrivacyTasksCount => AllTasks.Count(t => t.Category == TaskCategory.Privacy);
+        public int BrowserTasksCount => AllTasks.Count(t => t.Category == TaskCategory.Browser);
+        public int SecurityTasksCount => AllTasks.Count(t => t.Category == TaskCategory.Security);
+        public int RegistryTasksCount => AllTasks.Count(t => t.Category == TaskCategory.Registry);
+        public int UpdateTasksCount => AllTasks.Count(t => t.Category == TaskCategory.Update);
+        public int SystemTasksCount => AllTasks.Count(t => t.Category == TaskCategory.System);
+        public int StorageTasksCount => AllTasks.Count(t => t.Category == TaskCategory.Storage);
+        public int SpecialTasksCount => AllTasks.Count(t => t.Category == TaskCategory.Special);
 
         // Commands
         public ICommand ScanAllCommand { get; }
         public ICommand OptimizeSelectedCommand { get; }
         public ICommand RollbackSafepointCommand { get; }
-        public ICommand CompressRamCommand { get; }
-        public ICommand GameBoostCommand { get; }
+        public ICommand QuickMaintenanceCommand { get; }
         public ICommand RunDiagnosticsCommand { get; }
         public ICommand ToggleScheduleCommand { get; }
         public ICommand OpenScheduleModalCommand { get; }
@@ -978,7 +985,7 @@ namespace WinPurifyPro.ViewModels
         public ICommand DeselectAllCommand { get; }
         public ICommand SelectSafePresetCommand { get; }
         public ICommand SelectDeepPresetCommand { get; }
-        public ICommand SelectGamingPresetCommand { get; }
+        public ICommand SelectPerformancePresetCommand { get; }
         public ICommand SelectPrivacyPresetCommand { get; }
         public ICommand SelectZeroTracePresetCommand { get; }
         public ICommand FilterCategoryCommand { get; }
@@ -989,8 +996,7 @@ namespace WinPurifyPro.ViewModels
             ScanAllCommand = new RelayCommand(async _ => await ScanAllAsync(), _ => !IsBusy);
             OptimizeSelectedCommand = new RelayCommand(async _ => await OptimizeSelectedAsync(), _ => !IsBusy && SelectedCount > 0);
             RollbackSafepointCommand = new RelayCommand(async _ => await RollbackSafepointAsync(), _ => !IsBusy && HasSafepoint);
-            CompressRamCommand = new RelayCommand(async _ => await CompressRamAsync(), _ => !IsBusy);
-            GameBoostCommand = new RelayCommand(async _ => await ApplyGameBoostAsync(), _ => !IsBusy);
+            QuickMaintenanceCommand = new RelayCommand(async _ => await RunQuickMaintenanceAsync(), _ => !IsBusy);
             RunDiagnosticsCommand = new RelayCommand(async _ => await RunDiagnosticsAsync(), _ => !IsBusy);
             ToggleScheduleCommand = new RelayCommand(_ => OpenScheduleModal());
             OpenScheduleModalCommand = new RelayCommand(_ => OpenScheduleModal());
@@ -1112,7 +1118,7 @@ namespace WinPurifyPro.ViewModels
             DeselectAllCommand = new RelayCommand(_ => SetSelection(false));
             SelectSafePresetCommand = new RelayCommand(_ => ApplyPreset(RiskLevel.Safe));
             SelectDeepPresetCommand = new RelayCommand(_ => ApplyPreset(RiskLevel.Deep));
-            SelectGamingPresetCommand = new RelayCommand(_ => ApplyGamingProfile());
+            SelectPerformancePresetCommand = new RelayCommand(_ => ApplyPerformanceProfile());
             SelectPrivacyPresetCommand = new RelayCommand(_ => ApplyPrivacyProfile());
             SelectZeroTracePresetCommand = new RelayCommand(_ => ApplyZeroTraceProfile());
             FilterCategoryCommand = new RelayCommand(cat =>

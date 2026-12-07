@@ -130,9 +130,9 @@ namespace WinPurifyPro.Services
 
             try
             {
-                // 2. RemoteAgentService 에이전트 시작 (TCP 9870 / UDP 9871)
+                // 2. RemoteAgentService 에이전트 시작 (TLS 9874 / UDP 9871)
                 RemoteAgentService.Instance.StartAgent(
-                    RemoteAgentService.DefaultHttpPort,
+                    RemoteAgentService.DefaultTlsPort,
                     RemoteAgentService.DefaultDiscoveryPort);
 
                 // 3. SERVICE_RUNNING 보고

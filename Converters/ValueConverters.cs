@@ -321,7 +321,6 @@ namespace WinPurifyPro.Converters
                     "Account" => new SolidColorBrush(Color.FromRgb(136, 19, 55)),     // Rose-900 (#881337)
                     "FactoryReset" => new SolidColorBrush(Color.FromRgb(127, 29, 29)),// Red-900 (#7F1D1D)
                     "Profile" => new SolidColorBrush(Color.FromRgb(88, 28, 135)),     // Purple-900 (#581C87)
-                    "Forensics" => new SolidColorBrush(Color.FromRgb(30, 41, 59)),    // Slate-800 (#1E293B)
                     _ => new SolidColorBrush(Color.FromRgb(76, 29, 149))              // Purple-900 (#4C1D95) - All
                 };
             }
@@ -346,7 +345,6 @@ namespace WinPurifyPro.Converters
                     "Account" => new SolidColorBrush(Color.FromRgb(254, 205, 211)),      // Rose-200
                     "FactoryReset" => new SolidColorBrush(Color.FromRgb(254, 202, 202)), // Red-200
                     "Profile" => new SolidColorBrush(Color.FromRgb(233, 213, 255)),      // Purple-200
-                    "Forensics" => new SolidColorBrush(Color.FromRgb(241, 245, 249)),    // Slate-100
                     _ => new SolidColorBrush(Color.FromRgb(245, 208, 254))               // Fuchsia-200
                 };
             }
@@ -371,7 +369,6 @@ namespace WinPurifyPro.Converters
                     "Account" => new SolidColorBrush(Color.FromRgb(244, 63, 94)),      // Rose-500
                     "FactoryReset" => new SolidColorBrush(Color.FromRgb(239, 68, 68)), // Red-500
                     "Profile" => new SolidColorBrush(Color.FromRgb(168, 85, 247)),     // Purple-500
-                    "Forensics" => new SolidColorBrush(Color.FromRgb(100, 116, 139)),  // Slate-500
                     _ => new SolidColorBrush(Color.FromRgb(192, 38, 211))              // Fuchsia-600
                 };
             }

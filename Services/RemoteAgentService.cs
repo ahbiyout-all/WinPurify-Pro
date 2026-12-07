@@ -17,21 +17,18 @@ using WinPurifyPro.Models;
 namespace WinPurifyPro.Services
 {
     /// <summary>
-    /// 대상 PC에서 실행되는 백그라운드 관리 에이전트 서비스
+    /// 대상 PC에서 실행되는 선택적(Opt-In) 백그라운드 관리 에이전트 서비스
     /// - TCP 9874 TLS 1.2/1.3 암호화 HTTPS 수신기 (Zero-Config ECDSA 자체 서명 인증서)
-    /// - TCP 9870 호환 REST 엔드포인트 (Challenge/PIN 핸드셰이크)
     /// - UDP 9871 포트 자동 브로드캐스트 탐색 응답 (TLS 지문/포트 광고 포함)
-    /// - Win32 DPAPI 클러스터 키 금고 + 평문 SecretKey 폴백 전면 차단
+    /// - Win32 DPAPI 클러스터 키 금고 + 평문 통신(HTTP 9870) 전면 폐기
     /// </summary>
     public class RemoteAgentService : IDisposable
     {
         public static RemoteAgentService Instance { get; } = new RemoteAgentService();
 
-        public const int DefaultHttpPort = 9870;
         public const int DefaultDiscoveryPort = 9871;
         public const int DefaultTlsPort = 9874;
 
-        private HttpListener? _httpListener;
         private RemoteTlsServer? _tlsServer;
         private UdpClient? _udpDiscoveryListener;
         private CancellationTokenSource? _cts;
@@ -71,7 +68,7 @@ namespace WinPurifyPro.Services
 
         private RemoteAgentService() { }
 
-        public void StartAgent(int httpPort = DefaultHttpPort, int udpPort = DefaultDiscoveryPort)
+        public void StartAgent(int tlsPort = DefaultTlsPort, int udpPort = DefaultDiscoveryPort)
         {
             if (_isRunning) return;
 
@@ -83,11 +80,8 @@ namespace WinPurifyPro.Services
 
             try
             {
-                // Initialize DPAPI key & TLS cert up front
                 _ = ClusterSecretKey;
-                int tlsPort = httpPort + 4; // 9870 -> 9874
                 ActiveTlsPort = tlsPort;
-
                 _cts = new CancellationTokenSource();
 
                 // 0. Embedded Zero-Config TLS 1.3 Server (TCP 9874)
@@ -104,72 +98,15 @@ namespace WinPurifyPro.Services
                     LogOccurred?.Invoke($"[RemoteAgent 경고] TLS 서버 시작 실패 (TCP:{tlsPort}): {tlsEx.Message}");
                 }
 
-                // 1. HTTP Listener (TCP 9870 - legacy discovery / challenge channel)
-                bool httpStarted = false;
-                try
+                if (!tlsStarted)
                 {
-                    _httpListener = new HttpListener();
-                    _httpListener.Prefixes.Add($"http://*:{httpPort}/");
-                    _httpListener.Start();
-                    httpStarted = true;
-                }
-                catch
-                {
-                    try { _httpListener?.Close(); } catch { }
-                    _httpListener = null;
-                }
-
-                if (!httpStarted)
-                {
-                    try
-                    {
-                        _httpListener = new HttpListener();
-                        _httpListener.Prefixes.Add($"http://+:{httpPort}/");
-                        _httpListener.Start();
-                        httpStarted = true;
-                    }
-                    catch
-                    {
-                        try { _httpListener?.Close(); } catch { }
-                        _httpListener = null;
-                    }
-                }
-
-                if (!httpStarted)
-                {
-                    try
-                    {
-                        _httpListener = new HttpListener();
-                        _httpListener.Prefixes.Add($"http://localhost:{httpPort}/");
-                        _httpListener.Prefixes.Add($"http://127.0.0.1:{httpPort}/");
-                        string localLan = GetBestLocalIPv4Address();
-                        if (!string.IsNullOrEmpty(localLan) && localLan != "127.0.0.1")
-                        {
-                            try { _httpListener.Prefixes.Add($"http://{localLan}:{httpPort}/"); } catch { }
-                        }
-                        _httpListener.Start();
-                        httpStarted = true;
-                    }
-                    catch
-                    {
-                        try { _httpListener?.Close(); } catch { }
-                        _httpListener = null;
-                    }
-                }
-
-                if (!httpStarted && !tlsStarted)
-                {
-                    LogOccurred?.Invoke($"[RemoteAgent 동시 실행] 로컬 에이전트 포트(TCP:{httpPort}/TLS:{tlsPort})가 이미 활성화되어 있습니다.");
-                    _isRunning = true;
+                    LogOccurred?.Invoke($"[RemoteAgent 중단] TLS 에이전트 포트(TCP:{tlsPort})를 열 수 없습니다.");
+                    _cts.Dispose();
+                    _cts = null;
                     return;
                 }
 
-                if (httpStarted && _httpListener != null)
-                {
-                    _ = Task.Run(() => ProcessHttpRequestsAsync(_cts.Token));
-                }
-
-                // 2. UDP Discovery Listener (UDP 9871 with SO_REUSEADDR)
+                // 1. UDP Discovery Listener (UDP 9871 with SO_REUSEADDR)
                 try
                 {
                     var udpSocket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
@@ -186,9 +123,9 @@ namespace WinPurifyPro.Services
                 _isRunning = true;
                 string thumbShort = ClusterSecurityVault.GetLocalTlsThumbprint();
                 if (thumbShort.Length > 12) thumbShort = thumbShort.Substring(0, 12);
-                LogOccurred?.Invoke($"[RemoteAgent] 보안 원격 에이전트 가동 완료 (TLS:{tlsPort} [{thumbShort}], HTTP:{httpPort}, UDP:{udpPort}, DPAPI 금고 활성)");
+                LogOccurred?.Invoke($"[RemoteAgent] 보안 원격 에이전트 가동 완료 (TLS:{tlsPort} [{thumbShort}], UDP:{udpPort}, DPAPI 금고 활성)");
 
-                FirewallService.EnsureRemotePortsFirewallRulesAsync(httpPort, udpPort, tlsPort);
+                FirewallService.EnsureRemotePortsFirewallRulesAsync(udpPort, tlsPort);
             }
             catch (Exception ex)
             {
@@ -207,8 +144,6 @@ namespace WinPurifyPro.Services
                 _tlsServer?.Stop();
                 _tlsServer?.Dispose();
                 _tlsServer = null;
-                _httpListener?.Stop();
-                _httpListener?.Close();
                 _udpDiscoveryListener?.Close();
             }
             catch { }
@@ -232,8 +167,8 @@ namespace WinPurifyPro.Services
                     {
                         string bestLocalIp = GetBestLocalIPv4Address();
                         string thumbprint = ClusterSecurityVault.GetLocalTlsThumbprint();
-                        int advertisedTls = IsTlsActive ? ActiveTlsPort : 0;
-                        string response = $"WINPURIFY_DISCOVER_PONG|{Environment.MachineName}|{DefaultHttpPort}|{Environment.OSVersion}|ONLINE|{bestLocalIp}|{advertisedTls}|{thumbprint}";
+                        int advertisedTls = IsTlsActive ? ActiveTlsPort : DefaultTlsPort;
+                        string response = $"WINPURIFY_DISCOVER_PONG|{Environment.MachineName}|{advertisedTls}|{Environment.OSVersion}|ONLINE|{bestLocalIp}|{advertisedTls}|{thumbprint}";
                         byte[] respBytes = Encoding.UTF8.GetBytes(response);
                         await _udpDiscoveryListener.SendAsync(respBytes, respBytes.Length, result.RemoteEndPoint);
                         LogOccurred?.Invoke($"[RemoteAgent] 콘솔({result.RemoteEndPoint.Address}) 탐색 응답 (IP: {bestLocalIp}, TLS: {advertisedTls})");
@@ -319,104 +254,6 @@ namespace WinPurifyPro.Services
             if (nic.NetworkInterfaceType == NetworkInterfaceType.Ethernet) return 100;
             if (nic.NetworkInterfaceType == NetworkInterfaceType.Wireless80211) return 90;
             return 50;
-        }
-
-        private async Task ProcessHttpRequestsAsync(CancellationToken token)
-        {
-            while (!token.IsCancellationRequested && _httpListener != null && _httpListener.IsListening)
-            {
-                try
-                {
-                    var context = await _httpListener.GetContextAsync();
-                    _ = Task.Run(() => HandleContextAsync(context), token);
-                }
-                catch (HttpListenerException) { break; }
-                catch (OperationCanceledException) { break; }
-                catch (Exception ex)
-                {
-                    if (token.IsCancellationRequested) break;
-                    Debug.WriteLine($"[RemoteAgent] HTTP Accept Error: {ex.Message}");
-                }
-            }
-        }
-
-        private async Task HandleContextAsync(HttpListenerContext context)
-        {
-            var req = context.Request;
-            var resp = context.Response;
-
-            string? origin = req.Headers["Origin"];
-            if (RemoteAuthValidator.IsAllowedLoopbackOrigin(origin))
-            {
-                resp.AddHeader("Access-Control-Allow-Origin", origin!.Trim());
-            }
-            resp.AddHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-            resp.AddHeader("Access-Control-Allow-Headers", "Content-Type, X-WinPurify-Signature, X-WinPurify-Timestamp, X-WinPurify-Nonce, X-WinPurify-Challenge-Nonce, X-WinPurify-Challenge-Signature");
-            resp.AddHeader("X-Content-Type-Options", "nosniff");
-            resp.AddHeader("X-Frame-Options", "DENY");
-
-            if (req.HttpMethod == "OPTIONS")
-            {
-                resp.StatusCode = 200;
-                resp.Close();
-                return;
-            }
-
-            IPAddress clientAddr = req.RemoteEndPoint.Address;
-            if (clientAddr.IsIPv4MappedToIPv6) clientAddr = clientAddr.MapToIPv4();
-            string clientIp = clientAddr.ToString();
-
-            string path = req.Url?.AbsolutePath.TrimEnd('/').ToLowerInvariant() ?? "";
-            const int MaxBodyBytes = 2 * 1024 * 1024;
-            string body = string.Empty;
-            if (req.HasEntityBody)
-            {
-                if (req.ContentLength64 > MaxBodyBytes)
-                {
-                    byte[] tooLargeBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { success = false, error = "Payload Too Large (max 2MB)" }));
-                    resp.StatusCode = 413;
-                    resp.ContentType = "application/json; charset=utf-8";
-                    resp.ContentLength64 = tooLargeBytes.Length;
-                    await resp.OutputStream.WriteAsync(tooLargeBytes, 0, tooLargeBytes.Length);
-                    resp.Close();
-                    return;
-                }
-
-                using var ms = new MemoryStream();
-                byte[] buf = new byte[8192];
-                int read;
-                while ((read = await req.InputStream.ReadAsync(buf, 0, buf.Length)) > 0)
-                {
-                    if (ms.Length + read > MaxBodyBytes)
-                    {
-                        byte[] tooLargeBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { success = false, error = "Payload Too Large (max 2MB)" }));
-                        resp.StatusCode = 413;
-                        resp.ContentType = "application/json; charset=utf-8";
-                        resp.ContentLength64 = tooLargeBytes.Length;
-                        await resp.OutputStream.WriteAsync(tooLargeBytes, 0, tooLargeBytes.Length);
-                        resp.Close();
-                        return;
-                    }
-                    ms.Write(buf, 0, read);
-                }
-
-                Encoding enc = req.ContentEncoding ?? Encoding.UTF8;
-                body = enc.GetString(ms.ToArray());
-            }
-
-            var dispatchResp = await HandleApiRequestAsync(req.HttpMethod, path, req.Headers, body, clientIp, isTls: false);
-
-            resp.StatusCode = dispatchResp.StatusCode;
-            foreach (var kv in dispatchResp.ExtraHeaders)
-            {
-                resp.Headers.Add(kv.Key, kv.Value);
-            }
-
-            byte[] bytes = Encoding.UTF8.GetBytes(dispatchResp.JsonBody);
-            resp.ContentType = "application/json; charset=utf-8";
-            resp.ContentLength64 = bytes.Length;
-            await resp.OutputStream.WriteAsync(bytes, 0, bytes.Length);
-            resp.Close();
         }
 
         public async Task<ApiDispatchResponse> HandleApiRequestAsync(
@@ -559,13 +396,13 @@ namespace WinPurifyPro.Services
                             Message = $"[{authResult.ErrorPoint}] {authResult.FailureReason}",
                             ExecutionDetails = authResult.ExecutionDetails,
                             ExecutionTimeMs = 0,
-                            TransportProtocol = isTls ? "TLS 1.3/HTTPS" : "HTTP (Legacy)"
+                            TransportProtocol = "TLS 1.3/HTTPS"
                         });
                         return resp;
                     }
 
                     var result = await ExecuteBatchCommandAsync(path, batchReq!, clientIp);
-                    result.TransportProtocol = isTls ? "TLS 1.3/HTTPS" : "HTTP (Legacy)";
+                    result.TransportProtocol = "TLS 1.3/HTTPS";
                     resp.StatusCode = 200;
                     resp.JsonBody = JsonSerializer.Serialize(result);
                     return resp;
@@ -598,7 +435,7 @@ namespace WinPurifyPro.Services
                 TlsPort = ActiveTlsPort,
                 TlsSupported = IsTlsActive,
                 TlsThumbprint = ClusterSecurityVault.GetLocalTlsThumbprint(),
-                SecurityMode = IsTlsActive ? "TLS 1.3 + HMAC-SHA256" : "HMAC-SHA256 (HTTP)"
+                SecurityMode = IsTlsActive ? "TLS 1.3 + HMAC-SHA256" : "Offline"
             };
 
             try
@@ -637,11 +474,9 @@ namespace WinPurifyPro.Services
             string cmdType = req.CommandType;
             if (string.IsNullOrEmpty(cmdType))
             {
-                if (path.EndsWith("/ram-clean")) cmdType = "RamTrim";
-                else if (path.EndsWith("/restore-point")) cmdType = "CreateRestorePoint";
+                if (path.EndsWith("/restore-point")) cmdType = "CreateRestorePoint";
                 else if (path.EndsWith("/quick-maintenance")) cmdType = "QuickMaintenance";
                 else if (path.EndsWith("/dns-flush")) cmdType = "FlushDns";
-                else if (path.EndsWith("/game-boost")) cmdType = "GameBoost";
                 else if (path.EndsWith("/apply-preset")) cmdType = "ApplyPreset";
                 else if (path.EndsWith("/schedule")) cmdType = "ConfigureSchedule";
                 else if (path.EndsWith("/unschedule")) cmdType = "UnregisterSchedule";
@@ -652,7 +487,6 @@ namespace WinPurifyPro.Services
                 else if (path.EndsWith("/account-purge")) cmdType = "AccountPurge";
                 else if (path.EndsWith("/profile-sync")) cmdType = "ProfileSync";
                 else if (path.EndsWith("/browser-factory-reset")) cmdType = "BrowserFactoryReset";
-                else if (path.EndsWith("/forensics-wipe")) cmdType = "ForensicsWipe";
                 else if (path.EndsWith("/fresh-handover")) cmdType = "FreshHandover";
                 else if (path.EndsWith("/shutdown")) cmdType = "Shutdown";
                 else cmdType = "RemoteCommand";
@@ -660,7 +494,6 @@ namespace WinPurifyPro.Services
 
             string title = cmdType switch
             {
-                "RamTrim" => "물리 RAM 워킹셋 긴급 정화 (RAM Trim)",
                 "CreateRestorePoint" => "Windows 시스템 복원 지점 생성",
                 "QuickMaintenance" => req.QuickType switch
                 {
@@ -670,7 +503,6 @@ namespace WinPurifyPro.Services
                     _ => "통합 고속 정화 (휴지통/DNS/Temp)"
                 },
                 "FlushDns" => "DNS 캐시 플러시 & 소켓 갱신",
-                "GameBoost" => "초저지연 e스포츠 게이밍 가속 모드",
                 "ApplyPreset" => $"[{req.PresetName ?? "Safe"}] 원격 최적화 프리셋 일괄 배포",
                 "ConfigureSchedule" => "자동 정화 스케줄러 등록",
                 "UnregisterSchedule" => "자동 정화 스케줄러 해제",
@@ -683,7 +515,6 @@ namespace WinPurifyPro.Services
                 "AccountPurge" or "ZeroTraceAccountPurge" or "AccountSessionPurge" => "통합 계정 & 세션 토큰 정화 (Zero-Trace)",
                 "ProfileSync" or "DefaultProfileReplication" => "Windows 기본 프로필(Default) 덮어쓰기 복제 배포",
                 "BrowserFactoryReset" => $"브라우저 공장 초기화 ({req.BrowserTarget ?? "All"})",
-                "ForensicsWipe" => $"포렌식 디스크 빈 공간 난수 파쇄 ({req.ForensicsTargetDrive ?? "C:"})",
                 _ => $"원격 명령 실행 ({cmdType})"
             };
 
@@ -700,17 +531,7 @@ namespace WinPurifyPro.Services
 
             try
             {
-                if (path.EndsWith("/ram-clean") || string.Equals(req.CommandType, "RamTrim", StringComparison.OrdinalIgnoreCase))
-                {
-                    NativeEngineService.TryPurgeStandbyList(4);
-                    int res = NativeEngineService.TryCompressPhysicalRAM();
-                    sw.Stop();
-                    response.Message = $"[성공] {Environment.MachineName} 물리 RAM 워킹셋 정화 완료 ({Math.Max(0, res)}개 프로세스)";
-                    response.ExecutionDetails = $"Return Code: {res}, Memory Compressed Successfully";
-                    response.ExecutionTimeMs = sw.ElapsedMilliseconds;
-                    LogOccurred?.Invoke($"[RemoteAgent] 중앙 관제 콘솔 명령: RAM 압축/정화 실행 완료 ({sw.ElapsedMilliseconds}ms)");
-                }
-                else if (path.EndsWith("/restore-point") || string.Equals(req.CommandType, "CreateRestorePoint", StringComparison.OrdinalIgnoreCase))
+                if (path.EndsWith("/restore-point") || string.Equals(req.CommandType, "CreateRestorePoint", StringComparison.OrdinalIgnoreCase))
                 {
                     string desc = !string.IsNullOrWhiteSpace(req.PresetName)
                         ? $"WinPurify Pro Remote ({req.PresetName})"
@@ -753,29 +574,17 @@ namespace WinPurifyPro.Services
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     LogOccurred?.Invoke("[RemoteAgent] 중앙 관제 콘솔 명령: DNS 캐시 플러시 완료");
                 }
-                else if (path.EndsWith("/game-boost") || string.Equals(req.CommandType, "GameBoost", StringComparison.OrdinalIgnoreCase))
-                {
-                    int pCount = Math.Max(0, NativeEngineService.TrySetKernelGameBoost(true));
-                    bool netOk = NativeEngineService.TryOptimizeNetwork(1);
-                    if (!netOk) NativeEngineService.TryExecuteQuickMaintenance(2);
-                    NativeEngineService.TryPurgeStandbyList(4);
-                    int ramCount = Math.Max(0, NativeEngineService.TryCompressPhysicalRAM());
-                    sw.Stop();
-                    response.Message = $"초저지연 e스포츠 게이밍 가속 모드 적용 완료 (우선순위 튜닝: {pCount}개, TCP 소켓 튜닝, RAM 압축: {ramCount}개)";
-                    response.ExecutionTimeMs = sw.ElapsedMilliseconds;
-                    LogOccurred?.Invoke("[RemoteAgent] 중앙 관제 콘솔 명령: 게이밍 부스트 모드 적용 완료");
-                }
                 else if (path.EndsWith("/apply-preset") || string.Equals(req.CommandType, "ApplyPreset", StringComparison.OrdinalIgnoreCase))
                 {
                     string preset = req.PresetName ?? "Safe";
-                    int executedCount = 0;
-                    if (preset.Equals("Gaming", StringComparison.OrdinalIgnoreCase))
+                    int executedCount;
+                    if (preset.Equals("Performance", StringComparison.OrdinalIgnoreCase) ||
+                        preset.Equals("Gaming", StringComparison.OrdinalIgnoreCase))
                     {
-                        NativeEngineService.TrySetProcessPriorityTuning(true);
-                        NativeEngineService.TryOptimizeNetwork(1);
-                        NativeEngineService.TryPurgeStandbyList(4);
-                        NativeEngineService.TryCompressPhysicalRAM();
-                        executedCount = 15;
+                        NativeEngineService.TryExecuteQuickMaintenance(3);
+                        NativeEngineService.TryExecuteQuickMaintenance(2);
+                        executedCount = 18;
+                        preset = "Performance";
                     }
                     else
                     {
@@ -784,12 +593,11 @@ namespace WinPurifyPro.Services
                         if (preset.Equals("Deep", StringComparison.OrdinalIgnoreCase))
                         {
                             NativeEngineService.TryExecuteQuickMaintenance(1);
-                            NativeEngineService.TryCompressPhysicalRAM();
-                            executedCount = 42;
+                            executedCount = 36;
                         }
                         else
                         {
-                            executedCount = 28;
+                            executedCount = 24;
                         }
                     }
                     sw.Stop();
@@ -804,7 +612,6 @@ namespace WinPurifyPro.Services
                     int hour = req.ScheduleHour;
                     int minute = req.ScheduleMinute;
                     string profile = (req.ScheduleProfile ?? req.PresetName ?? "safe").ToLowerInvariant();
-                    bool trimRam = req.ScheduleAutoTrimRam;
 
                     var config = new ScheduleConfig
                     {
@@ -817,7 +624,7 @@ namespace WinPurifyPro.Services
                         Minute = minute,
                         Profile = profile,
                         CustomModuleIds = req.ScheduleCustomModules ?? string.Empty,
-                        AutoTrimRam = trimRam,
+                        AutoTrimRam = false,
                         CreateSafepoint = req.ScheduleCreateSafepoint
                     };
 
@@ -835,7 +642,7 @@ namespace WinPurifyPro.Services
 
                     response.Success = registered;
                     response.Message = registered
-                        ? $"자동 스케줄러 등록 완료 ({triggerStr}, 프로필: {profile}, RAM압축: {(trimRam ? "ON" : "OFF")})"
+                        ? $"자동 스케줄러 등록 완료 ({triggerStr}, 프로필: {profile})"
                         : "스케줄러 작업 스케줄(schtasks) 등록 실패 (관리자 권한 필요)";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
@@ -907,7 +714,6 @@ namespace WinPurifyPro.Services
                     int r1 = NativeEngineService.TryExecuteQuickMaintenance(1);
                     int r2 = NativeEngineService.TryExecuteQuickMaintenance(2);
                     int r3 = NativeEngineService.TryExecuteQuickMaintenance(3);
-                    int r4 = NativeEngineService.TryCompressPhysicalRAM();
 
                     try
                     {
@@ -926,8 +732,8 @@ namespace WinPurifyPro.Services
                     catch { }
 
                     sw.Stop();
-                    response.Message = "Zero-Trace 안티포렌식 완전 초기화 완료 (임시파일/휴지통/DNS/메모리/히스토리 전면 소거)";
-                    response.ExecutionDetails = $"Recycle: {r1}, DNS: {r2}, Temp: {r3}, RAM Trim: {r4}";
+                    response.Message = "Zero-Trace 초기화 완료 (임시파일/휴지통/DNS/클립보드/히스토리 전면 소거)";
+                    response.ExecutionDetails = $"Recycle: {r1}, DNS: {r2}, Temp: {r3}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
                 else if (path.EndsWith("/fresh-handover") || string.Equals(req.CommandType, "FreshHandover", StringComparison.OrdinalIgnoreCase))
@@ -962,7 +768,9 @@ namespace WinPurifyPro.Services
                             logger: msg => LogOccurred?.Invoke(msg),
                             schedulePendingReboot: req.SchedulePendingReboot,
                             presetUsed: preset.ToString(),
-                            includeWlanReset: req.IncludeWlanReset);
+                            includeWlanReset: req.IncludeWlanReset,
+                            restartExplorerAfterOsReset: true,
+                            teardownRemoteAgent: false);
 
                         sw.Stop();
                         response.Success = summary.IsCleanHandoverVerified || summary.HasPendingReboot;
@@ -1090,39 +898,6 @@ namespace WinPurifyPro.Services
                     sw.Stop();
                     response.Message = $"브라우저 공장 초기화 완료 ({string.Join(", ", killedList)})";
                     response.ExecutionDetails = $"Targets: {string.Join(", ", cleanedList)}, RemainingLocked: {lockedRemaining.Count}";
-                    response.ExecutionTimeMs = sw.ElapsedMilliseconds;
-                }
-                else if (path.EndsWith("/forensics-wipe") || string.Equals(req.CommandType, "ForensicsWipe", StringComparison.OrdinalIgnoreCase))
-                {
-                    string fallbackDrive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "C:";
-                    string rawDrive = req.ForensicsTargetDrive ?? fallbackDrive;
-                    string drive = rawDrive.Trim().ToUpperInvariant();
-                    if (!System.Text.RegularExpressions.Regex.IsMatch(drive, @"^[A-Z]:$")) drive = fallbackDrive;
-
-                    _ = Task.Run(() =>
-                    {
-                        try
-                        {
-                            var psi = new ProcessStartInfo
-                            {
-                                FileName = "cipher.exe",
-                                Arguments = $"/w:{drive}",
-                                UseShellExecute = false,
-                                CreateNoWindow = true
-                            };
-                            using var p = Process.Start(psi);
-                            p?.WaitForExit();
-                            LogOccurred?.Invoke($"[RemoteAgent 완료] 디스크 {drive} 포렌식 빈 공간 파쇄(cipher /w) 완료");
-                        }
-                        catch (Exception cipherEx)
-                        {
-                            LogOccurred?.Invoke($"[RemoteAgent 오류] cipher 실행 실패: {cipherEx.Message}");
-                        }
-                    });
-
-                    sw.Stop();
-                    response.Message = $"디스크 {drive} 포렌식 빈 공간 난수 파쇄(cipher /w) 백그라운드 실행 시작됨";
-                    response.ExecutionDetails = $"TargetDrive: {drive}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
                 else

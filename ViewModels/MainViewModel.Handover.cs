@@ -166,6 +166,20 @@ namespace WinPurifyPro.ViewModels
             set { if (_handoverIncludeWlanReset != value) { _handoverIncludeWlanReset = value; OnPropertyChanged(); } }
         }
 
+        private bool _handoverRestartExplorer = true;
+        public bool HandoverRestartExplorer
+        {
+            get => _handoverRestartExplorer;
+            set { if (_handoverRestartExplorer != value) { _handoverRestartExplorer = value; OnPropertyChanged(); } }
+        }
+
+        private bool _handoverTeardownRemoteAgent = true;
+        public bool HandoverTeardownRemoteAgent
+        {
+            get => _handoverTeardownRemoteAgent;
+            set { if (_handoverTeardownRemoteAgent != value) { _handoverTeardownRemoteAgent = value; OnPropertyChanged(); } }
+        }
+
         public ObservableCollection<HandoverDryRunItem> FilteredDryRunItems { get; } = new();
 
         private HandoverDryRunReport? _currentDryRunReport;
@@ -437,7 +451,7 @@ namespace WinPurifyPro.ViewModels
         public ICommand? DeselectAllFilteredArtifactsCommand { get; private set; }
         public ICommand? InspectHandoverArtifactCommand { get; private set; }
         public ICommand? CloseHandoverDetailCommand { get; private set; }
-        private (bool TerminateProcesses, bool CreateSafepoint, bool SchedulePendingReboot, bool IncludeWlanReset)? _handoverConfirmSnapshot;
+        private (bool TerminateProcesses, bool CreateSafepoint, bool SchedulePendingReboot, bool IncludeWlanReset, bool RestartExplorer, bool TeardownRemoteAgent)? _handoverConfirmSnapshot;
         private (string Username, string DisplayName, bool IsAdmin, bool ForcePwdChange)? _accountWizardSnapshot;
 
         public ICommand? OpenHandoverExclusionModalCommand { get; private set; }
@@ -580,7 +594,7 @@ namespace WinPurifyPro.ViewModels
 
             OpenHandoverConfirmModalCommand = new RelayCommand(_ =>
             {
-                _handoverConfirmSnapshot = (HandoverTerminateProcesses, HandoverCreateSafepoint, HandoverSchedulePendingReboot, HandoverIncludeWlanReset);
+                _handoverConfirmSnapshot = (HandoverTerminateProcesses, HandoverCreateSafepoint, HandoverSchedulePendingReboot, HandoverIncludeWlanReset, HandoverRestartExplorer, HandoverTeardownRemoteAgent);
                 DryRunPreviewTab = "Targets";
                 CurrentDryRunReport = FreshHandoverService.BuildDryRunReport(HandoverProfiles, HandoverArtifacts, HandoverPreset.ToString());
                 IsHandoverConfirmModalOpen = true;
@@ -595,6 +609,8 @@ namespace WinPurifyPro.ViewModels
                     HandoverCreateSafepoint = snap.CreateSafepoint;
                     HandoverSchedulePendingReboot = snap.SchedulePendingReboot;
                     HandoverIncludeWlanReset = snap.IncludeWlanReset;
+                    HandoverRestartExplorer = snap.RestartExplorer;
+                    HandoverTeardownRemoteAgent = snap.TeardownRemoteAgent;
                     _handoverConfirmSnapshot = null;
                 }
                 IsHandoverConfirmModalOpen = false;
@@ -606,6 +622,8 @@ namespace WinPurifyPro.ViewModels
                 HandoverCreateSafepoint = true;
                 HandoverSchedulePendingReboot = true;
                 HandoverIncludeWlanReset = true;
+                HandoverRestartExplorer = true;
+                HandoverTeardownRemoteAgent = true;
                 AddLog("[클린 인수인계] 실행 확인 옵션을 기본값(모두 활성화)으로 복원했습니다.");
             });
 
@@ -882,7 +900,9 @@ namespace WinPurifyPro.ViewModels
                     presetUsed: HandoverPreset.ToString(),
                     progress: progress,
                     includeWlanReset: HandoverIncludeWlanReset,
-                    provisionedAccountName: _provisionedAccountName
+                    provisionedAccountName: _provisionedAccountName,
+                    restartExplorerAfterOsReset: HandoverRestartExplorer,
+                    teardownRemoteAgent: HandoverTeardownRemoteAgent
                 );
 
                 RunOnUiThread(() =>

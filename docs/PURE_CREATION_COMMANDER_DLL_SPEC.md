@@ -1,10 +1,10 @@
 # 🛰️ WinPurify Pro - 커맨더 순수 창작 DLL 동작 원리 및 세부 기술 명세서
 # (Pure Creation Native DLL Architecture & Commander Remote Engine Spec)
 
-> **문서 버전**: v4.74.0  
-> **갱신 일자**: 2026-12-04  
+> **문서 버전**: v4.75.0  
+> **갱신 일자**: 2026-12-07  
 > **모듈 라이브러리**: `PurifyEngineCore.dll` (Pure Native C++ 64-bit DLL)  
-> **대상 시스템**: Windows 10 / 11 / Server 2016-2025 (x64)
+> **대상 시스템**: Windows 10 / 11 / Server 2016-2025 (x64, `WinPurifyPro.exe --commander`)
 
 ---
 
@@ -147,7 +147,7 @@ namespace WinPurifyPro.Services
 
 ---
 
-## 🎯 6. 결론 및 향후 로드맵 (`v4.72.2`)
+## 🎯 6. 결론 및 향후 로드맵 (`v4.75.0`)
 
-WinPurify Pro는 이번 순수 창작 DLL 확장을 통해 **총 14개의 C++ 네이티브 고성능 엔진**을 완비하였으며, 입력 경계·타임아웃 회수(`ExecuteProcessSilent`)·동적 시스템 드라이브 해석·다중 Chromium 프로필 정화(`PurgeChromiumProfilesNative`), C# 폴백 정합성 및 CI `build_dll.bat` CRLF/자동 링크(`credui.lib`, `bcrypt.lib`)까지 보강하였습니다.
-외부 툴 의존도를 0%로 유지하면서도 기업 환경 및 대규모 네트워크 플릿 환경에서 최고의 응답성과 보안 무결성을 보장합니다.
+WinPurify Pro는 순수 창작 C++ 네이티브 엔진(`PurifyEngineCore.dll`)에서 실효성 없는 위약 트윅을 배제하고 **WOL·ARP/ICMP·CNG HMAC-SHA256·플릿 헬스·고속 유지보수(`ExecuteQuickMaintenance`)·자격증명/세션 정화** 핵심 엔진으로 정예화하였으며, 입력 경계·타임아웃 회수(`ExecuteProcessSilent`)·동적 시스템 드라이브 해석·다중 Chromium 프로필 정화(`PurgeChromiumProfilesNative`), C# 폴백 정합성 및 CI `build_dll.bat` CRLF/자동 링크(`credui.lib`, `bcrypt.lib`)까지 보강하였습니다.
+외부 툴 의존도를 0%로 유지하면서도 소규모 작업실·수리점 및 기업 LAN 환경에서 최고의 응답성과 보안 무결성을 보장합니다.

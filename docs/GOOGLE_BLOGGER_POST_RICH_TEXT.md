@@ -1,42 +1,51 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.74.0  
-> **생성 일자**: 2026-12-04  
+> **최신 버전**: v4.75.0  
+> **생성 일자**: 2026-12-07  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.74.0 - Clean Handover 4대 영역 고도화(드라이런·세이프포인트·OS 환경 초기화·새 계정 전환 마법사·SHA-256 인증서), 사용자 확인 셀프 업데이트 & Zero-Trust TLS 1.3 원격 관제
+WinPurify Pro v4.75.0 - 50개 정선 모듈 슬림화 & 플라시보 제거, 단일 EXE 통합 커맨더(`--commander`), Opt-In TLS 1.3(:9874) & 작업실 클린 인수인계 안전 가드
 
 ---
 
 # [2] 본문 (Body)
 
-**WinPurify Pro**는 단일 PC 시스템 최적화 및 PC 인수인계 초기화(Clean Handover)부터 다중 PC 중앙 관제(Central Commander)까지 완벽하게 지원하는 차세대 Windows 11/10 전용 시스템 정화 솔루션입니다.
+**WinPurify Pro**는 소규모 작업실·수리점·사내 IT 다중 PC 관리를 위해 단일 PC 최적화와 클린 환경 인수인계(Clean Handover)부터 LAN 원격 일괄 관제(`--commander`)까지 하나로 통합한 차세대 Windows 11/10 전용 시스템 정화·인수인계 솔루션입니다.
 
-.NET 런타임 가비지 컬렉션(GC) 지연과 PowerShell 실행 오버헤드를 극복하기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, 기존 C# 관리 코드 대비 최대 15배 빠른 커널 레벨 디렉토리/레지스트리 탐색 속도를 제공합니다.
+.NET 런타임 지연과 불필요한 셸 호출을 줄이기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, Win32 네이티브 API 기반의 빠른 파일·잠금 프로세스·자격증명 정화 속도를 제공합니다.
 
-특히 최신 **v4.74.0**에서는 **새 사용자 클린 환경 인수인계 4대 영역 전면 강화(현재 계정 보존 원칙 · 3단계 새 로컬 계정 안전 전환 마법사 · OS 작업표시줄/자동실행/활동기록/Wi-Fi 초기화 · 사전 드라이런 미리보기 & Live SafePoint 게이트 · SHA-256 검증 인증서 & Fleet CSV/HTML 감사 리포트)**를 WPF 데스크톱과 Electron/React 콘솔 양쪽에 완벽 동기화하였습니다.
+최신 **v4.75.0**에서는 중복 런타임(별도 커맨더 EXE/Electron/PWA)을 과감히 정리해 **`WinPurifyPro.exe` 단일 바이너리 아키텍처**로 슬림화하고, 실효성이 낮은 RAM 압축·게이밍 부스트 등 플라시보 트윅을 제거해 **50개 정선 최적화 모듈**과 **고속 유지보수(`QuickMaintenance`)·작업실 성능(`Performance`) 프리셋**, **OneDrive KFM/NTFS ReparsePoint/OEM 안전 가드가 강화된 Clean Handover**, **Opt-In Zero-Trust TLS 1.3(:9874) 원격 관제**, **Fail-Closed SHA-256 업데이트 검증**으로 완성도를 끌어올렸습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.74.0 주요 신규 기능 및 개선 하이라이트
+### ✨ v4.75.0 주요 신규 기능 및 개선 하이라이트
+* **🧩 런타임 단일화 & 50개 정선 모듈 슬림화 (`schemaVersion 3.0`)**:
+  * 별도 `WinPurifyCommander.exe`·Electron·PWA 중복 런타임을 제거하고 `WinPurifyPro.exe` (`--commander`, `--service` 플래그) 단일 실행 파일 체계로 통합했습니다.
+  * 144개에서 실효성·안전성이 검증된 **50개 정선 모듈**(`Safe` 31개 · `Deep` 13개 · `Risky` 6개)로 재편하고, RAM 강제 압축·StandbyList 비우기·가짜 게이밍 부스트를 제거한 대신 **고속 유지보수(`QuickMaintenance`: Temp·DNS·휴지통)**와 **작업실 성능 프리셋(`Performance`)**을 제공합니다.
+* **🛡️ Clean Handover 작업실·수리점 실전 안전 가드 (`FreshHandoverService`, `main.cpp`)**:
+  * **OneDrive KFM 리다이렉션 보호** 및 **NTFS 정션/심볼릭 링크(`ReparsePoint`) 탐색 차단**으로 클라우드 동기화 폴더나 시스템 링크가 실수로 소거되는 위험을 원천 차단했습니다.
+  * 하드웨어 벤더 오디오/드라이버 등 **OEM 자동실행 화이트리스트** 보존, 안전 탐색기 재시작(`RestartExplorerSafely`), 벤치 작업 후 원격 에이전트·방화벽 예외 자동 회수(`TeardownBenchRemoteAgent`)를 지원합니다.
+* **🔒 Opt-In Zero-Trust TLS 1.3(:9874) & Fail-Closed SHA-256 업데이트**:
+  * 평문 HTTP(:9870) 리스너를 완전 제거하고 **TLS 1.2/1.3(:9874) + UDP 탐색(:9871)**만 Opt-In 벤치 모드로 운용하며, 설치 마법사 `openremoteport` 기본값도 비활성(`unchecked`)으로 전환했습니다.
+  * `GitHubUpdateService`는 릴리스 본문/체크섬 파일에 **SHA-256 해시가 반드시 존재하고 일치할 때만** 설치를 허용하는 Fail-Closed 정책을 강제합니다.
 * **🧹 Clean Handover 4대 영역 고도화 (`OsEnvironment`, 드라이런 & Live SafePoint, 새 계정 전환 마법사, SHA-256 감사)**:
   * 현재 로그인 계정은 안전하게 보존하면서 시작프로그램(`Run/RunOnce` 자기보호 제외)·작업표시줄(`Taskband`)·시작메뉴(`CloudStore`)·활동 타임라인·알림 DB·클립보드 및 Wi-Fi/RDP/.pbk 프로파일(`IncludeWlanReset` 안전 토글)까지 일괄 초기화합니다.
   * 실행 전 **무삭제 사전 드라이런(Dry-Run) 시뮬레이션 모달**에서 소거 예정/보존 보호 목록과 실행 중 잠금 프로세스를 미리 검증하고 **Live SafePoint 백업** 후 실행하며, Step 4 검증 시 **SHA-256 `VerificationDigest` 인증서** 및 원격 **Fleet `DryRunOnly` · CSV/HTML 감사 리포트**를 생성합니다.
   * 3단계 **새 사용자 계정 생성 및 안전 전환 마법사**는 암호 비저장·비로깅·무셸(`net.exe`) 방식으로 새 표준/관리자 계정을 준비하고 `logoff.exe`로 즉시 전환합니다.
-* **🔄 사용자 확인 기반 셀프 업데이트 & 무결성 검증 파이프라인 (`GitHubUpdateService`, `installer.iss`, `electron-ipc-shared.js`)**:
+* **🔄 사용자 확인 기반 셀프 업데이트 & 무결성 검증 파이프라인 (`GitHubUpdateService`, `installer.iss`)**:
   * 릴리스에 실제 `.exe` 인스톨러 자산(`hasInstallerAsset`)이 있을 때만 자동 설치를 허용하고, 2단계 사용자 확인 및 `업데이트 완료 후 앱 자동 재실행` 옵션을 제공합니다.
   * GitHub 공식 도메인 HTTPS 검증·`3xx` 리다이렉트 검증·PE(`MZ`) 헤더·SHA-256 해시 검증 후 무소음 교체(`/SELFUPDATE=1`)를 수행하며, 트레이 종료 가드(`_isDisposed`) 해제 및 `Sleep(1500)` 대기로 파일 잠금 없이 깔끔히 전환됩니다.
-* **🌐 브라우저 다중 프로필·계정 메타데이터·고립 바로가기 완전 소거 (`FreshHandoverService`, `electron-ipc-shared.js`)**:
+* **🌐 브라우저 다중 프로필·계정 메타데이터·고립 바로가기 완전 소거 (`FreshHandoverService`)**:
   * Chrome/Edge/Whale/Brave의 `Default`, `Profile *`, `Guest Profile`, `User Data\Local State`, `Web Applications`, `PreferenceMACs` 및 Firefox `profiles.ini`/`installs.ini`까지 정밀 탐지·소거하고 백그라운드 잠금 프로세스를 트리 단위로 선종료합니다.
   * `os-shortcuts-cleanup` 영역 및 `includeGlobalPwaAndUrlSweep` 스코프 가드로 바탕화면·공용 바탕화면·시작 메뉴·작업 표시줄의 고립 `.lnk`/`.url`/PWA 바로가기를 안전하게 정리한 뒤 `SHChangeNotify`로 아이콘 캐시를 즉시 갱신합니다.
 * **🔄 전체 해제 시작 · 선택형 상세 툴팁 · 전 모달 스냅샷 복원 (`MainWindow.xaml`, `CommanderMainWindow.xaml`, `index.tsx`)**:
-  * 앱 시작 시 144개 모듈·인수인계·계정정화·원격 노드 기본 선택을 모두 해제 상태로 통일해 안전성을 높였습니다.
-  * 상단 `💬 상세 설명 툴팁` 토글 활성화 시에만 전 영역 카드/게이지/Commander 항목의 상세 설명 툴팁을 표시하며, WPF·Commander·React/Electron 전 모달에 취소 시 변경 전 스냅샷 복원 및 `기본값 복원` 버튼을 적용했습니다.
+  * 앱 시작 시 50개 모듈·인수인계·계정정화·원격 노드 기본 선택을 모두 해제 상태로 통일해 안전성을 높였습니다.
+  * 상단 `💬 상세 설명 툴팁` 토글 활성화 시에만 전 영역 카드/게이지/Commander 항목의 상세 설명 툴팁을 표시하며, WPF·Commander·React 전 모달에 취소 시 변경 전 스냅샷 복원 및 `기본값 복원` 버튼을 적용했습니다.
 * **🔒 100% 무셸(Shell-Free) 통합 계정 정화 & Safepoint 행(Hang) 해소 (`AccountCredentialPurgeService`, `LiveSafepointService`)**:
   * 잔여 `cmd.exe /c` 호출을 `ProcessStartInfo.ArgumentList` 직접 실행 및 .NET API로 전면 전환하고, Safepoint 스냅샷 생성에 비동기 파이프 드레인 + 35초 타임아웃 가드를 도입했습니다.
 * **🛠️ GitHub Actions `build_dll.bat` 네이티브 DLL 자동 빌드 & 인스톨러 UAC Error 740 해결**:
@@ -44,46 +53,39 @@ WinPurify Pro v4.74.0 - Clean Handover 4대 영역 고도화(드라이런·세�
 * **🔒 Zero-Trust 원격 관제 보안 전면 강화 (`RemoteAuthValidator`, `RemoteTlsServer`, `RemoteAgentService`)**:
   * `TLS 1.2/1.3 (:9874)` + `DPAPI/safeStorage` 256-bit 키 금고 + 6자리 1회용 PIN 페어링 적용 및 평문 `SecretKey` 완전 차단.
   * 모든 서명 요청에 필수 `X-WinPurify-Nonce`(≥8자)·헤더/본문 Timestamp/Nonce 일치 검증, 360초 리플레이 캐시, 정밀 루프백 CORS 검증 및 2MB HTTP 바디 상한 적용.
-* **🧹 Clean Handover 다중 사용자·다중 브라우저 프로필 초기화 및 원격 텔레메트리 144모듈 동기화**:
-  * 이전 사용자 프로필·다중 Chromium/Firefox 프로필·19종+ AI/개발도구/메신저/자격증명 정화 및 2패스 무결성 재검증 지원.
-  * `RemoteAgentService` 원격 텔레메트리 `AppliedRulesCount` 및 EULA/UI 전반 144개 정식 모듈 카탈로그 완벽 동기화.
+* **🧹 Clean Handover 다중 사용자·다중 브라우저 프로필 초기화 및 원격 텔레메트리 50모듈 동기화**:
+  * 이전 사용자 프로필·다중 Chromium/Firefox 프로필·주요 AI/개발도구/메신저/자격증명 정화 및 2패스 무결성 재검증 지원.
+  * `RemoteAgentService` 원격 텔레메트리 `AppliedRulesCount` 및 EULA/UI 전반 50개 정선 모듈 카탈로그 완벽 동기화.
 * **🛡️ C++ 네이티브 코어(`PurifyEngineCore.dll`) & Windows API 메모리/경계 보강 (`main.cpp`, `NativeEngineService.cs`)**:
   * `VerifyCommanderPayloadNative` 64자 서명 길이(`strnlen(..., 65) != 64`) 검증, `SendMagicPacketNative` IP/포트 범위 검증, `CreateNativeRestorePoint` 설명 문자열 살균.
-  * `AccountCredentialPurgeService` `CredFree` `try/finally` 해제 보장 및 `GitHubUpdateService` `https://` GitHub 공식 도메인 화이트리스트 적용.
+  * `ExecuteQuickMaintenance` (휴지통·DNS·Temp 고속 정리) 탑재 및 `GitHubUpdateService` `https://` GitHub 공식 도메인·SHA-256 Fail-Closed 화이트리스트 적용.
 * **📦 Inno Setup UAC Error 740 해결 및 TCP 9874 TLS 방화벽 규칙 통합 (`installer.iss`, `build.bat`)**:
   * 설치 직후 관리자 앱 실행 시 발생하던 Windows `CreateProcess 코드 740` 오류를 `shellexec`/`ShellExec` 승격 실행으로 해결.
-  * TCP 9874(TLS) 방화벽 규칙 자동 추가/제거, `WinPurifyAgentService` 중복 등록 정리 및 `build.bat` XAML 사전 검증 오류 차단 로직 보강.
+  * `openremoteport` 기본값 비활성(Opt-In), TCP 9874(TLS) 방화벽 규칙 선택 등록 및 레거시 평문 TCP 9870 규칙 자동 삭제 적용.
 * **⏱️ 동적 시계 오차 학습 보정 및 정밀 401 진단 로깅 (`_clientClockOffsets`)**:
   * 커맨더 클라이언트 IP별 수신 타임스탬프 오차를 동적 학습 보정하며, `SignatureMismatch`, `ClockSkew`, `ReplayAttack` 등 원인별 응답 헤더 제공.
 * **🎨 다크 테마 ComboBox 드롭다운 테마 선택 항목 텍스트 가시성 결함 완벽 해결 (`ThemeComboBoxStyle`)**:
   * Windows 기본 Aero2 테마의 흰색 팝업 배경(`SystemColors.WindowBrushKey`)과 다크 테마 전역 흰색 폰트(`TextPrimary`)가 겹치던 문제를 전용 템플릿을 통해 다크 카드(#111827) 배경 및 선명한 고대비 폰트로 전면 개선.
 * **🛡️ Central Commander 콤보박스 팝업 동일 고대비 템플릿 연동 (`CommanderMainWindow.xaml`)**:
   * 중앙 관제 콘솔의 최적화 프로필 및 스케줄러 요일/시간 선택 콤보박스에도 동일한 다크 팝업 템플릿을 적용하여 일관된 사이버-글래스 테마 보장.
-* **⚡ 글로벌 애플리케이션 레벨 Mutex 제거 및 다중 인스턴스(Multi-Instance) 동시 실행 전면 허용**:
-  * 단일 인스턴스 강제 종료(`Shutdown(0)`) Mutex 로직을 전면 해제하여 여러 개의 WinPurify Pro 프로세스를 독립적으로 동시 구동 가능.
-  * Central Commander 콘솔 역시 독립적으로 동작하며 상호 Mutex 락 간섭 없이 완벽한 병렬 실행 지원.
-* **🆔 프로세스별 고유 인스턴스 식별자(`ProcessInstanceId`) 체계 구축**:
-  * 각 프로세스마다 `WPP-{PID}-{GUID_8}` 형태의 독립적인 식별자를 부여하여 다중 인스턴스 환경에서도 프로세스별 로그 및 작업을 명확히 분리.
-* **🔔 시스템 트레이 알림 격리 및 충돌 방지 (`_trayUid`)**:
-  * 트레이 알림 ID를 프로세스 ID 기반(`_trayUid`)으로 개편하여 다중 인스턴스 실행 시 트레이 아이콘 및 토스트 알림의 충돌을 원천 방지.
+* **⚡ 프로세스별 고유 인스턴스 식별자(`ProcessInstanceId`) & 통합 커맨더(`--commander`)**:
+  * 단일 `WinPurifyPro.exe`에서 `--commander` 인수로 독립된 Central Commander 창을 동시 구동할 수 있으며, `WPP-{PID}-{GUID_8}` 식별자와 `_trayUid`로 로그·트레이 충돌을 방지합니다.
 * **🚀 애플리케이션 시작 시퀀스 최적화 및 메인 윈도우 화면 표시(Visible) 절대 보장**:
   * C++ 네이티브 엔진(`PurifyEngineCore.dll`) 비동기 예열로 UI 블로킹을 없애고, MainWindow 명시적 Visible 설정 및 디스패처 워치독(`DispatcherPriority.Loaded`)으로 고스트 윈도우 원천 차단.
 * **⚡ 트레이 숨김 인스턴스 전역 브로드캐스트 복원 메커니즘 연동**:
   * 트레이 최소화/상주 상태에서 재실행 시 등록된 윈도우 메시지(`WinPurifyPro_RestoreWindow_6904B914`) 및 `EnumWindows`를 통해 즉각 화면 최상위로 복원.
 * **🛠️ 메인 윈도우 XAML `InverseBoolConverter` 리소스 누락 수정**:
   * `MainWindow.xaml` 및 전역 `App.xaml` ValueConverters 사전 등록으로 런타임 크래시 완전 차단.
-* **📦 Unpacked Multi-File 배포 종속성 및 버전 파일 동기화**:
-  * `WinPurifyPro_v4.63.0.exe` 및 `WinPurifyCommander_v4.63.0.exe` 버전 매칭 바이너리 풀세트 동기화 배치.
-  * 메인 앱 내 `LaunchCommanderProcess`: 메인 앱을 종료하지 않고 백그라운드로 커맨더를 동시 기동.
-  * 웹 대시보드 UI에 `[중앙 관제 (동시 실행 중)]` 실시간 펄스 뱃지 및 동시 실행 상태 배너 연동.
+* **📦 단일 `WinPurifyPro.exe` Unpacked Multi-File 배포 동기화**:
+  * 별도 커맨더 EXE 없이 `WinPurifyPro.exe` 단독 배포로 용량과 유지보수 복잡도를 대폭 절감하고, 웹 대시보드와 WPF가 동일한 통합 커맨더 흐름을 제공합니다.
 * **📈 Recharts 시각화 텔레메트리 대시보드 (`showTelemetryModal`)**:
   * 기간별(최근 7일/30일/90일/전체) 누적 회수 디스크 용량 추이(GB) 및 주간 정크 청소 용량(MB) `ComposedChart` 시각화.
   * 시스템 최적화 효율 점수(%) 및 부팅/앱 응답 속도 개선율(%) `LineChart` 분석.
 * **🚀 GitHub Actions CI/CD 최신화 (Node.js 22 LTS)**:
   * GitHub Actions Node.js 20 EOL 대응을 위해 `node-version: 22`로 완벽 전환하여 CI/CD 빌드 경고 메시지 완전 차단.
-* **🛡️ Inno Setup 무소음 설치 & 방화벽 사전 자동 등록**:
+* **🛡️ Inno Setup 무소음 설치 & 방화벽 선택 등록**:
   * 폴더 풀림(Unpacked Multi-File) 정식 설치 및 무인 설치(`/SILENT`, `/VERYSILENT`) 지원.
-  * Windows 방화벽 예외 규칙 자동 등록 (`WinPurify Pro v4.62.0` 및 범용 규칙).
+  * Opt-In 선택 시에만 TLS 9874 / UDP 9871 방화벽 규칙 등록 및 업그레이드 시 레거시 9870 규칙 자동 제거.
 
 ---
 
@@ -92,13 +94,13 @@ WinPurify Pro v4.74.0 - Clean Handover 4대 영역 고도화(드라이런·세�
 > **[UI 그래픽 가이드]**: 아래 그래픽 요소를 구글 블로그 본문 상단 및 주요 설명 위치에 삽입하세요.
 
 1. **메인 최적화 클라이언트 인터페이스**:
-   * 다크 사이버-글래스 테마 기반의 144개 카테고리별 모듈 선택 및 1-Click 정화 컨트롤러.
+   * 다크 사이버-글래스 테마 기반의 50개 정선 카테고리별 모듈 선택 및 1-Click 정화·고속 유지보수 컨트롤러.
 2. **Recharts 텔레메트리 대시보드 화면**:
    * 누적 회수 디스크 용량(GB) 영역 차트 및 최적화 효율 지수(%) 꺾은선 차트 시각화 패널.
-3. **144개 전수 모듈 스캔 대시보드**:
-   * Robocopy /L 가상 I/O 스트림 실시간 탐색 진행률 및 카테고리별 발견 용량 카드.
-4. **센트럴 커맨더 (Central Commander) 원격 관제 콘솔**:
-   * 고대비 사이언/블루 `#38BDF8` 프로필 드롭다운 및 다중 PC 원격 배치 최적화 관제 패널.
+3. **50개 정선 모듈 스캔 대시보드**:
+   * 실시간 탐색 진행률 및 카테고리별 발견 용량 카드.
+4. **통합 센트럴 커맨더 (`--commander`) 원격 관제 콘솔**:
+   * 고대비 사이언/블루 `#38BDF8` 프로필 드롭다운 및 다중 PC 원격 배치 최적화·인수인계 관제 패널.
 
 ---
 
@@ -115,11 +117,11 @@ WinPurify Pro v4.74.0 - Clean Handover 4대 영역 고도화(드라이런·세�
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.74.0`
-* **어셈블리 버전**: `4.74.0.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.74.0)
-* **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File)
-* **릴리스 일자**: 2026년 12월 04일
+* **공식 애플리케이션 버전**: `v4.75.0`
+* **어셈블리 버전**: `4.75.0.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.75.0)
+* **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File, `--commander` 통합 단일 EXE)
+* **릴리스 일자**: 2026년 12월 07일
 
 ---
 
@@ -130,7 +132,7 @@ WinPurify Pro v4.74.0 - Clean Handover 4대 영역 고도화(드라이런·세�
 * **메모리(RAM)**: 2 GB RAM 이상 (4 GB 이상 권장)
 * **디스크 공간**: 최소 20 MB 여유 공간 (언팩 설치)
 * **권한**: 관리자 권한 (Administrator Rights) 필요
-* **원격 관제 네트워크**: TCP Port 9874 (TLS 1.2/1.3 우선) / TCP Port 9870 (호환 REST) / UDP Port 9871 (에이전트 브로드캐스트)
+* **원격 관제 네트워크 (Opt-In)**: TCP Port 9874 (TLS 1.2/1.3 암호화 제어) / UDP Port 9871 (에이전트 브로드캐스트 탐색) · 평문 HTTP 9870 비활성
 
 ---
 
@@ -145,7 +147,8 @@ WinPurify Pro v4.74.0 - Clean Handover 4대 영역 고도화(드라이런·세�
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
-* **v4.74.0 (2026-12-04)**: Clean Handover 4대 영역 고도화 (WPF+Electron/React 동기화 — `OsEnvironment` 작업표시줄/자동실행/활동기록/클립보드 초기화, Wi-Fi/RDP `IncludeWlanReset` 안전 토글, 무셸 3단계 새 로컬 계정 전환 마법사, 사전 드라이런 미리보기 & Live SafePoint 게이트, SHA-256 인증 다이제스트 & 원격 Fleet `DryRunOnly`·CSV/HTML 감사 리포트).
+* **v4.75.0 (2026-12-07)**: 아키텍처 슬림화·실효성 개편 & 작업실 안전 인수인계 강화 (단일 `WinPurifyPro.exe --commander` 통합 및 Electron/PWA/별도 커맨더 제거, 144→**50개 정선 모듈** 재편 및 플라시보 RAM/부스트 제거·`QuickMaintenance`/`Performance` 프리셋 도입, OneDrive KFM/NTFS `ReparsePoint`/OEM 화이트리스트/탐색기 안전 재시작/`TeardownBenchRemoteAgent` 반영, Opt-In TLS 1.3(:9874) 전용 & Fail-Closed SHA-256 업데이트 강제).
+* **v4.74.0 (2026-12-04)**: Clean Handover 4대 영역 고도화 (`OsEnvironment` 작업표시줄/자동실행/활동기록/클립보드 초기화, Wi-Fi/RDP `IncludeWlanReset` 안전 토글, 무셸 3단계 새 로컬 계정 전환 마법사, 사전 드라이런 미리보기 & Live SafePoint 게이트, SHA-256 인증 다이제스트 & 원격 Fleet `DryRunOnly`·CSV/HTML 감사 리포트).
 * **v4.73.2 (2026-12-03)**: 3차 심층 감사 수정 (트레이 `CloseToTray` 종료 차단 `_isDisposed` 해제, SemVer `-prerelease`/`+build` 비교 및 다운로드 취소 IOException 처리, Electron `hasInstallerAsset` 자산 게이트·리스너 누수/임시파일 정리·인수 쿼팅 보강, 포터블 `AppEnvironment.IsInstalled` 서비스 등록 격리 및 `{sys}\sc.exe` 절대 경로 호출).
 * **v4.73.0 ~ v4.73.1 (2026-12-02)**: 사용자 확인 기반 셀프 업데이트 아키텍처(WPF/Electron/React — PE/SHA-256 무결성 검증, 무소음 교체 `/SELFUPDATE=1` & `--post-update` 자동 재실행), `MainViewModel.Diagnostics.cs` `CS0246` 컴파일 오류 수정 및 `WinPurifyCommander` 트레이 의존성 분리.
 * **v4.72.3 ~ v4.72.4 (2026-12-02)**: Native C++ `main.cpp` MSVC `C2065`/`C4190` 수정 및 인스톨러 설치 직후 `ShellExecuteEx 코드 2` 파일 검증 근본 수정.

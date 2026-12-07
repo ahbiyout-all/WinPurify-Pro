@@ -1,11 +1,11 @@
 ; =====================================================================
 ; WinPurify Pro - Inno Setup 6 Official Installer Script
-; Next-Gen Decoupled Native C++ & C# WPF 144-Module Optimization Suite
+; Next-Gen Decoupled Native C++ & C# WPF 50-Module Optimization Suite
 ; Unpacked Multi-File Directory Architecture (폴더 풀림 정식 설치)
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.74.1"
+#define MyAppVersion "4.75.0"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppExeName "WinPurifyPro.exe"
@@ -60,23 +60,23 @@ Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"; LicenseFile: "LIC
 Name: "english"; MessagesFile: "compiler:Default.isl"; LicenseFile: "LICENSE_EN.txt"
 
 [CustomMessages]
-korean.OpenRemotePortTitle=원격 관제 포트 및 방화벽 예외 열기 (권장: Central Commander 원격 최적화 및 모니터링용 TCP 9874 TLS / TCP 9870 / UDP 9871 개방)
-korean.NetworkGroupDesc=네트워크 및 원격 관리 옵션:
-english.OpenRemotePortTitle=Open remote agent ports and Windows Firewall exceptions (Recommended: TCP 9874 TLS / TCP 9870 / UDP 9871 for Central Commander)
-english.NetworkGroupDesc=Network and Remote Management Options:
+korean.OpenRemotePortTitle=원격 관제 포트 및 방화벽 예외 열기 (Opt-In 선택: Central Commander TLS 1.3 원격 관제용 TCP 9874 / UDP 9871 개방)
+korean.NetworkGroupDesc=네트워크 및 원격 관리 옵션 (Zero-Trust 기본 비활성):
+english.OpenRemotePortTitle=Open remote agent ports and Windows Firewall exceptions (Opt-In: TCP 9874 TLS 1.3 / UDP 9871 for Central Commander)
+english.NetworkGroupDesc=Network and Remote Management Options (Zero-Trust Off by Default):
 
 [Types]
-Name: "full"; Description: "표준 정식 설치 (권장: 폴더 풀림 Unpacked Multi-File 개별파일 설치 - 150+ 종속 어셈블리 전체 풀림)"
+Name: "full"; Description: "표준 정식 설치 (권장: 폴더 풀림 Unpacked Multi-File 개별파일 설치)"
 Name: "compact"; Description: "최소 설치 (WinPurify Pro 메인 클라이언트)"
 Name: "custom"; Description: "사용자 정의 설치"; Flags: iscustom
 
 [Components]
-Name: "main"; Description: "WinPurify Pro 메인 최적화 클라이언트 (144개 튜닝 모듈, 세이프포인트 엔진, WPF UI)"; Types: full compact custom; Flags: fixed
-Name: "nativecore"; Description: "PurifyEngineCore.dll (C++ 네이티브 고속 커널 하드웨어 가속 코어)"; Types: full compact custom; Flags: fixed
+Name: "main"; Description: "WinPurify Pro 통합 클라이언트 (50개 정선 모듈, 클린 인수인계 엔진, 세이프포인트, Central Commander 내장)"; Types: full compact custom; Flags: fixed
+Name: "nativecore"; Description: "PurifyEngineCore.dll (C++ 네이티브 고속 커널·자격증명 정화 코어)"; Types: full compact custom; Flags: fixed
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
-Name: "openremoteport"; Description: "{cm:OpenRemotePortTitle}"; GroupDescription: "{cm:NetworkGroupDesc}"; Flags: checkedonce
+Name: "openremoteport"; Description: "{cm:OpenRemotePortTitle}"; GroupDescription: "{cm:NetworkGroupDesc}"; Flags: unchecked
 
 [Files]
 ; [0] 필수 핵심 실행 파일 검증 (누락 시 Inno Setup 컴파일 단계에서 즉시 실패 처리)
@@ -109,52 +109,43 @@ Name: "{autoprograms}\{#MyAppName}\License Agreement (English EULA)"; Filename: 
 
 [Run]
 ; =====================================================================
-; [1] Windows 방화벽 원격 포트(TCP 9874 TLS / TCP 9870 / UDP 9871) 및 앱 예외 규칙 등록
+; [1] Windows 방화벽 원격 포트(TCP 9874 TLS 1.3 / UDP 9871) 및 앱 예외 규칙 등록 (Opt-In)
+;     (평문 HTTP 9870 및 분리형 WinPurifyCommander 규칙은 업그레이드 시 자동 제거)
 ;     (WinPurifyAgentService 등록/업그레이드는 [Code] RegisterAgentService()에서 /NOSERVICE 점검과 함께 안전 처리)
 ; =====================================================================
-; 1) 원격 관제 REST 수신 포트(TCP 9870) 인바운드/아웃바운드 개방
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Port TCP 9870"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "원격 관제 포트(TCP 9870/9874) 방화벽 개방 중..."
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Port TCP 9870 Outbound"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote Port TCP 9870"" dir=in action=allow protocol=TCP localport=9870 enable=yes profile=any description=""WinPurify Pro 원격 관제 HTTP REST 수신 포트(TCP 9870)"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote Port TCP 9870 Outbound"" dir=out action=allow protocol=TCP localport=9870 enable=yes profile=any description=""WinPurify Pro 원격 관제 HTTP REST 응답 포트(TCP 9870 Outbound)"""; Flags: runhidden; Tasks: openremoteport
+; 1) 레거시 평문 HTTP 포트(TCP 9870) 및 분리형 Commander 규칙 무조건 정리 (Zero-Trust 보안 강화)
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Port TCP 9870"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Port TCP 9870 Outbound"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Central Commander v{#MyAppVersion}"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Central Commander v{#MyAppVersion} (Outbound)"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Central Commander"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Central Commander Outbound"""; Flags: runhidden
 
-; 1-b) 암호화 TLS 1.2/1.3 원격 관제 포트(TCP 9874) 인바운드/아웃바운드 개방
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote TLS TCP 9874"""; Flags: runhidden; Tasks: openremoteport
+; 1-b) 암호화 TLS 1.2/1.3 원격 관제 포트(TCP 9874) 인바운드/아웃바운드 개방 (Opt-In)
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote TLS TCP 9874"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "암호화 원격 관제 포트(TCP 9874 TLS 1.3) 방화벽 개방 중..."
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote TLS TCP 9874 Outbound"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote TLS TCP 9874"" dir=in action=allow protocol=TCP localport=9874 enable=yes profile=any description=""WinPurify Pro 암호화 TLS 1.3 원격 관제 포트(TCP 9874)"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote TLS TCP 9874 Outbound"" dir=out action=allow protocol=TCP localport=9874 enable=yes profile=any description=""WinPurify Pro 암호화 TLS 1.3 원격 관제 응답 포트(TCP 9874 Outbound)"""; Flags: runhidden; Tasks: openremoteport
 
-; 2) 원격 자동 탐색 브로드캐스트 포트(UDP 9871) 인바운드/아웃바운드 개방
+; 2) 원격 자동 탐색 브로드캐스트 포트(UDP 9871) 인바운드/아웃바운드 개방 (Opt-In)
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Discovery UDP 9871"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "원격 탐색 포트(UDP 9871) 방화벽 개방 중..."
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Remote Discovery UDP 9871 Outbound"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote Discovery UDP 9871"" dir=in action=allow protocol=UDP localport=9871 enable=yes profile=any description=""WinPurify Pro 원격 자동 탐색 브로드캐스트 포트(UDP 9871)"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Remote Discovery UDP 9871 Outbound"" dir=out action=allow protocol=UDP localport=9871 enable=yes profile=any description=""WinPurify Pro 원격 자동 탐색 브로드캐스트 송신 포트(UDP 9871 Outbound)"""; Flags: runhidden; Tasks: openremoteport
 
-; 3) 메인 클라이언트 버전 표기 규칙 (Inbound & Outbound)
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} v{#MyAppVersion}"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "Windows 방화벽 예외 규칙 등록 중 (메인 클라이언트 및 Central Commander)..."
+; 3) 통합 클라이언트 버전 표기 규칙 (Inbound & Outbound)
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} v{#MyAppVersion}"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "Windows 방화벽 예외 규칙 등록 중 (WinPurify Pro 통합 클라이언트)..."
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} v{#MyAppVersion} (Outbound)"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} v{#MyAppVersion}"" dir=in action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} v{#MyAppVersion} 메인 최적화 클라이언트 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} v{#MyAppVersion} (Outbound)"" dir=out action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} v{#MyAppVersion} 메인 최적화 클라이언트 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} v{#MyAppVersion}"" dir=in action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} v{#MyAppVersion} 통합 클라이언트 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} v{#MyAppVersion} (Outbound)"" dir=out action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} v{#MyAppVersion} 통합 클라이언트 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
 
-; 4) 메인 클라이언트 기본 이름 규칙 (기본이름 & 버전이름 둘 다 등록)
+; 4) 통합 클라이언트 기본 이름 규칙 (기본이름 & 버전이름 둘 다 등록)
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName}"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} (Outbound)"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} Main Client"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} Main Client Outbound"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName}"" dir=in action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} 메인 최적화 클라이언트 기본 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} (Outbound)"" dir=out action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} 메인 최적화 클라이언트 기본 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
-
-; 5) Central Commander 버전 표기 규칙 (Inbound & Outbound)
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Central Commander v{#MyAppVersion}"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Central Commander v{#MyAppVersion} (Outbound)"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Central Commander v{#MyAppVersion}"" dir=in action=allow program=""""{app}\WinPurifyCommander.exe"""" enable=yes profile=any description=""WinPurify Central Commander v{#MyAppVersion} 원격 관제 콘솔 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Central Commander v{#MyAppVersion} (Outbound)"" dir=out action=allow program=""""{app}\WinPurifyCommander.exe"""" enable=yes profile=any description=""WinPurify Central Commander v{#MyAppVersion} 원격 관제 콘솔 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
-
-; 6) Central Commander 범용 규칙 (Inbound & Outbound)
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Central Commander"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WinPurify Central Commander Outbound"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Central Commander"" dir=in action=allow program=""""{app}\WinPurifyCommander.exe"""" enable=yes profile=any description=""WinPurify Central Commander 원격 관제 콘솔 범용 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WinPurify Central Commander Outbound"" dir=out action=allow program=""""{app}\WinPurifyCommander.exe"""" enable=yes profile=any description=""WinPurify Central Commander 원격 관제 콘솔 범용 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName}"" dir=in action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} 통합 클라이언트 기본 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} (Outbound)"" dir=out action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} 통합 클라이언트 기본 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
 
 ; =====================================================================
 ; [3] 메인 클라이언트 애플리케이션 실행

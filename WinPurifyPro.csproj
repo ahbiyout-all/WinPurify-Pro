@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Version>4.74.1</Version>
-    <AssemblyVersion>4.74.1.0</AssemblyVersion>
-    <FileVersion>4.74.1.0</FileVersion>
-    <InformationalVersion>4.74.1 (AhBiYout)</InformationalVersion>
+    <Version>4.75.0</Version>
+    <AssemblyVersion>4.75.0.0</AssemblyVersion>
+    <FileVersion>4.75.0.0</FileVersion>
+    <InformationalVersion>4.75.0 (AhBiYout)</InformationalVersion>
     <OutputType>WinExe</OutputType>
     <!-- Multi-Targeting / .NET 10 SDK & .NET 8 LTS Multi-TFM Support (Default: net8.0-windows;net10.0-windows) -->
     <TargetFrameworks Condition="'$(TargetFramework)' == ''">net8.0-windows;net10.0-windows</TargetFrameworks>
@@ -17,17 +17,11 @@
     <Authors>AhBiYout</Authors>
     <Company>WinPurify Pro</Company>
     <Product>WinPurify Pro</Product>
-    <Description>초고속 네이티브 C++ 코어 기반 Windows 11/10 하이브리드 최적화 및 시스템 정화 솔루션 (개발자: AhBiYout, 블로그: https://ahbiyoutvibe.blogspot.com/)</Description>
+    <Description>네이티브 C++ 코어 기반 Windows 11/10 클린 인수인계 및 검증형 시스템 최적화 스위트 (개발자: AhBiYout, 블로그: https://ahbiyoutvibe.blogspot.com/)</Description>
     <Copyright>Copyright © 2026 AhBiYout All rights reserved.</Copyright>
     <NeutralLanguage>ko-KR</NeutralLanguage>
     <RepositoryUrl>https://ahbiyoutvibe.blogspot.com/</RepositoryUrl>
   </PropertyGroup>
-
-  <!-- Exclude only standalone Commander ApplicationDefinition from main client build (CommanderMainWindow is included for instant in-process execution) -->
-  <ItemGroup>
-    <Compile Remove="CommanderApp.xaml.cs" />
-    <Page Remove="CommanderApp.xaml" />
-  </ItemGroup>
 
   <ItemGroup>
     <Resource Include="WinPurify.ico" />

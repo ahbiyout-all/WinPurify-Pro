@@ -179,6 +179,68 @@ namespace WinPurifyPro.Services
             return false;
         }
 
+        private static HashSet<string> GetOneDriveKnownFolderRoots()
+        {
+            var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var envName in new[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial" })
+            {
+                try
+                {
+                    string? val = Environment.GetEnvironmentVariable(envName);
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        roots.Add(Path.GetFullPath(val).TrimEnd('\\'));
+                    }
+                }
+                catch { }
+            }
+
+            try
+            {
+                using var accountsKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\OneDrive\Accounts", writable: false);
+                if (accountsKey != null)
+                {
+                    foreach (var sub in accountsKey.GetSubKeyNames())
+                    {
+                        try
+                        {
+                            using var subKey = accountsKey.OpenSubKey(sub, writable: false);
+                            string? folder = subKey?.GetValue("UserFolder")?.ToString();
+                            if (!string.IsNullOrWhiteSpace(folder))
+                            {
+                                roots.Add(Path.GetFullPath(folder).TrimEnd('\\'));
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+
+            return roots;
+        }
+
+        private static bool IsInsideOneDriveSyncRoot(string candidatePath, HashSet<string>? cachedRoots = null)
+        {
+            try
+            {
+                var roots = cachedRoots ?? GetOneDriveKnownFolderRoots();
+                if (roots.Count == 0) return false;
+
+                string full = Path.GetFullPath(candidatePath).TrimEnd('\\');
+                foreach (var root in roots)
+                {
+                    if (full.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+                        full.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public static string GetCurrentUserSid()
         {
             try
@@ -1372,8 +1434,10 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
         private static async Task<DetectedSessionArtifact> ScanPersonalFoldersAsync(string currentUserProfile)
         {
             var matchedPaths = new List<string>();
+            var protectedCloudSkipped = new List<string>();
             long totalBytes = 0;
             int filesCount = 0;
+            var oneDriveRoots = GetOneDriveKnownFolderRoots();
 
             if (!string.IsNullOrWhiteSpace(currentUserProfile) && Directory.Exists(currentUserProfile))
             {
@@ -1381,18 +1445,27 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 foreach (var folder in personalDirs)
                 {
                     string target = Path.Combine(currentUserProfile, folder);
-                    if (Directory.Exists(target) && !IsPathProtected(target))
+                    if (!Directory.Exists(target) || IsPathProtected(target)) continue;
+
+                    if (IsReparsePointPath(target) || IsInsideOneDriveSyncRoot(target, oneDriveRoots))
                     {
-                        matchedPaths.Add(target);
-                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(target);
-                        try
-                        {
-                            filesCount += Directory.EnumerateFileSystemEntries(target).Count();
-                        }
-                        catch { }
+                        protectedCloudSkipped.Add(folder);
+                        continue;
                     }
+
+                    matchedPaths.Add(target);
+                    totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(target);
+                    try
+                    {
+                        filesCount += Directory.EnumerateFileSystemEntries(target).Count();
+                    }
+                    catch { }
                 }
             }
+
+            string kfmSuffix = protectedCloudSkipped.Count > 0
+                ? $" (OneDrive/링크 보호 제외: {string.Join(", ", protectedCloudSkipped)})"
+                : string.Empty;
 
             return new DetectedSessionArtifact
             {
@@ -1402,13 +1475,15 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 CategoryLabel = "현재 계정 개인 파일",
                 UserScope = Environment.UserName,
                 TargetPathsSummary = $@"{currentUserProfile}\(Desktop, Documents, Downloads, Pictures, Videos)",
-                Description = "PC를 타인에게 완전 양도할 때 현재 로그인 계정의 바탕화면·문서·다운로드 내 잔여 파일까지 일괄 비웁니다. (기본 모드에서는 안전을 위해 선택 해제)",
+                Description = $"PC를 타인에게 완전 양도할 때 현재 로그인 계정의 로컬 바탕화면·문서·다운로드 내 잔여 파일을 비웁니다. OneDrive KFM 동기화·심볼릭 링크 폴더는 클라우드 삭제 전파 방지를 위해 자동 보호됩니다.{kfmSuffix}",
                 AssociatedProcessNames = Array.Empty<string>(),
                 MatchedPaths = matchedPaths,
                 DetectedCount = filesCount,
                 EstimatedBytes = totalBytes,
                 IsSelected = false, // 기본 모드 보호: FullMachineReset 시에만 활성화
-                StatusText = filesCount > 0 ? $"직접 항목 {filesCount}개 ({DetectedUserProfile.FormatBytes(totalBytes)})" : "개인 폴더 비어 있음"
+                StatusText = filesCount > 0
+                    ? $"직접 항목 {filesCount}개 ({DetectedUserProfile.FormatBytes(totalBytes)}){kfmSuffix}"
+                    : (protectedCloudSkipped.Count > 0 ? $"로컬 폴더 비어 있음{kfmSuffix}" : "개인 폴더 비어 있음")
             };
         }
 
@@ -1736,12 +1811,15 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             string presetUsed = nameof(HandoverPresetMode.PreviousUsersAndSessions),
             IProgress<HandoverProgressReport>? progress = null,
             bool includeWlanReset = true,
-            string? provisionedAccountName = null)
+            string? provisionedAccountName = null,
+            bool restartExplorerAfterOsReset = true,
+            bool teardownRemoteAgent = true)
         {
             return await Task.Run(async () =>
             {
                 var preDryRun = BuildDryRunReport(profiles, artifacts, presetUsed);
                 var exclusions = HandoverPolicyService.LoadExclusions();
+                var oneDriveRoots = GetOneDriveKnownFolderRoots();
                 int excludedCount = artifacts.Count(a => a.IsExcludedByWhitelist || HandoverPolicyService.IsArtifactExcluded(a, exclusions, out _));
 
                 var selectedProfiles = profiles
@@ -1755,6 +1833,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 int purgedProfiles = 0;
                 int purgedSessions = 0;
                 bool hadUnresolvedErrors = false;
+                bool osEnvResetPurged = false;
                 var pendingRebootPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var lockedHints = new List<string>();
                 var snapshots = new List<HandoverPurgedItemSnapshot>();
@@ -1844,7 +1923,13 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                         {
                             foreach (var dir in artifact.MatchedPaths)
                             {
-                                if (!IsPathProtected(dir) && !HandoverPolicyService.IsPathExcluded(dir, exclusions, out _) && Directory.Exists(dir))
+                                if (IsPathProtected(dir) || HandoverPolicyService.IsPathExcluded(dir, exclusions, out _)) continue;
+                                if (IsReparsePointPath(dir) || IsInsideOneDriveSyncRoot(dir, oneDriveRoots))
+                                {
+                                    logger?.Invoke($"[Handover 클라우드 보호] OneDrive 동기화 또는 ReparsePoint 폴더 보호로 건너뜀: {dir}");
+                                    continue;
+                                }
+                                if (Directory.Exists(dir))
                                 {
                                     EmptyDirectoryContentsPreservingRoot(dir, artifactLockedPaths);
                                 }
@@ -1896,6 +1981,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                             ClearNonProtectedAutostartRegistryValues(logger);
                             ClearClipboardNative();
                             RefreshShellIcons();
+                            osEnvResetPurged = true;
                         }
                         else if (artifact.ArtifactId.Equals("os-network-wifi-profiles", StringComparison.OrdinalIgnoreCase))
                         {
@@ -2125,6 +2211,12 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 }
                 catch { }
 
+                // 3-2. OS 환경 초기화가 포함된 경우 Explorer 셸을 안전하게 재시작하여 작업표시줄/시작메뉴/CloudStore 변경사항 즉시 반영
+                if (osEnvResetPurged && restartExplorerAfterOsReset)
+                {
+                    RestartExplorerSafely(logger);
+                }
+
                 // 4. 2차 무결성 검증 재스캔 (디스크 및 자격 증명 실제 재확인)
                 EmitProgress(4, "2차 무결성 검증 재스캔", 92, "잔여 흔적 교차 확인", "[Handover Step 4/4] 2차 무결성 검증 재스캔 실행 중...");
                 var postProfiles = await ScanUserProfilesAsync(null);
@@ -2173,6 +2265,11 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 else
                 {
                     summaryMsg = $"인수인계 정화 완료 (확인 필요): 미제거 선택 프로필 {remainingSelectedProfiles}개 · 잔여 세션 {remainingSessions}건 · 재부팅 예약 {pendingRebootPaths.Count}건";
+                }
+
+                if (teardownRemoteAgent)
+                {
+                    TeardownBenchRemoteAgent(logger);
                 }
 
                 EmitProgress(4, "검증 완료", 100, "완료", $"[Handover 검증] {summaryMsg}");
@@ -2610,11 +2707,101 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             return count;
         }
 
+        private static readonly string[] ProtectedAutostartKeywords =
+        {
+            "WinPurify",
+            "SecurityHealth",
+            "OneDrive",
+            "Realtek",
+            "RtkAudUService",
+            "Intel",
+            "Igfx",
+            "NVIDIA",
+            "NvBackend",
+            "AMD",
+            "AMDRSServ",
+            "RadeonSoftware",
+            "Synaptics",
+            "SynTPEnh",
+            "ELAN",
+            "ETDCtrl",
+            "WavesSvc",
+            "Dolby"
+        };
+
         private static bool IsProtectedAutostartEntry(string valName, string valData)
         {
-            return valName.Contains("WinPurify", StringComparison.OrdinalIgnoreCase) ||
-                   valData.Contains("WinPurify", StringComparison.OrdinalIgnoreCase) ||
-                   valName.Equals("SecurityHealth", StringComparison.OrdinalIgnoreCase);
+            foreach (var kw in ProtectedAutostartKeywords)
+            {
+                if (valName.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    valData.Contains(kw, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void RestartExplorerSafely(Action<string>? logger)
+        {
+            if (!Environment.UserInteractive || AppEnvironment.IsServiceMode) return;
+            try
+            {
+                logger?.Invoke("[Handover 셸 적용] 작업표시줄·시작메뉴 변경사항 즉시 반영을 위해 explorer.exe를 안전 재시작합니다...");
+                foreach (var proc in Process.GetProcessesByName("explorer"))
+                {
+                    using (proc)
+                    {
+                        try
+                        {
+                            proc.Kill(false);
+                            proc.WaitForExit(2000);
+                        }
+                        catch { }
+                    }
+                }
+
+                System.Threading.Thread.Sleep(350);
+                RefreshShellIcons();
+
+                string explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+                if (File.Exists(explorerPath))
+                {
+                    Process.Start(new ProcessStartInfo(explorerPath)
+                    {
+                        UseShellExecute = true
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.Invoke($"[Handover 셸 경고] explorer.exe 재시작 중 예외 (로그아웃 시 반영됨): {ex.Message}");
+            }
+        }
+
+        private static void TeardownBenchRemoteAgent(Action<string>? logger)
+        {
+            try
+            {
+                RemoteAgentService.Instance.StopAgent();
+                FirewallService.RemoveRemotePortsFirewallRulesAsync(
+                    RemoteAgentService.DefaultDiscoveryPort,
+                    RemoteAgentService.DefaultTlsPort);
+
+                if (AppEnvironment.IsWindowsServiceRegistered())
+                {
+                    WindowsServiceHost.UninstallService();
+                    logger?.Invoke("[Handover 원격 해제] 벤치용 원격 에이전트·서비스(WinPurifyAgentService)·방화벽 포트(9874/9871)를 안전 해제했습니다.");
+                }
+                else
+                {
+                    logger?.Invoke("[Handover 원격 해제] 벤치용 원격 에이전트 리스너 및 방화벽 포트(9874/9871)를 종료했습니다.");
+                }
+            }
+            catch (Exception ex)
+            {
+                logger?.Invoke($"[Handover 원격 해제 경고] 정리 중 일부 예외: {ex.Message}");
+            }
         }
 
         private static void ClearNonProtectedAutostartRegistryValues(Action<string>? logger)

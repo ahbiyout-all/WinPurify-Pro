@@ -48,7 +48,6 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path "publish/App" -Force | Out-Null
-          New-Item -ItemType Directory -Path "publish/Commander" -Force | Out-Null
           New-Item -ItemType Directory -Path "Output" -Force | Out-Null
 
       - name: Compile C++ Native Engine (PurifyEngineCore.dll)
@@ -68,20 +67,15 @@ jobs:
           Write-Host " Building Ultra-Slim Small Installer (~8MB WinPurifyPro-Setup.exe)" -ForegroundColor Green
           Write-Host "==========================================================" -ForegroundColor Cyan
 
-          # 1. Publish Ultra-Slim App & Commander (--self-contained false for ~8MB package)
+          # 1. Publish Unified Ultra-Slim WinPurifyPro App (--self-contained false for ~8MB package)
           dotnet publish WinPurifyPro.csproj -c Release -f net8.0-windows -r win-x64 --self-contained false -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o publish/App
           if ($LASTEXITCODE -ne 0) { throw "dotnet publish WinPurifyPro.csproj failed with exit code $LASTEXITCODE" }
           if (-not (Test-Path "publish/App/WinPurifyPro.exe")) { throw "[FATAL] publish/App/WinPurifyPro.exe was not generated!" }
 
-          dotnet publish WinPurifyCommander.csproj -c Release -f net8.0-windows -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o publish/Commander
-          if ($LASTEXITCODE -ne 0) { throw "dotnet publish WinPurifyCommander.csproj failed with exit code $LASTEXITCODE" }
-          if (-not (Test-Path "publish/Commander/WinPurifyCommander.exe")) { throw "[FATAL] publish/Commander/WinPurifyCommander.exe was not generated!" }
-
-          # 2. Copy core assets & Commander into publish/App
-          @("PurifyEngineCore.dll", "WinPurify.ico", "WinPurify_logo.png", "WinPurify_icon.png", "LICENSE_KO.txt", "LICENSE_EN.txt") | ForEach-Object {
+          # 2. Copy core assets & manifest into publish/App
+          @("PurifyEngineCore.dll", "modules.manifest.json", "WinPurify.ico", "WinPurify_logo.png", "WinPurify_icon.png", "LICENSE_KO.txt", "LICENSE_EN.txt") | ForEach-Object {
             if (Test-Path $_) { Copy-Item $_ -Destination "publish/App/" -Force }
           }
-          Copy-Item "publish/Commander/WinPurifyCommander.exe" -Destination "publish/App/WinPurifyCommander.exe" -Force
 
           if (-not (Test-Path "publish/App/WinPurifyPro.exe")) { throw "[FATAL] Required WinPurifyPro.exe missing in publish/App!" }
           if (-not (Test-Path "publish/App/PurifyEngineCore.dll")) { throw "[FATAL] Required PurifyEngineCore.dll missing in publish/App!" }
@@ -96,6 +90,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "ISCC.exe compilation failed with exit code $LASTEXITCODE" }
           if (-not (Test-Path "Output/WinPurifyPro-Setup.exe")) { throw "[FATAL] Output/WinPurifyPro-Setup.exe was not produced!" }
 
+          # 4. Generate SHA-256 Sidecar for Fail-Closed Auto-Updater Verification
+          $shaHash = (Get-FileHash "Output/WinPurifyPro-Setup.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$shaHash  WinPurifyPro-Setup.exe" | Out-File -FilePath "Output/WinPurifyPro-Setup.exe.sha256" -Encoding ascii -NoNewline
+          Write-Host "[+] Generated SHA-256 Digest: $shaHash" -ForegroundColor Cyan
+
       - name: Verify Small Installer Size
         shell: pwsh
         run: |
@@ -109,7 +108,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-release-assets
-          path: Output/WinPurifyPro-Setup.exe
+          path: |
+            Output/WinPurifyPro-Setup.exe
+            Output/WinPurifyPro-Setup.exe.sha256
 
   publish-release:
     name: Publish to GitHub Releases
@@ -142,11 +143,17 @@ jobs:
               content = f.read()
           match = re.search(r'(## 📌 \[v.*?\][\s\S]*?)(?=\n---\n|## 📌|\Z)', content)
           notes = match.group(1).strip() if match else 'WinPurify Pro automated build release'
+          try:
+              with open('release-assets/WinPurifyPro-Setup.exe.sha256', 'r', encoding='utf-8') as sf:
+                  sha_val = sf.read().strip().split()[0]
+              notes += f'\n\n---\n### 🔐 무결성 검증 (SHA-256)\n\`SHA-256: {sha_val}\`\n'
+          except Exception:
+              pass
           with open('RELEASE_BODY.md', 'w', encoding='utf-8') as out:
               out.write(notes)
           "
 
-      - name: Create GitHub Release (Ultra-Slim WinPurifyPro-Setup.exe Only)
+      - name: Create GitHub Release (Ultra-Slim WinPurifyPro-Setup.exe & SHA256)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_notes.outputs.tag_name }}
@@ -154,6 +161,8 @@ jobs:
           body_path: RELEASE_BODY.md
           draft: false
           prerelease: false
-          files: release-assets/WinPurifyPro-Setup.exe
+          files: |
+            release-assets/WinPurifyPro-Setup.exe
+            release-assets/WinPurifyPro-Setup.exe.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

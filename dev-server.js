@@ -482,7 +482,7 @@ const server = http.createServer(async (req, res) => {
 
   // Block hidden/dotfiles (.git, .env, .aistudio), logs, and sensitive source/config files
   const blockedTopDirs = new Set(['winpurify_logs', 'services', 'models', 'viewmodels', 'converters', 'nativeengine', 'node_modules']);
-  const blockedExactFiles = new Set(['package.json', 'package-lock.json', 'bun.lock', 'dev-server.js', 'sync-version.js', 'electron-ipc-shared.js', 'electron-main.js', 'electron-remote-center.js']);
+  const blockedExactFiles = new Set(['package.json', 'package-lock.json', 'bun.lock', 'dev-server.js', 'sync-version.js']);
   const allowedExtensions = new Set(['.html', '.css', '.js', '.png', '.jpg', '.gif', '.svg', '.ico', '.json', '.md']);
 
   if (

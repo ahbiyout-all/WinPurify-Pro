@@ -142,7 +142,7 @@ namespace WinPurifyPro.ViewModels
         {
             "Safe",
             "Deep",
-            "Gaming",
+            "Performance",
             "Privacy",
             "ZeroTrace"
         };
@@ -190,7 +190,7 @@ namespace WinPurifyPro.ViewModels
             set { if (_scheduleProfile != value) { _scheduleProfile = value; OnPropertyChanged(); } }
         }
 
-        private bool _scheduleAutoTrimRam = true;
+        private bool _scheduleAutoTrimRam = false;
         public bool ScheduleAutoTrimRam
         {
             get => _scheduleAutoTrimRam;
@@ -222,7 +222,7 @@ namespace WinPurifyPro.ViewModels
             set { if (_terminateProcessesBeforePurge != value) { _terminateProcessesBeforePurge = value; OnPropertyChanged(); } }
         }
 
-        // Special Fleet Operations Properties (Profile Sync, Browser Reset, Forensics Wipe)
+        // Special Fleet Operations Properties (Profile Sync, Browser Reset, Account Purge)
         private bool _isSpecialOpsModalOpen;
         public bool IsSpecialOpsModalOpen
         {
@@ -230,7 +230,7 @@ namespace WinPurifyPro.ViewModels
             set { if (_isSpecialOpsModalOpen != value) { _isSpecialOpsModalOpen = value; OnPropertyChanged(); } }
         }
 
-        private string _specialOpCategory = "All"; // "All", "Account", "Browser", "Forensics"
+        private string _specialOpCategory = "All"; // "All", "Account", "Browser", "Profile"
         public string SpecialOpCategory
         {
             get => _specialOpCategory;
@@ -242,18 +242,6 @@ namespace WinPurifyPro.ViewModels
         {
             get => _browserResetTarget;
             set { if (_browserResetTarget != value) { _browserResetTarget = value; OnPropertyChanged(); } }
-        }
-
-        private static string GetDefaultSystemDrive()
-        {
-            return System.IO.Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "C:";
-        }
-
-        private string _forensicsTargetDrive = GetDefaultSystemDrive();
-        public string ForensicsTargetDrive
-        {
-            get => _forensicsTargetDrive;
-            set { if (_forensicsTargetDrive != value) { _forensicsTargetDrive = value; OnPropertyChanged(); } }
         }
 
         private bool _backupDefaultProfile = true;
@@ -273,10 +261,9 @@ namespace WinPurifyPro.ViewModels
         // Commands
         public ICommand DiscoverNodesCommand { get; }
         public ICommand ToggleAgentServerCommand { get; }
-        public ICommand BatchPurgeRamCommand { get; }
         public ICommand BatchRestorePointCommand { get; }
-        public ICommand BatchGameBoostCommand { get; }
         public ICommand BatchQuickMaintenanceCommand { get; }
+        public ICommand BatchFreshHandoverCommand { get; }
         public ICommand BatchApplyPresetCommand { get; }
         public ICommand BatchFlushDnsCommand { get; }
         public ICommand BatchDiagnosticsCommand { get; }
@@ -284,7 +271,7 @@ namespace WinPurifyPro.ViewModels
         public ICommand BatchZeroTraceResetCommand { get; }
         private (string Frequency, int Day, int Hour, int Minute, string Profile, bool AutoTrimRam)? _scheduleSnapshot;
         private (string Scenario, bool TerminateProcesses)? _accountPurgeSnapshot;
-        private (string Category, string BrowserTarget, string ForensicsDrive, bool BackupDefaultProfile, string AccountScenario, bool TerminateProcesses)? _specialOpsSnapshot;
+        private (string Category, string BrowserTarget, bool BackupDefaultProfile, string AccountScenario, bool TerminateProcesses)? _specialOpsSnapshot;
 
         public ICommand OpenAccountPurgeModalCommand { get; }
         public ICommand CloseAccountPurgeModalCommand { get; }
@@ -296,7 +283,6 @@ namespace WinPurifyPro.ViewModels
         public ICommand SetSpecialCategoryCommand { get; }
         public ICommand BatchSyncDefaultProfileCommand { get; }
         public ICommand BatchBrowserFactoryResetCommand { get; }
-        public ICommand BatchForensicsWipeCommand { get; }
         public ICommand BatchRebootCommand { get; }
         public ICommand BatchShutdownCommand { get; }
         public ICommand ToggleDiagnosticsCommand { get; }
@@ -311,15 +297,13 @@ namespace WinPurifyPro.ViewModels
         public ICommand AddCustomNodeCommand { get; }
 
         // Per-Node Quick Actions
-        public ICommand SingleNodeRamCommand { get; }
         public ICommand SingleNodeRestorePointCommand { get; }
         public ICommand SingleNodeQuickCleanCommand { get; }
-        public ICommand SingleNodeGameBoostCommand { get; }
+        public ICommand SingleNodeFreshHandoverCommand { get; }
         public ICommand SingleNodeRollbackCommand { get; }
         public ICommand SingleNodeAccountPurgeCommand { get; }
         public ICommand SingleNodeProfileSyncCommand { get; }
         public ICommand SingleNodeBrowserResetCommand { get; }
-        public ICommand SingleNodeForensicsWipeCommand { get; }
         public ICommand SingleNodeRebootCommand { get; }
         public ICommand SingleNodeShutdownCommand { get; }
         public ICommand RemoveNodeCommand { get; }
@@ -356,10 +340,9 @@ namespace WinPurifyPro.ViewModels
         {
             DiscoverNodesCommand = new RelayCommand(async _ => await DiscoverNodesAsync(), _ => !IsScanning);
             ToggleAgentServerCommand = new RelayCommand(_ => ToggleAgentServer());
-            BatchPurgeRamCommand = new RelayCommand(async _ => await ExecuteBatchPurgeRamAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchRestorePointCommand = new RelayCommand(async _ => await ExecuteBatchRestorePointAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
-            BatchGameBoostCommand = new RelayCommand(async _ => await ExecuteBatchGameBoostAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchQuickMaintenanceCommand = new RelayCommand(async _ => await ExecuteBatchQuickMaintenanceAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
+            BatchFreshHandoverCommand = new RelayCommand(async _ => await ExecuteBatchFreshHandoverAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchApplyPresetCommand = new RelayCommand(async _ => await ExecuteBatchApplyPresetAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchFlushDnsCommand = new RelayCommand(async _ => await ExecuteBatchFlushDnsAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchDiagnosticsCommand = new RelayCommand(async _ => await ExecuteBatchDiagnosticsAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
@@ -391,7 +374,7 @@ namespace WinPurifyPro.ViewModels
             
             OpenSpecialOpsModalCommand = new RelayCommand(param =>
             {
-                _specialOpsSnapshot = (SpecialOpCategory, BrowserResetTarget, ForensicsTargetDrive, BackupDefaultProfile, AccountPurgeScenario, TerminateProcessesBeforePurge);
+                _specialOpsSnapshot = (SpecialOpCategory, BrowserResetTarget, BackupDefaultProfile, AccountPurgeScenario, TerminateProcessesBeforePurge);
                 if (param is string cat && !string.IsNullOrEmpty(cat))
                 {
                     SpecialOpCategory = cat;
@@ -405,7 +388,6 @@ namespace WinPurifyPro.ViewModels
                     var snap = _specialOpsSnapshot.Value;
                     SpecialOpCategory = snap.Category;
                     BrowserResetTarget = snap.BrowserTarget;
-                    ForensicsTargetDrive = snap.ForensicsDrive;
                     BackupDefaultProfile = snap.BackupDefaultProfile;
                     AccountPurgeScenario = snap.AccountScenario;
                     TerminateProcessesBeforePurge = snap.TerminateProcesses;
@@ -417,7 +399,6 @@ namespace WinPurifyPro.ViewModels
             {
                 SpecialOpCategory = "All";
                 BrowserResetTarget = "all";
-                ForensicsTargetDrive = GetDefaultSystemDrive();
                 BackupDefaultProfile = true;
                 AccountPurgeScenario = "workplace";
                 TerminateProcessesBeforePurge = true;
@@ -432,7 +413,6 @@ namespace WinPurifyPro.ViewModels
             });
             BatchSyncDefaultProfileCommand = new RelayCommand(async _ => await ExecuteBatchSyncDefaultProfileAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchBrowserFactoryResetCommand = new RelayCommand(async _ => await ExecuteBatchBrowserFactoryResetAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
-            BatchForensicsWipeCommand = new RelayCommand(async _ => await ExecuteBatchForensicsWipeAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
 
             BatchRebootCommand = new RelayCommand(async _ => await ExecuteBatchRebootAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
             BatchShutdownCommand = new RelayCommand(async _ => await ExecuteBatchShutdownAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
@@ -463,7 +443,7 @@ namespace WinPurifyPro.ViewModels
                 ScheduleHour = 3;
                 ScheduleMinute = 0;
                 ScheduleProfile = "Safe";
-                ScheduleAutoTrimRam = true;
+                ScheduleAutoTrimRam = false;
                 AddCommanderLog("[Fleet Schedule] 클러스터 스케줄 설정을 기본값으로 복원했습니다.");
             });
             BatchDeployScheduleCommand = new RelayCommand(async _ => await ExecuteBatchDeployScheduleAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
@@ -476,15 +456,13 @@ namespace WinPurifyPro.ViewModels
             AddCustomNodeCommand = new RelayCommand(param => AddCustomNode(param as string));
 
             // Single Node Quick Actions
-            SingleNodeRamCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "RamTrim"));
             SingleNodeRestorePointCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "CreateRestorePoint"));
             SingleNodeQuickCleanCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "QuickMaintenance", quickType: 0));
-            SingleNodeGameBoostCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "GameBoost"));
+            SingleNodeFreshHandoverCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "FreshHandover", presetName: "PreviousUsersAndSessions"));
             SingleNodeRollbackCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "Rollback"));
             SingleNodeAccountPurgeCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "AccountPurge"));
             SingleNodeProfileSyncCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "ProfileSync"));
             SingleNodeBrowserResetCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "BrowserFactoryReset", browserTarget: BrowserResetTarget));
-            SingleNodeForensicsWipeCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "ForensicsWipe", drive: ForensicsTargetDrive));
             SingleNodeRebootCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "Reboot"));
             SingleNodeShutdownCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "Shutdown"));
             RemoveNodeCommand = new RelayCommand(param =>
@@ -577,25 +555,13 @@ namespace WinPurifyPro.ViewModels
                 AutoSaveLogs = !AutoSaveLogs;
             });
 
-            // 기본 로컬 에이전트 서비스 로깅 바인딩
+            // 기본 로컬 에이전트 서비스 로깅 바인딩 (수동 Opt-In 실행 전용 - 자동 시작 안 함)
             RemoteAgentService.Instance.LogOccurred += msg => AddCommanderLog(msg);
-            
-            // 포터블 모드가 아닌 정식 설치 환경인 경우에만 로컬 에이전트 서비스 구동
-            if (!IsPortableMode)
-            {
-                try
-                {
-                    RemoteAgentService.Instance.StartAgent();
-                }
-                catch { }
-            }
 
-            // 기본 상태 초기화
             IsAgentServerRunning = RemoteAgentService.Instance.IsRunning;
-            if (IsPortableMode)
-            {
-                CommanderStatus = "포터블 모드: 원격 커맨더 명령 수신 비활성화됨 (클라이언트 전용)";
-            }
+            CommanderStatus = IsPortableMode
+                ? "포터블 모드: 원격 커맨더 명령 수신 비활성화됨 (송신 전용)"
+                : "원격 관제 대기 중 (보안 에이전트는 수동 ON 시에만 수신)";
             InitialSeed();
         }
 
@@ -611,7 +577,7 @@ namespace WinPurifyPro.ViewModels
                 {
                     Name = $"{Environment.MachineName} (로컬 호스트)",
                     IpAddress = "127.0.0.1",
-                    Port = RemoteAgentService.DefaultHttpPort,
+                    Port = RemoteAgentService.DefaultTlsPort,
                     TlsPort = RemoteAgentService.DefaultTlsPort,
                     TlsEnabled = telemetry.TlsSupported,
                     TlsThumbprint = telemetry.TlsThumbprint,
@@ -624,17 +590,17 @@ namespace WinPurifyPro.ViewModels
                     OptimizationScore = telemetry.OptimizationScore,
                     AppliedRules = telemetry.AppliedRulesCount,
                     TotalRules = telemetry.TotalRulesCount,
-                    LastSeen = IsPortableMode ? "포터블 로컬 (명령 수신 비활성화)" : "TLS 보안 실행 중",
+                    LastSeen = IsPortableMode ? "포터블 로컬 (명령 수신 비활성화)" : (RemoteAgentService.Instance.IsRunning ? "TLS 보안 실행 중" : "로컬 대기 (에이전트 OFF)"),
                     IsSelected = false
                 });
 
                 if (IsPortableMode)
                 {
-                    AddCommanderLog($"[Commander v{AppEnvironment.AppVersion}] WinPurify Pro 중앙 관제 엔진 초기화 (포터블 송신 모드, Option A 특수 기능 허브 온라인)");
+                    AddCommanderLog($"[Commander v{AppEnvironment.AppVersion}] WinPurify Pro 중앙 관제 엔진 초기화 (포터블 송신 모드)");
                 }
                 else
                 {
-                    AddCommanderLog($"[Commander v{AppEnvironment.AppVersion}] WinPurify Pro 중앙 관제 엔진 초기화 완료 (HMAC-SHA256 보호, Option A 특수 기능 허브 대기, IP: {bestIp})");
+                    AddCommanderLog($"[Commander v{AppEnvironment.AppVersion}] WinPurify Pro 중앙 관제 엔진 초기화 완료 (TLS 1.3 + HMAC-SHA256, Opt-In 보안 수신기, IP: {bestIp})");
                 }
             }
             catch (Exception ex)
@@ -644,7 +610,8 @@ namespace WinPurifyPro.ViewModels
                 {
                     Name = $"{Environment.MachineName} (로컬 호스트)",
                     IpAddress = "127.0.0.1",
-                    Port = RemoteAgentService.DefaultHttpPort,
+                    Port = RemoteAgentService.DefaultTlsPort,
+                    TlsPort = RemoteAgentService.DefaultTlsPort,
                     GroupName = "관리자 콘솔 PC",
                     IsOnline = true,
                     LastSeen = "로컬 실행 중",
@@ -659,7 +626,7 @@ namespace WinPurifyPro.ViewModels
             if (IsPortableMode)
             {
                 CommanderStatus = "포터블 버전은 보안 정책상 원격 명령을 수신하지 않습니다. (정식 설치 필요)";
-                AddCommanderLog("[보안 정책] 포터블 실행 파일은 원격 명령 수신을 지원하지 않습니다. Windows 서비스가 자동 등록되는 정식 설치 버전을 이용하세요.");
+                AddCommanderLog("[보안 정책] 포터블 실행 파일은 원격 명령 수신을 지원하지 않습니다. 정식 설치 버전을 이용하세요.");
                 return;
             }
 
@@ -667,19 +634,19 @@ namespace WinPurifyPro.ViewModels
             {
                 RemoteAgentService.Instance.StopAgent();
                 IsAgentServerRunning = false;
-                CommanderStatus = "로컬 에이전트 수신 포트(TCP:9870)가 닫혔습니다.";
-                AddCommanderLog("[Commander] 로컬 에이전트 수신(TCP:9870) 중지됨");
+                CommanderStatus = "로컬 보안 에이전트 수신 포트(TLS:9874)가 닫혔습니다.";
+                AddCommanderLog("[Commander] 로컬 보안 에이전트 수신(TLS:9874) 중지됨");
             }
             else
             {
                 RemoteAgentService.Instance.StartAgent();
                 IsAgentServerRunning = RemoteAgentService.Instance.IsRunning;
-                CommanderStatus = IsAgentServerRunning 
-                    ? "로컬 에이전트 수신 활성화됨 (TCP:9870, UDP:9871)" 
+                CommanderStatus = IsAgentServerRunning
+                    ? "로컬 보안 에이전트 수신 활성화됨 (TLS:9874, UDP:9871)"
                     : "에이전트 시작 실패 (포트 점유 여부 확인 필요)";
                 AddCommanderLog(IsAgentServerRunning
-                    ? "[Commander] 로컬 에이전트 수신(TCP:9870, UDP:9871) 시작됨"
-                    : "[Commander] 로컬 에이전트 수신 시작 실패");
+                    ? "[Commander] 로컬 보안 에이전트 수신(TLS:9874, UDP:9871) 시작됨"
+                    : "[Commander] 로컬 보안 에이전트 수신 시작 실패");
             }
             OnPropertyChanged(nameof(AgentButtonText));
             OnPropertyChanged(nameof(AgentButtonBackground));
@@ -689,8 +656,8 @@ namespace WinPurifyPro.ViewModels
         {
             if (IsScanning) return;
             IsScanning = true;
-            CommanderStatus = "하이브리드 작업실 노드 탐색 중 (UDP 9871 + /24 서브넷 프로브)...";
-            AddCommanderLog("[Discovery] UDP 9871 브로드캐스트 + 로컬 /24 서브넷 병렬 TCP:9874/9870 하이브리드 스캔 개시...");
+            CommanderStatus = "하이브리드 작업실 노드 탐색 중 (UDP 9871 + /24 서브넷 TLS 프로브)...";
+            AddCommanderLog("[Discovery] UDP 9871 브로드캐스트 + 로컬 /24 서브넷 병렬 TLS:9874 하이브리드 스캔 개시...");
 
             try
             {
@@ -745,7 +712,7 @@ namespace WinPurifyPro.ViewModels
                     node.OptimizationScore = tel.OptimizationScore;
                     node.AppliedRules = tel.AppliedRulesCount;
                     node.TotalRules = tel.TotalRulesCount;
-                    node.LastSeen = tel.TlsSupported ? "TLS 동기화됨" : "레거시 HTTP 동기화";
+                    node.LastSeen = tel.TlsSupported ? "TLS 1.3 동기화됨" : "응답 없음";
                 }
                 else
                 {
@@ -755,21 +722,27 @@ namespace WinPurifyPro.ViewModels
             NotifyCounts();
         }
 
-        public async Task ExecuteBatchPurgeRamAsync()
+        public async Task ExecuteBatchFreshHandoverAsync()
         {
             var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
             if (!targets.Any() || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
-            CommanderStatus = $"선택된 {targets.Count}대 PC에 C++ Native RAM 일괄 정화 명령 전송 중...";
-            AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 동시 물리 RAM 압축(Trim) 브로드캐스트 전송");
+            CommanderStatus = $"선택된 {targets.Count}대 PC에 새 사용자 클린 환경 인수인계 일괄 실행 중...";
+            AddCommanderLog($"[Fleet Handover] {targets.Count}대 노드에 클린 환경 인수인계(이전 사용자 프로필/브라우저/세션 초기화) 일괄 배포");
 
             try
             {
-                var results = await RemoteCommanderManager.Instance.BatchPurgeRamAsync(targets);
+                var results = await RemoteCommanderManager.Instance.BatchFreshHandoverAsync(
+                    targets,
+                    presetName: "PreviousUsersAndSessions",
+                    terminateProcesses: true,
+                    schedulePendingReboot: true,
+                    includeWlanReset: false,
+                    dryRunOnly: false);
 
                 int success = results.Count(r => r.Response.Success);
-                CommanderStatus = $"일괄 RAM 정화 완료 (성공: {success}/{targets.Count}대)";
+                CommanderStatus = $"클린 환경 인수인계 일괄 완료 (성공: {success}/{targets.Count}대)";
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
@@ -780,8 +753,8 @@ namespace WinPurifyPro.ViewModels
             }
             catch (Exception ex)
             {
-                CommanderStatus = $"일괄 RAM 정화 중 오류: {ex.Message}";
-                AddCommanderLog($"[오류] 일괄 RAM 정화 예외: {ex.Message}");
+                CommanderStatus = $"클린 인수인계 일괄 실행 중 오류: {ex.Message}";
+                AddCommanderLog($"[오류] 클린 인수인계 예외: {ex.Message}");
             }
             finally
             {
@@ -815,40 +788,6 @@ namespace WinPurifyPro.ViewModels
             {
                 CommanderStatus = $"복원지점 생성 중 오류: {ex.Message}";
                 AddCommanderLog($"[오류] 복원지점 생성 예외: {ex.Message}");
-            }
-            finally
-            {
-                IsExecutingBatch = false;
-            }
-        }
-
-        public async Task ExecuteBatchGameBoostAsync()
-        {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
-            if (!targets.Any() || IsExecutingBatch) return;
-
-            IsExecutingBatch = true;
-            CommanderStatus = $"선택된 {targets.Count}대 PC에 게이밍 부스트 & 지연시간 단축 모드 배포 중...";
-            AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 e스포츠 게이밍 가속(프로세스 우선순위 HIGH, RAM 압축) 전송");
-
-            try
-            {
-                var results = await RemoteCommanderManager.Instance.BatchGameBoostAsync(targets);
-
-                int success = results.Count(r => r.Response.Success);
-                CommanderStatus = $"게이밍 부스트 일괄 배포 완료 (성공: {success}/{targets.Count}대)";
-                foreach (var res in results)
-                {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-                }
-
-                await RefreshAllTelemetryAsync();
-            }
-            catch (Exception ex)
-            {
-                CommanderStatus = $"게이밍 부스트 배포 중 오류: {ex.Message}";
-                AddCommanderLog($"[오류] 게이밍 부스트 예외: {ex.Message}");
             }
             finally
             {
@@ -964,7 +903,7 @@ namespace WinPurifyPro.ViewModels
 
             IsExecutingBatch = true;
             CommanderStatus = $"선택된 {targets.Count}대 PC 상태 및 무결성 자가진단 수행 중...";
-            AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 헬스체크 및 144개 모듈 무결성 점검 요청");
+            AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 헬스체크 및 50개 정밀 모듈 무결성 점검 요청");
 
             try
             {
@@ -1255,43 +1194,6 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private async Task ExecuteBatchForensicsWipeAsync()
-        {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
-            if (targets.Count == 0 || IsExecutingBatch) return;
-
-            IsExecutingBatch = true;
-            try
-            {
-                string drive = string.IsNullOrWhiteSpace(ForensicsTargetDrive) ? "C:" : ForensicsTargetDrive.Trim();
-
-                CommanderStatus = $"선택된 {targets.Count}대 PC에 드라이브 {drive} 포렌식 난수 파쇄(cipher /w) 백그라운드 구동 중...";
-                AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 디스크 {drive} 포렌식 빈 공간 난수 덮어쓰기 하달 (Recuva 등 복원 차단)");
-
-                var results = await RemoteCommanderManager.Instance.BatchForensicsWipeAsync(targets, drive);
-
-                int success = results.Count(r => r.Response.Success);
-                CommanderStatus = $"포렌식 난수 파쇄 명령 접수 완료 ({success}/{targets.Count}대 백그라운드 시작됨)";
-                foreach (var res in results)
-                {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
-                }
-
-                _specialOpsSnapshot = null;
-                IsSpecialOpsModalOpen = false;
-            }
-            catch (Exception ex)
-            {
-                CommanderStatus = $"포렌식 파쇄 중 오류: {ex.Message}";
-                AddCommanderLog($"[오류] 포렌식 파쇄 예외: {ex.Message}");
-            }
-            finally
-            {
-                IsExecutingBatch = false;
-            }
-        }
-
         private async Task ExecuteBatchDeployScheduleAsync()
         {
             var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
@@ -1304,7 +1206,7 @@ namespace WinPurifyPro.ViewModels
                 string freqStr = ScheduleFrequency.Equals("DAILY", StringComparison.OrdinalIgnoreCase) ? "매일" : $"매주 {dayStr}";
                 
                 CommanderStatus = $"선택된 {targets.Count}대 PC에 주간 자동 스케줄러 일괄 배포 중...";
-                AddCommanderLog($"[Fleet Schedule] {targets.Count}대 노드 대상 자동 스케줄러 배포 하달 ({freqStr} {ScheduleHour:D2}:{ScheduleMinute:D2}, 프로필: {ScheduleProfile}, RAM압축: {(ScheduleAutoTrimRam ? "ON" : "OFF")})");
+                AddCommanderLog($"[Fleet Schedule] {targets.Count}대 노드 대상 자동 스케줄러 배포 하달 ({freqStr} {ScheduleHour:D2}:{ScheduleMinute:D2}, 프로필: {ScheduleProfile})");
 
                 var results = await RemoteCommanderManager.Instance.BatchConfigureScheduleAsync(
                     targets,
@@ -1380,7 +1282,7 @@ namespace WinPurifyPro.ViewModels
             string? accountPreset = "workplace",
             bool terminateProcesses = true,
             string? browserTarget = "all",
-            string? drive = "C:")
+            bool includeWlanReset = false)
         {
             if (node == null || IsExecutingBatch) return;
 
@@ -1395,7 +1297,7 @@ namespace WinPurifyPro.ViewModels
                 accountPreset,
                 terminateProcesses,
                 browserTarget,
-                drive);
+                includeWlanReset);
 
             UpdateNodeDiagnostics(node, resp);
 
@@ -1428,7 +1330,7 @@ namespace WinPurifyPro.ViewModels
             input = input.Trim();
 
             string host = input;
-            int port = 9870;
+            int port = RemoteAgentService.DefaultTlsPort;
 
             if (input.Contains(':'))
             {
@@ -1459,6 +1361,7 @@ namespace WinPurifyPro.ViewModels
                 Name = $"PC-{host.ToUpperInvariant()}",
                 IpAddress = resolvedIp,
                 Port = port,
+                TlsPort = port,
                 GroupName = "수동 등록 PC",
                 IsOnline = true,
                 CpuUsage = 0,
@@ -1469,7 +1372,7 @@ namespace WinPurifyPro.ViewModels
                 LastSeen = "수동 추가됨",
                 IsSelected = false
             });
-            AddCommanderLog($"[Node 추가] PC 노드 등록 완료 ({resolvedIp}:{port})");
+            AddCommanderLog($"[Node 추가] PC 노드 등록 완료 ({resolvedIp}:{port} TLS)");
             NotifyCounts();
         }
 

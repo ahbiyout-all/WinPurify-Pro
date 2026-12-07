@@ -2,6 +2,52 @@
 
 ---
 
+## 📌 [v4.75.0] - 2026-12-07 (🏗️ 소규모 작업실·수리점 특화 구조 슬림화 · 50개 정선 모듈 재편 · Zero-Trust Opt-In 보안 및 인수인계 안전 가드 강화)
+
+### 🧱 1. 중복 런타임 제거 및 단일 실행 파일 통합 (`WinPurifyPro.exe` 일원화)
+- **중복 플랫폼 전면 정리**:
+  - Windows 작업실·수리점 실제 배포에 불필요했던 **Electron 데스크톱 앱(`electron-*.js`, `preload.js`, `remote-center.html`)**, **PWA 오프라인 매니페스트(`manifest.json`, `sw.js`)**, **분리형 `WinPurifyCommander.csproj`/`CommanderApp.xaml`**을 완전히 제거했습니다.
+  - 이제 `WinPurifyPro.csproj` 단일 프로젝트(`WinPurifyPro.exe`)가 기본 클린 인수인계/최적화 UI, `--commander` 중앙 관제 콘솔, `--service` 에이전트 데몬을 모두 수행합니다(`build.bat`, `build.ps1`, `installer.iss`, GitHub Actions 워크플로 동기화).
+- **Web 대시보드 정합성 동기화 (`index.tsx`, `src/modulesData.ts`, `src/components/*`)**:
+  - `window.electronAPI` 의존 코드, 스탠드얼론 Electron 가이드 모달, 스캐너 내 옛 144모듈/9870 포트 표기를 제거하고 동적 `modules.length`(50개)와 `TLS:9874 / UDP:9871` Opt-In 안내로 통일했습니다.
+
+### 🎯 2. 효과 없는 위약(Placebo) 트윅 94개 정비 및 50개 정선 모듈 재편 (`modules.manifest.json` v3.0)
+- **실효성·안정성 검증 기반 모듈 슬림화 (`144개 → 50개`)**:
+  - Windows 메모리 관리자와 충돌하거나 체감/실효성이 없는 **RAM 압축(`CompressPhysicalRAM`), Standby List 강제 비우기(`PurgeSystemStandbyListNative`), 커널 게이밍 부스트(`SetKernelGameBoost`), 레지스트리 조각모음·오버클럭/네트워크 위약 트윅 94종**을 제거하고, 작업실·수리점 실무에 필수적인 **50개 정선 모듈**(Privacy 9, Browser 7, Security 4, Registry 4, Update 5, System 5, Storage 5, Special 11 / Safe 31, Deep 13, Risky 6)만 남겼습니다.
+  - 기존 `RamTrim`/`Gaming` 프리셋·스케줄·트레이 메뉴·원격 명령을 실용적인 **`QuickMaintenance` (`ExecuteQuickMaintenance`: 휴지통·DNS·Temp 정리)**와 **`Performance` (작업실·성능 균형 프리셋)**로 대체했습니다.
+
+### 🛡️ 3. 클린 인수인계 4대 안전 가드 및 Zero-Trust Opt-In 보안 강화
+- **OneDrive KFM 리디렉션·NTFS ReparsePoint·OEM 유틸리티 보호 (`FreshHandoverService.cs`)**:
+  - 바탕화면/문서/사진 등 개인 폴더 초기화 시 **OneDrive Known Folder Move(KFM) 리디렉션 경로 및 NTFS 심볼릭 링크/정션(`ReparsePoint`)** 내부를 파괴하지 않고 안전하게 보호·차단합니다.
+  - `HKCU\...\Run`/`RunOnce` 및 시작 폴더 정리 시 Realtek·Intel·AMD·NVIDIA·삼성/LG/ASUS/Lenovo/HP/Dell·Logitech 등 **OEM 드라이버/하드웨어 유틸리티 화이트리스트**를 보존합니다.
+  - Explorer 셸 재시작 시 연속 실패 임계치(`RestartExplorerSafely`)를 도입해 무한 재시작 루프를 차단하고, 인수인계 완료 시 작업실 원격 에이전트/방화벽/페어링 흔적을 정리하는 **`TeardownBenchRemoteAgent`**를 추가했습니다.
+- **평문 포트 9870 영구 폐지 & Fail-Closed SHA-256 셀프 업데이트 (`RemoteAgentService.cs`, `RemoteTlsServer.cs`, `GitHubUpdateService.cs`, `installer.iss`)**:
+  - 평문 HTTP `TCP 9870` 수신기를 완전히 제거하고 `TLS 1.3 (TCP 9874)`만 허용하며, `DefaultRemoteAgentEnabled = false` 및 `installer.iss` `openremoteport` 기본 `unchecked` 정책으로 사용자가 명시적으로 켠 경우(Opt-In)에만 방화벽과 서비스가 열립니다.
+  - `GitHubUpdateService.cs`는 GitHub 릴리스 자산에 `SHA-256 Digest`가 없는 경우 업데이트를 거부(Fail-closed)해 중간 변조 위험을 원천 차단합니다.
+
+---
+
+## 📌 [v4.74.2] - 2026-12-06 (✨ 새 사용자 클린 환경 인수인계 UI 글자 짤림 정리 및 레이아웃·툴바 가시성 개선)
+
+### 🎨 1. 클린 환경 인수인계 상단 카드 및 탐색 바 글자 짤림 완전 해소 (`MainWindow.xaml`, `HandoverWorkspace.tsx`)
+- **상단 요약 카드 2단 구조화**:
+  - 기존 1행 우측 버튼군(테마·툴팁 토글 + 4개 액션 버튼)에 밀려 좌측 제목(`새 사용자 클린 환경 인수인계`)과 상태 배너·탐지 요약 문구가 세로로 찌그러지고 잘리던 문제를 2단 레이아웃(1행: 제목·상태 배너 + 테마/툴팁 토글, 2행: 탐지 수치 요약 + 4개 실행 버튼)으로 재배치해 완전히 해소했습니다.
+- **세션·자격증명·개인폴더 헤더 2단 분리 & 필터 탭 복원**:
+  - 가로 폭 부족으로 우측 `[전체 선택] [해제]` 버튼 옆에서 화면 밖으로 잘려 사라지던 `[OS 환경]`·`[개인폴더]` 필터 버튼을 2행 `WrapPanel`로 분리해 6개 도메인 필터 전부가 한눈에 보이도록 개선했습니다.
+- **검색 입력창 안내 문구 & 목록 말줄임 정리**:
+  - 빈 어두운 박스로 보이던 인수인계/모듈 검색창에 `TextBlock` 기반 플레이스홀더(`🔍 앱·브라우저·경로 검색...`, `🔍 모듈명·설명 키워드 검색...`)를 추가하고, 프로필/세션 목록 행에 `TextTrimming="CharacterEllipsis"`를 적용해 긴 경로·항목명 겹침을 방지했습니다.
+- **React/Electron 대시보드 동기화 (`HandoverWorkspace.tsx`)**:
+  - `xl` 브레이크포인트 기준 2단 전환 및 제목 `break-keep` 적용으로 웹/Electron 화면에서도 제목·상태 문구 눌림을 방지했습니다.
+
+### 🧩 2. 사이드바·하단 로그 툴바 글자 및 깨진 아이콘 정리 (`MainWindow.xaml`, `MainViewModel.cs`)
+- **사이드바 폭 확장 및 문구 축약**:
+  - 좌측 사이드바 폭을 `260px` → `282px`로 소폭 확장하고 `AppHeaderSubtitle`을 `v4.74.2 클린 환경 초기화 ({ProcessInstanceId})`로 간결화하며 `TextTrimming="CharacterEllipsis"`를 적용했습니다.
+  - `CategoryNavButton` 폰트/여백(`12.5px`, `11,8`) 및 `⚡ 전체 모듈 (144 · 표준 143)` 문구 정돈으로 카테고리 라벨 짤림을 제거했습니다.
+- **누락 글리프(`▯`) 및 잘린 로그 지우기 버튼 보정**:
+  - Windows 폰트에서 사각형(`▯`)으로 깨지던 `🩺 무결성 셀프 진단` 아이콘을 `✅ 무결성 셀프 진단`으로 교체하고, 좁게 잘리던 하단 `🧹` 로그 지우기 버튼을 `🗑️ 지우기`로 명확히 표기했으며 상태 텍스트에 `TextTrimming="CharacterEllipsis"`를 적용했습니다.
+
+---
+
 ## 📌 [v4.74.1] - 2026-12-04 (🛠️ C# `CS0165` 컴파일 오류 및 `CS8601` null 경고 수정)
 
 ### 🔧 1. `FreshHandoverService.cs` 로컬 변수 `policyReason` 미할당 오류(`CS0165`) 해결

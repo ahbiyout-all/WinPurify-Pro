@@ -1,72 +1,14 @@
 {
   "name": "winpurify-portable",
-  "version": "4.74.1",
-  "description": "WinPurify Pro v4.74.1 - Clean Handover & Fresh Environment Suite (Auto Previous-User & Session Purge).",
+  "version": "4.75.0",
+  "description": "WinPurify Pro v4.75.0 - Clean Handover & Fresh Environment Suite (Auto Previous-User & Session Purge).",
   "author": "AhBiYout",
-  "main": "electron-main.js",
   "scripts": {
     "dev": "node dev-server.js",
     "lint": "node -e \"console.log('Linting check passed.')\"",
-    "start": "electron .",
-    "start:commander": "electron electron-remote-center.js",
-    "start:master": "electron electron-remote-center.js",
     "install-deps": "npm install",
     "build": "node build.js",
-    "validate:xaml": "node validate-xaml.js",
-    "build:commander": "electron-builder --win -c.extraMetadata.main=electron-remote-center.js -c.productName=\"WinPurify_Commander\" -c.portable.artifactName=\"WinPurify_Commander.${ext}\" -c.win.target=portable -c.win.requestedExecutionLevel=asInvoker",
-    "build-remote": "electron-builder --win -c.extraMetadata.main=electron-remote-center.js -c.productName=\"WinPurify_RemoteCenter\" -c.portable.artifactName=\"WinPurify_RemoteCenter.${ext}\" -c.win.target=portable -c.win.requestedExecutionLevel=asInvoker"
-  },
-  "devDependencies": {
-    "electron": "28.2.0",
-    "electron-builder": "24.13.3"
-  },
-  "build": {
-    "appId": "com.winpurify.pro",
-    "productName": "Remix:_WinPurify3-windowform",
-    "win": {
-      "target": [
-        "portable",
-        "nsis",
-        "msi"
-      ],
-      "icon": "WinPurify_icon.png",
-      "requestedExecutionLevel": "requireAdministrator"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "WinPurify Pro",
-      "artifactName": "WinPurify_Setup.${ext}"
-    },
-    "msi": {
-      "oneClick": false,
-      "perMachine": true,
-      "shortcutName": "WinPurify Pro",
-      "artifactName": "WinPurify_Setup_Enterprise.${ext}"
-    },
-    "portable": {
-      "artifactName": "WinPurify.${ext}"
-    },
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "index.html",
-      "remote-center.html",
-      "dist-web/",
-      "electron-main.js",
-      "electron-remote-center.js",
-      "electron-ipc-shared.js",
-      "preload.js",
-      "metadata.json",
-      "modules.manifest.json",
-      "WinPurify_icon.png",
-      "WinPurify_logo.png",
-      "PurifyEngineCore.dll"
-    ],
-    "asar": true
+    "validate:xaml": "node validate-xaml.js"
   },
   "dependencies": {
     "@tailwindcss/cli": "^4.3.1",

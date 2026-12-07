@@ -217,8 +217,8 @@ namespace WinPurifyPro
             // Windows 방화벽 예외 규칙 자동 등록 (버전 명시형 및 범용 규칙)
             FirewallService.EnsureAppFirewallRulesAsync();
 
-            // 원격 에이전트 윈도우 서비스(WinPurifyAgentService) 등록 상태 자가 점검 및 복구
-            WindowsServiceHost.EnsureServiceRegisteredAsync();
+            // 원격 에이전트/서비스는 작업실 벤치 모드(Opt-In)로 전환되어 자동 상시 등록을 생략합니다.
+            // (필요 시 --install-service CLI 또는 커맨더 탭의 수동 시작을 통해 구동)
 
             // 메인 윈도우 생성 및 화면 전면 표시(Visible) 절대 보장
             try

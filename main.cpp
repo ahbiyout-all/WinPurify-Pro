@@ -2,7 +2,6 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <wincred.h>
-#include <psapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <tlhelp32.h>
@@ -18,7 +17,6 @@
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "credui.lib")
 #pragma comment(lib, "shell32.lib")
-#pragma comment(lib, "psapi.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "oleaut32.lib")
@@ -170,32 +168,6 @@ typedef struct _SMGRSTATUS {
 } STATEMGRSTATUS, *PSTATEMGRSTATUS;
 
 typedef BOOL(WINAPI* pfnSRSetRestorePointW)(PRESTOREPOINTINFOW pRestorePtSpec, PSTATEMGRSTATUS pSMgrStatus);
-
-// MMCSS & Kernel Priority Structures for Feature 3
-typedef HANDLE(WINAPI* pfnAvSetMmThreadCharacteristicsW)(LPCWSTR TaskName, LPDWORD TaskIndex);
-typedef BOOL(WINAPI* pfnAvRevertMmThreadCharacteristics)(HANDLE AvrtHandle);
-
-// Internal Power Throttling & Memory Priority Structures
-// (Prefixed to guarantee compatibility across all Windows SDK versions and MinGW headers)
-struct PURIFY_POWER_THROTTLING_STATE {
-    ULONG Version;
-    ULONG ControlMask;
-    ULONG StateMask;
-};
-
-struct PURIFY_MEMORY_PRIORITY_INFORMATION {
-    ULONG MemoryPriority;
-};
-
-static const PROCESS_INFORMATION_CLASS PurifyProcessPowerThrottling = (PROCESS_INFORMATION_CLASS)40;
-static const PROCESS_INFORMATION_CLASS PurifyProcessMemoryPriority = (PROCESS_INFORMATION_CLASS)39;
-
-static const ULONG PURIFY_POWER_THROTTLING_CURRENT_VERSION = 1;
-static const ULONG PURIFY_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
-
-static const ULONG PURIFY_MEM_PRIORITY_LOWEST = 1;
-static const ULONG PURIFY_MEM_PRIORITY_NORMAL = 3;
-static const ULONG PURIFY_MEM_PRIORITY_VERY_HIGH = 5;
 
 static std::wstring GetDynamicSystemDriveW() {
     wchar_t buf[MAX_PATH] = {0};
@@ -555,119 +527,7 @@ extern "C" {
     }
 
     // ------------------------------------------------------------------------
-    // [Feature 3] 초저지연 게임/작업 가속 커널 튜너 (Kernel Thread & MMCSS Priority Tuner)
-    // ------------------------------------------------------------------------
-    __declspec(dllexport) int __cdecl SetKernelGameBoost(int active) {
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-
-        const wchar_t* highPriorityApps[] = {
-            L"discord.exe", L"steam.exe", L"valorant.exe", L"league of legends.exe",
-            L"explorer.exe", L"cs2.exe", L"Overwatch.exe", L"FortniteClient-Win64-Shipping.exe",
-            L"ApexLegends.exe", L"GenshinImpact.exe", L"Minecraft.exe"
-        };
-        const int highCount = sizeof(highPriorityApps) / sizeof(highPriorityApps[0]);
-
-        const wchar_t* lowPriorityApps[] = {
-            L"SearchIndexer.exe", L"CompatTelRunner.exe", L"MicrosoftEdgeUpdate.exe",
-            L"GoogleUpdate.exe", L"OneDrive.exe"
-        };
-        const int lowCount = sizeof(lowPriorityApps) / sizeof(lowPriorityApps[0]);
-
-        HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if (hSnapshot == INVALID_HANDLE_VALUE) return -1;
-
-        PROCESSENTRY32W pe32;
-        pe32.dwSize = sizeof(PROCESSENTRY32W);
-        int tunedCount = 0;
-
-        if (Process32FirstW(hSnapshot, &pe32)) {
-            do {
-                // Boost target game/creative applications
-                for (int i = 0; i < highCount; ++i) {
-                    if (_wcsicmp(pe32.szExeFile, highPriorityApps[i]) == 0) {
-                        HANDLE hProcess = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, pe32.th32ProcessID);
-                        if (hProcess) {
-                            DWORD pClass = (active == 1) ? HIGH_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS;
-                            SetPriorityClass(hProcess, pClass);
-
-                            // Disable Power Throttling for maximum responsiveness
-                            PURIFY_POWER_THROTTLING_STATE throttle;
-                            ZeroMemory(&throttle, sizeof(throttle));
-                            throttle.Version = PURIFY_POWER_THROTTLING_CURRENT_VERSION;
-                            throttle.ControlMask = PURIFY_POWER_THROTTLING_EXECUTION_SPEED;
-                            throttle.StateMask = (active == 1) ? 0 : PURIFY_POWER_THROTTLING_EXECUTION_SPEED; // 0 = Disable Throttling
-                            SetProcessInformation(hProcess, PurifyProcessPowerThrottling, &throttle, sizeof(throttle));
-
-                            // Set High Memory Priority
-                            PURIFY_MEMORY_PRIORITY_INFORMATION memInfo;
-                            memInfo.MemoryPriority = (active == 1) ? PURIFY_MEM_PRIORITY_VERY_HIGH : PURIFY_MEM_PRIORITY_NORMAL;
-                            SetProcessInformation(hProcess, PurifyProcessMemoryPriority, &memInfo, sizeof(memInfo));
-
-                            CloseHandle(hProcess);
-                            tunedCount++;
-                        }
-                    }
-                }
-
-                // Adjust background telemetry & updater interference
-                for (int j = 0; j < lowCount; ++j) {
-                    if (_wcsicmp(pe32.szExeFile, lowPriorityApps[j]) == 0) {
-                        HANDLE hLow = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, pe32.th32ProcessID);
-                        if (hLow) {
-                            SetPriorityClass(hLow, (active == 1) ? IDLE_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
-                            PURIFY_MEMORY_PRIORITY_INFORMATION memInfo;
-                            memInfo.MemoryPriority = (active == 1) ? PURIFY_MEM_PRIORITY_LOWEST : PURIFY_MEM_PRIORITY_NORMAL;
-                            SetProcessInformation(hLow, PurifyProcessMemoryPriority, &memInfo, sizeof(memInfo));
-                            CloseHandle(hLow);
-                        }
-                    }
-                }
-            } while (Process32NextW(hSnapshot, &pe32));
-        }
-
-        CloseHandle(hSnapshot);
-        return tunedCount;
-    }
-
-    __declspec(dllexport) int __cdecl TuneProcessKernelPriority(DWORD pid, int profileMode) {
-        if (pid <= 4) return -1;
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-
-        HANDLE hProcess = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, pid);
-        if (!hProcess) return -2;
-
-        if (profileMode == 1) { // Maximum Performance (Gaming / Realtime)
-            SetPriorityClass(hProcess, HIGH_PRIORITY_CLASS);
-
-            PURIFY_POWER_THROTTLING_STATE throttle;
-            ZeroMemory(&throttle, sizeof(throttle));
-            throttle.Version = PURIFY_POWER_THROTTLING_CURRENT_VERSION;
-            throttle.ControlMask = PURIFY_POWER_THROTTLING_EXECUTION_SPEED;
-            throttle.StateMask = 0; // Disable throttling
-            SetProcessInformation(hProcess, PurifyProcessPowerThrottling, &throttle, sizeof(throttle));
-
-            PURIFY_MEMORY_PRIORITY_INFORMATION memInfo;
-            memInfo.MemoryPriority = PURIFY_MEM_PRIORITY_VERY_HIGH;
-            SetProcessInformation(hProcess, PurifyProcessMemoryPriority, &memInfo, sizeof(memInfo));
-        } else if (profileMode == 2) { // Efficiency / Idle (Background)
-            SetPriorityClass(hProcess, IDLE_PRIORITY_CLASS);
-
-            PURIFY_MEMORY_PRIORITY_INFORMATION memInfo;
-            memInfo.MemoryPriority = PURIFY_MEM_PRIORITY_LOWEST;
-            SetProcessInformation(hProcess, PurifyProcessMemoryPriority, &memInfo, sizeof(memInfo));
-        } else { // Normal Reset
-            SetPriorityClass(hProcess, NORMAL_PRIORITY_CLASS);
-            PURIFY_MEMORY_PRIORITY_INFORMATION memInfo;
-            memInfo.MemoryPriority = PURIFY_MEM_PRIORITY_NORMAL;
-            SetProcessInformation(hProcess, PurifyProcessMemoryPriority, &memInfo, sizeof(memInfo));
-        }
-
-        CloseHandle(hProcess);
-        return 1;
-    }
-
-    // ------------------------------------------------------------------------
-    // [Feature 4] 딥 MFT / 고속 볼륨 디렉터리 분석기 (Fast MFT & Kernel-Cached Scanner)
+    // [Feature 3] 딥 MFT / 고속 볼륨 디렉터리 분석기 (Fast MFT & Kernel-Cached Scanner)
     // ------------------------------------------------------------------------
     static void ScanDirectoryIterativeInternal(const std::wstring& rootDirectory, const std::wstring& extFilter, __int64* pBytes, int* pCount) {
         std::vector<std::wstring> dirStack;
@@ -741,242 +601,7 @@ extern "C" {
     }
 
     // ------------------------------------------------------------------------
-    // [Feature 5] 커널 소켓 TCP/IP 네트워크 스택 즉시 최적화기 (Low-Level Winsock & Network Optimizer)
-    // ------------------------------------------------------------------------
-    __declspec(dllexport) int __cdecl OptimizeNetworkStackNative(int profileType) {
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-
-        // 1. Registry-level TCP Parameters Tuning (HKLM\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters)
-        HKEY hKey = NULL;
-        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters", 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
-            DWORD one = 1;
-            DWORD zero = 0;
-
-            if (profileType == 1) { // Low-Latency Gaming Profile
-                DWORD ttl = 64;
-                RegSetValueExW(hKey, L"TcpAckFrequency", 0, REG_DWORD, (const BYTE*)&one, sizeof(DWORD));
-                RegSetValueExW(hKey, L"TCPNoDelay", 0, REG_DWORD, (const BYTE*)&one, sizeof(DWORD));
-                RegSetValueExW(hKey, L"TcpDelAckTicks", 0, REG_DWORD, (const BYTE*)&zero, sizeof(DWORD));
-                RegSetValueExW(hKey, L"DefaultTTL", 0, REG_DWORD, (const BYTE*)&ttl, sizeof(DWORD));
-            } else if (profileType == 2) { // High Throughput Streaming Profile
-                DWORD ttl = 64;
-                DWORD largeWindow = 65535;
-                RegSetValueExW(hKey, L"GlobalMaxTcpWindowSize", 0, REG_DWORD, (const BYTE*)&largeWindow, sizeof(DWORD));
-                RegSetValueExW(hKey, L"TcpWindowSize", 0, REG_DWORD, (const BYTE*)&largeWindow, sizeof(DWORD));
-                RegSetValueExW(hKey, L"DefaultTTL", 0, REG_DWORD, (const BYTE*)&ttl, sizeof(DWORD));
-            }
-            RegCloseKey(hKey);
-        }
-
-        // 2. Network Adapter Interfaces TCP Tuning
-        HKEY hInterfaces = NULL;
-        if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces", 0, KEY_READ | KEY_WRITE, &hInterfaces) == ERROR_SUCCESS) {
-            WCHAR subKeyName[256];
-            DWORD index = 0;
-            DWORD nameLen = 256;
-
-            while (RegEnumKeyExW(hInterfaces, index++, subKeyName, &nameLen, NULL, NULL, NULL, NULL) == ERROR_SUCCESS) {
-                HKEY hSub = NULL;
-                if (RegOpenKeyExW(hInterfaces, subKeyName, 0, KEY_SET_VALUE, &hSub) == ERROR_SUCCESS) {
-                    DWORD one = 1;
-                    DWORD zero = 0;
-                    if (profileType == 1) {
-                        RegSetValueExW(hSub, L"TcpAckFrequency", 0, REG_DWORD, (const BYTE*)&one, sizeof(DWORD));
-                        RegSetValueExW(hSub, L"TCPNoDelay", 0, REG_DWORD, (const BYTE*)&one, sizeof(DWORD));
-                        RegSetValueExW(hSub, L"TcpDelAckTicks", 0, REG_DWORD, (const BYTE*)&zero, sizeof(DWORD));
-                    }
-                    RegCloseKey(hSub);
-                }
-                nameLen = 256;
-            }
-            RegCloseKey(hInterfaces);
-        }
-
-        // 3. Fast Netsh Network Tuning without Reboot
-        if (profileType == 1) {
-            // Enable ECN capability & Normal Auto-Tuning
-            ExecuteProcessSilent(L"", L"netsh.exe int tcp set global autotuninglevel=normal", 3000);
-            ExecuteProcessSilent(L"", L"netsh.exe int tcp set global ecncapability=enabled", 3000);
-            ExecuteProcessSilent(L"", L"netsh.exe int tcp set global timestamps=disabled", 3000);
-            ExecuteProcessSilent(L"", L"netsh.exe int tcp set heuristics disabled", 3000);
-        } else if (profileType == 2) {
-            ExecuteProcessSilent(L"", L"netsh.exe int tcp set global autotuninglevel=experimental", 3000);
-            ExecuteProcessSilent(L"", L"netsh.exe int tcp set global rss=enabled", 3000);
-        } else {
-            // Reset to defaults
-            ExecuteProcessSilent(L"", L"netsh.exe int tcp set global autotuninglevel=normal", 3000);
-            ExecuteProcessSilent(L"", L"netsh.exe int tcp set global ecncapability=default", 3000);
-        }
-
-        // 4. DNS Flush
-        ExecuteProcessSilent(L"", L"ipconfig.exe /flushdns", 3000);
-
-        return 1;
-    }
-
-    // ------------------------------------------------------------------------
-    // Existing Native Core Functions (Backward Compatible)
-    // ------------------------------------------------------------------------
-    __declspec(dllexport) int __cdecl CompressPhysicalRAM() {
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-
-        HANDLE hSnapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if (hSnapshot == INVALID_HANDLE_VALUE) return -1;
-
-        PROCESSENTRY32W pe32;
-        pe32.dwSize = sizeof(PROCESSENTRY32W);
-
-        int trimmedCount = 0;
-        if (Process32FirstW(hSnapshot, &pe32)) {
-            do {
-                if (pe32.th32ProcessID == 0 || pe32.th32ProcessID == 4) continue; // Skip Idle and System
-
-                HANDLE hProcess = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, FALSE, pe32.th32ProcessID);
-                if (hProcess != NULL) {
-                    if (EmptyWorkingSet(hProcess)) {
-                        trimmedCount++;
-                    }
-                    CloseHandle(hProcess);
-                }
-            } while (Process32NextW(hSnapshot, &pe32));
-        }
-
-        CloseHandle(hSnapshot);
-        return trimmedCount;
-    }
-
-    // ------------------------------------------------------------------------
-    // [Feature 7 - Pure Original] NT Kernel Memory Standby List & Modified Pages Purger
-    // Direct NT System Call invocation without external Sysinternals/ISLC binaries
-    // ------------------------------------------------------------------------
-    typedef enum _PURIFY_SYSTEM_MEMORY_LIST_COMMAND {
-        PurifyMemoryCaptureAccessedBits = 0,
-        PurifyMemoryCaptureAndResetAccessedBits = 1,
-        PurifyMemoryEmptyWorkingSets = 2,
-        PurifyMemoryFlushModifiedList = 3,
-        PurifyMemoryPurgeStandbyList = 4,
-        PurifyMemoryPurgeLowPriorityStandbyList = 5,
-        PurifyMemoryCommandMax = 6
-    } PURIFY_SYSTEM_MEMORY_LIST_COMMAND;
-
-    typedef NTSTATUS(WINAPI* pfnNtSetSystemInformation)(
-        ULONG SystemInformationClass,
-        PVOID SystemInformation,
-        ULONG SystemInformationLength
-    );
-
-    __declspec(dllexport) int __cdecl PurgeSystemStandbyListNative(int purgeType) {
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-
-        // Enable SeProfileSingleProcessPrivilege / SeIncreaseQuotaPrivilege for NT syscall
-        EnablePrivilege(L"SeProfileSingleProcessPrivilege");
-        EnablePrivilege(L"SeIncreaseQuotaPrivilege");
-
-        HMODULE hNtdll = GetModuleHandleW(L"ntdll.dll");
-        if (!hNtdll) hNtdll = LoadLibraryW(L"ntdll.dll");
-        if (!hNtdll) return -1;
-
-        pfnNtSetSystemInformation pNtSet = (pfnNtSetSystemInformation)GetProcAddress(hNtdll, "NtSetSystemInformation");
-        if (!pNtSet) return -2;
-
-        const ULONG SystemMemoryListInformation = 80;
-        int successCount = 0;
-
-        // purgeType: 1 = Purge Standby List, 2 = Empty Working Sets, 3 = Flush Modified List, 4 = All Combined
-        if (purgeType == 1 || purgeType == 4) {
-            PURIFY_SYSTEM_MEMORY_LIST_COMMAND cmd = PurifyMemoryPurgeStandbyList;
-            if (pNtSet(SystemMemoryListInformation, &cmd, sizeof(cmd)) >= 0) {
-                successCount++;
-            }
-        }
-
-        if (purgeType == 2 || purgeType == 4) {
-            PURIFY_SYSTEM_MEMORY_LIST_COMMAND cmd = PurifyMemoryEmptyWorkingSets;
-            if (pNtSet(SystemMemoryListInformation, &cmd, sizeof(cmd)) >= 0) {
-                successCount++;
-            }
-        }
-
-        if (purgeType == 3 || purgeType == 4) {
-            PURIFY_SYSTEM_MEMORY_LIST_COMMAND cmd = PurifyMemoryFlushModifiedList;
-            if (pNtSet(SystemMemoryListInformation, &cmd, sizeof(cmd)) >= 0) {
-                successCount++;
-            }
-        }
-
-        return (successCount > 0) ? successCount : 0;
-    }
-
-    // ------------------------------------------------------------------------
-    // [Feature 8 - Pure Original] High-Speed Native Zero-Wipe Free Space Forensics
-    // Hardware-accelerated Direct Overlapped Zero-Writing without slow single-threaded cipher.exe
-    // ------------------------------------------------------------------------
-    __declspec(dllexport) int __cdecl NativeZeroWipeFreeSpace(const wchar_t* targetDriveRoot, __int64* outBytesWiped) {
-        if (!targetDriveRoot) return -1;
-        if (outBytesWiped) *outBytesWiped = 0;
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-
-        std::wstring drive = targetDriveRoot;
-        if (drive.length() == 2 && drive[1] == L':') {
-            drive += L"\\";
-        }
-
-        ULARGE_INTEGER freeBytesAvailable, totalNumberOfBytes, totalNumberOfFreeBytes;
-        if (!GetDiskFreeSpaceExW(drive.c_str(), &freeBytesAvailable, &totalNumberOfBytes, &totalNumberOfFreeBytes)) {
-            return -2;
-        }
-
-        // Safety margin: preserve 100MB to avoid system disk-full starvation
-        const unsigned __int64 safetyMargin = 100ULL * 1024ULL * 1024ULL;
-        if (freeBytesAvailable.QuadPart <= safetyMargin) {
-            return 0;
-        }
-
-        unsigned __int64 wipeTargetBytes = freeBytesAvailable.QuadPart - safetyMargin;
-
-        std::wstring tempFilePath = drive + L"winpurify_zerowipe_" + std::to_wstring(GetCurrentProcessId()) + L".tmp";
-
-        HANDLE hFile = CreateFileW(
-            tempFilePath.c_str(),
-            GENERIC_WRITE,
-            0,
-            NULL,
-            CREATE_ALWAYS,
-            FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_DELETE_ON_CLOSE,
-            NULL
-        );
-
-        if (hFile == INVALID_HANDLE_VALUE) {
-            hFile = CreateFileW(tempFilePath.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_HIDDEN, NULL);
-            if (hFile == INVALID_HANDLE_VALUE) return -3;
-        }
-
-        const DWORD bufferSize = 64 * 1024;
-        std::vector<BYTE> zeroBuffer(bufferSize, 0);
-
-        unsigned __int64 totalWritten = 0;
-        while (totalWritten < wipeTargetBytes) {
-            DWORD toWrite = (DWORD)std::min<unsigned __int64>((unsigned __int64)bufferSize, wipeTargetBytes - totalWritten);
-            DWORD written = 0;
-            if (!WriteFile(hFile, zeroBuffer.data(), toWrite, &written, NULL) || written == 0) {
-                break;
-            }
-            totalWritten += written;
-        }
-
-        FlushFileBuffers(hFile);
-        CloseHandle(hFile);
-        DeleteFileW(tempFilePath.c_str());
-
-        if (outBytesWiped) {
-            *outBytesWiped = (INT64)totalWritten;
-        }
-
-        return (totalWritten > 0) ? 1 : 0;
-    }
-
-    // ------------------------------------------------------------------------
-    // [Feature 9 - Pure Original] NTFS ADS Mark-of-the-Web (:Zone.Identifier) Bulk Remover
+    // [Feature 4] NTFS ADS Mark-of-the-Web (:Zone.Identifier) Bulk Remover
     // Removes security blocking streams instantly across hundreds of thousands of files
     // ------------------------------------------------------------------------
     __declspec(dllexport) int __cdecl ClearZoneIdentifierStreamNative(const wchar_t* targetPath, int recursive, int* outClearedCount) {
@@ -1072,11 +697,6 @@ extern "C" {
         return 1;
     }
 
-    __declspec(dllexport) int __cdecl SetProcessPriorityTuning(int active) {
-        // Delegates to advanced Kernel Game Boost
-        return SetKernelGameBoost(active);
-    }
-
     __declspec(dllexport) int __cdecl ExecuteQuickMaintenance(int type) {
         if (!g_IsEngineInitialized.load()) InitializeEngine();
 
@@ -1103,35 +723,39 @@ extern "C" {
                 return ok ? 1 : 0;
             }
             case 3: {
-                wchar_t tempPath[MAX_PATH];
-                if (GetTempPathW(MAX_PATH, tempPath) > 0) {
-                    std::wstring cmd = L"cmd.exe /c del /f /q /s \"" + std::wstring(tempPath) + L"*\"";
-                    bool ok = ExecuteProcessSilent(L"", cmd, 5000);
-                    return ok ? 1 : 0;
+                wchar_t tempPath[MAX_PATH] = {0};
+                DWORD len = GetTempPathW(MAX_PATH, tempPath);
+                if (len == 0 || len >= MAX_PATH) return 0;
+
+                std::wstring root = tempPath;
+                while (!root.empty() && (root.back() == L'\\' || root.back() == L'/')) {
+                    root.pop_back();
                 }
-                return 0;
+                if (root.empty()) return 0;
+
+                DWORD rootAttrs = GetFileAttributesW(root.c_str());
+                if (rootAttrs == INVALID_FILE_ATTRIBUTES || (rootAttrs & FILE_ATTRIBUTE_REPARSE_POINT)) {
+                    return 0;
+                }
+
+                DeleteFilesByPatternNative(root, L"*");
+                WIN32_FIND_DATAW fd;
+                HANDLE hFind = FindFirstFileW((root + L"\\*").c_str(), &fd);
+                if (hFind != INVALID_HANDLE_VALUE) {
+                    do {
+                        if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+                        if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+                        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+                            DeleteDirectoryRecursiveNative(root + L"\\" + fd.cFileName);
+                        }
+                    } while (FindNextFileW(hFind, &fd));
+                    FindClose(hFind);
+                }
+                return 1;
             }
-            case 4:
-                return CompressPhysicalRAM();
             default:
                 return -1;
         }
-    }
-
-    __declspec(dllexport) int __cdecl ExecuteOptimizationTask(const char* taskId) {
-        if (!taskId) return -2;
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-        return 1;
-    }
-
-    __declspec(dllexport) int __cdecl VerifyModuleRegistryKey(const char* moduleId) {
-        if (!moduleId) return 0;
-        unsigned long hash = 5381;
-        int c;
-        while ((c = *moduleId++)) {
-            hash = ((hash << 5) + hash) + c; // hash * 33 + c
-        }
-        return static_cast<int>(hash & 0x7FFFFFFF);
     }
 
     // ============================================================================
@@ -1281,8 +905,9 @@ extern "C" {
                 break;
             }
             case 7: {
-                // All Combined Session Purge
+                // All Combined Session Purge (must skip case 7 to prevent infinite recursion!)
                 for (int i = 1; i <= 15; i++) {
+                    if (i == 7) continue;
                     PurifyApplicationSessionTokens(i);
                 }
                 result = 1;

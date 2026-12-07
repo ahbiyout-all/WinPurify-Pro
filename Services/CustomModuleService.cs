@@ -71,7 +71,7 @@ namespace WinPurifyPro.Services
 
     /// <summary>
     /// 통합 JSON 매니페스트(modules.manifest.json) 및 사용자 정의 작업실 커스텀 모듈 로더 서비스
-    /// - WPF 데스크톱 앱과 Electron 커맨더 간 단일 진실 공급원(Single Source of Truth) 제공
+    /// - WPF 데스크톱 앱과 내장 Central Commander 간 단일 진실 공급원(Single Source of Truth) 제공
     /// - 스튜디오 특화 캐시(Premiere, Blender, Unreal, AutoCAD 등) 런타임 추가/관리 지원
     /// </summary>
     public static class CustomModuleService

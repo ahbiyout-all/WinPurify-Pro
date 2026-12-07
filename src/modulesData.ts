@@ -5,7 +5,7 @@ export interface ModuleItem {
   id: string;
   name: string;
   category: string;
-  subCategory?: "Account" | "FactoryReset" | "Profile" | "Forensics";
+  subCategory?: "Account" | "FactoryReset" | "Profile";
   risk: "Safe" | "Deep" | "Risky";
   estimatedKb: number;
   description: string;

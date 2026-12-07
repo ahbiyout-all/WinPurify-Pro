@@ -59,7 +59,7 @@ namespace WinPurifyPro.Services
         public int Minute { get; set; } = 0;
 
         /// <summary>
-        /// 대상 프로필: "all", "safe", "deep", "gaming", "privacy", "custom"
+        /// 대상 프로필: "all", "safe", "deep", "performance", "privacy", "custom"
         /// </summary>
         public string Profile { get; set; } = "safe";
 
@@ -69,9 +69,9 @@ namespace WinPurifyPro.Services
         public string CustomModuleIds { get; set; } = string.Empty;
 
         /// <summary>
-        /// 정화 전 RAM 즉시 압축 (Working Set Trim) 수행 여부
+        /// [사용 중단] 레거시 호환용 옵션 (Windows 10/11 페이지 폴트 방지를 위해 기본 비활성)
         /// </summary>
-        public bool AutoTrimRam { get; set; } = true;
+        public bool AutoTrimRam { get; set; } = false;
 
         /// <summary>
         /// 정화 전 실시간 세이프포인트(레지스트리 스냅샷) 자동 생성 여부
@@ -150,10 +150,6 @@ namespace WinPurifyPro.Services
                     if (!string.IsNullOrWhiteSpace(config.CustomModuleIds))
                     {
                         options += $" --modules \"{config.CustomModuleIds}\"";
-                    }
-                    if (config.AutoTrimRam)
-                    {
-                        options += " --trim-ram";
                     }
                     if (config.CreateSafepoint)
                     {
@@ -254,7 +250,7 @@ namespace WinPurifyPro.Services
         /// <summary>
         /// 기존 호출 호환용 메서드
         /// </summary>
-        public static async Task<bool> RegisterTaskAsync(string frequency, int dayOfWeek, int hour, int minute, string profile = "safe", bool autoTrimRam = true)
+        public static async Task<bool> RegisterTaskAsync(string frequency, int dayOfWeek, int hour, int minute, string profile = "safe", bool autoTrimRam = false)
         {
             var config = new ScheduleConfig
             {
@@ -263,15 +259,15 @@ namespace WinPurifyPro.Services
                 Hour = hour,
                 Minute = minute,
                 Profile = profile,
-                AutoTrimRam = autoTrimRam,
+                AutoTrimRam = false,
                 CreateSafepoint = true
             };
             return await RegisterAdvancedTaskAsync(config);
         }
 
-        public static async Task<bool> RegisterWeeklyTaskAsync(int dayOfWeek, int hour, int minute, string profile = "safe", bool autoTrimRam = true)
+        public static async Task<bool> RegisterWeeklyTaskAsync(int dayOfWeek, int hour, int minute, string profile = "safe", bool autoTrimRam = false)
         {
-            return await RegisterTaskAsync("WEEKLY", dayOfWeek, hour, minute, profile, autoTrimRam);
+            return await RegisterTaskAsync("WEEKLY", dayOfWeek, hour, minute, profile, false);
         }
 
         /// <summary>
@@ -488,18 +484,10 @@ namespace WinPurifyPro.Services
                     }
                 }
 
-                // 1. RAM Working Set 압축
+                // 1. 레거시 --trim-ram 플래그 안내 (Windows 10/11 커널 메모리 관리 보호를 위해 비활성화)
                 if (trimRam)
                 {
-                    try
-                    {
-                        int trimRes = NativeEngineService.TryCompressPhysicalRAM();
-                        sb.AppendLine($"[RAM Trim] Working Set Memory Compacted (Result: {trimRes})");
-                    }
-                    catch (Exception ex)
-                    {
-                        sb.AppendLine($"[RAM Trim Warning] {ex.Message}");
-                    }
+                    sb.AppendLine("[Notice] --trim-ram 옵션은 하드 페이지 폴트 방지를 위해 v4.75.0부터 건너뜁니다.");
                 }
 
                 // 2. 세이프포인트 백업
@@ -540,13 +528,13 @@ namespace WinPurifyPro.Services
                         case "deep":
                             targetTasks = allTasks.Where(t => t.Risk == RiskLevel.Safe || t.Risk == RiskLevel.Deep).ToList();
                             break;
+                        case "performance":
                         case "gaming":
-                            targetTasks = allTasks.Where(t => 
-                                t.Category == TaskCategory.System || 
-                                t.Category == TaskCategory.Privacy ||
-                                t.Category == TaskCategory.Registry ||
-                                t.Id.Contains("game", StringComparison.OrdinalIgnoreCase) ||
-                                t.Id.Contains("boost", StringComparison.OrdinalIgnoreCase)
+                            targetTasks = allTasks.Where(t =>
+                                (t.Category == TaskCategory.System ||
+                                 t.Category == TaskCategory.Storage ||
+                                 t.Category == TaskCategory.Update) &&
+                                t.Risk <= RiskLevel.Deep
                             ).ToList();
                             break;
                         case "privacy":

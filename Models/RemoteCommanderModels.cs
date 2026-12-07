@@ -13,7 +13,7 @@ namespace WinPurifyPro.Models
         public string RamUsageText { get; set; } = string.Empty;
         public string DiskFreeText { get; set; } = string.Empty;
         public int AppliedRulesCount { get; set; }
-        public int TotalRulesCount { get; set; } = 144;
+        public int TotalRulesCount { get; set; } = 50;
         public int OptimizationScore { get; set; }
         public bool IsNativeCoreActive { get; set; }
         public string LastCleanTime { get; set; } = "미실행";
@@ -38,7 +38,6 @@ namespace WinPurifyPro.Models
         public bool IncludeWlanReset { get; set; } = true;
         public List<string>? TargetAccountIds { get; set; }
         public string? BrowserTarget { get; set; } = "all";
-        public string? ForensicsTargetDrive { get; set; } = "C:";
         public bool BackupExistingDefaultProfile { get; set; } = true;
         public string? ScheduleFrequency { get; set; } = "WEEKLY";
         public int ScheduleIntervalHours { get; set; } = 4;
@@ -49,7 +48,7 @@ namespace WinPurifyPro.Models
         public int ScheduleHour { get; set; } = 3;
         public int ScheduleMinute { get; set; } = 0;
         public string? ScheduleProfile { get; set; } = "Safe";
-        public bool ScheduleAutoTrimRam { get; set; } = true;
+        public bool ScheduleAutoTrimRam { get; set; } = false;
         // NOTE: Plaintext SecretKey transmission is deprecated & rejected; kept empty for DTO schema compatibility
         public string SecretKey { get; set; } = string.Empty;
         public long Timestamp { get; set; }
@@ -110,7 +109,7 @@ namespace WinPurifyPro.Models
         public string IpAddress { get => _ipAddress; set { _ipAddress = value; OnPropertyChanged(); OnPropertyChanged(nameof(ClientIp)); } }
         public string ClientIp { get => IpAddress; set => IpAddress = value; }
 
-        private int _port = 9870;
+        private int _port = 9874;
         public int Port { get => _port; set { _port = value; OnPropertyChanged(); } }
 
         private int _tlsPort = 9874;
@@ -132,7 +131,7 @@ namespace WinPurifyPro.Models
 
         public string SecurityBadge => TlsEnabled
             ? (string.IsNullOrEmpty(TlsThumbprint) ? "🔒 TLS 1.3 (TOFU)" : $"🔒 TLS ({TlsThumbprint.Substring(0, Math.Min(8, TlsThumbprint.Length))})")
-            : "⚠️ 평문 레거시";
+            : "🔒 TLS 1.3 (미pin)";
 
         private string _groupName = "기본 그룹";
         public string GroupName { get => _groupName; set { _groupName = value; OnPropertyChanged(); } }
@@ -158,7 +157,7 @@ namespace WinPurifyPro.Models
         private int _appliedRules;
         public int AppliedRules { get => _appliedRules; set { _appliedRules = value; OnPropertyChanged(); } }
 
-        private int _totalRules = 144;
+        private int _totalRules = 50;
         public int TotalRules { get => _totalRules; set { _totalRules = value; OnPropertyChanged(); } }
 
         private string _lastSeen = "방금 전";

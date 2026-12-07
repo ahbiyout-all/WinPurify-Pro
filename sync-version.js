@@ -75,10 +75,9 @@ function syncVersion() {
     }
   }
 
-  // 3. Sync WinPurifyPro.csproj & WinPurifyCommander.csproj
+  // 3. Sync WinPurifyPro.csproj
   const csprojPaths = [
-    path.resolve(__dirname, 'WinPurifyPro.csproj'),
-    path.resolve(__dirname, 'WinPurifyCommander.csproj')
+    path.resolve(__dirname, 'WinPurifyPro.csproj')
   ];
   for (const csprojPath of csprojPaths) {
     if (fs.existsSync(csprojPath)) {
@@ -259,61 +258,6 @@ function syncVersion() {
       console.log(`[Version Sync] Updated index.html -> v${semverStr}`);
     } catch(e) {
       console.error('[Version Sync Error] Failed updating index.html:', e.message);
-    }
-  }
-
-  // 10. Sync Electron Main, Remote Center, Shared IPC, Preload & remote-center.html
-  const electronTextTargets = [
-    'electron-main.js',
-    'electron-remote-center.js',
-    'electron-ipc-shared.js',
-    'preload.js',
-    'remote-center.html'
-  ];
-  for (const relFile of electronTextTargets) {
-    const absFile = path.resolve(__dirname, relFile);
-    if (fs.existsSync(absFile)) {
-      try {
-        let content = fs.readFileSync(absFile, 'utf8');
-        content = content
-          .replace(/WinPurify Pro v\d+\.\d+(\.\d+)?/g, `WinPurify Pro v${semverStr}`)
-          .replace(/Console v\d+\.\d+(\.\d+)?/g, `Console v${semverStr}`)
-          .replace(/Master Desktop Engine v\d+\.\d+(\.\d+)?/g, `Master Desktop Engine v${semverStr}`)
-          .replace(/<span class="badge badge-purple">v\d+\.\d+(\.\d+)?<\/span>/g, `<span class="badge badge-purple">v${semverStr}</span>`)
-          .replace(/Version: v\d+\.\d+(\.\d+)?/g, `Version: v${semverStr}`)
-          .replace(/version:\s*['"]\d+\.\d+(\.\d+)?['"]/g, `version: '${semverStr}'`);
-        fs.writeFileSync(absFile, content, 'utf8');
-        console.log(`[Version Sync] Updated ${relFile} -> v${semverStr}`);
-      } catch(e) {
-        console.error(`[Version Sync Error] Failed updating ${relFile}:`, e.message);
-      }
-    }
-  }
-
-  // 11. Sync manifest.json & sw.js (PWA metadata and cache version)
-  const manifestJsonPath = path.resolve(__dirname, 'manifest.json');
-  if (fs.existsSync(manifestJsonPath)) {
-    try {
-      const pwaManifest = JSON.parse(fs.readFileSync(manifestJsonPath, 'utf8'));
-      if (pwaManifest.description) {
-        pwaManifest.description = pwaManifest.description.replace(/v\d+\.\d+(\.\d+)?/g, `v${semverStr}`);
-      }
-      fs.writeFileSync(manifestJsonPath, JSON.stringify(pwaManifest, null, 2) + '\n', 'utf8');
-      console.log(`[Version Sync] Updated manifest.json -> v${semverStr}`);
-    } catch(e) {
-      console.error('[Version Sync Error] Failed updating manifest.json:', e.message);
-    }
-  }
-
-  const swJsPath = path.resolve(__dirname, 'sw.js');
-  if (fs.existsSync(swJsPath)) {
-    try {
-      let swContent = fs.readFileSync(swJsPath, 'utf8');
-      swContent = swContent.replace(/winpurify-pro-v\d+\.\d+(\.\d+)?/g, `winpurify-pro-v${semverStr}`);
-      fs.writeFileSync(swJsPath, swContent, 'utf8');
-      console.log(`[Version Sync] Updated sw.js -> winpurify-pro-v${semverStr}`);
-    } catch(e) {
-      console.error('[Version Sync Error] Failed updating sw.js:', e.message);
     }
   }
 

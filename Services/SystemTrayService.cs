@@ -23,7 +23,7 @@ namespace WinPurifyPro.Services
     /// - Win32 Shell_NotifyIconW 기반 초저지연 트레이 아이콘 및 풍선/토스트 알림
     /// - 실시간 작업 진행률(Progress) 툴팁 동적 갱신 및 마일스톤 알림
     /// - 시스템 트레이 최소화(Minimize to Tray) & 닫기 시 트레이 상주(Close to Tray)
-    /// - 트레이 우클릭 컨텍스트 메뉴 (빠른 정화, RAM 압축, 스케줄러, 설정, 종료)
+    /// - 트레이 우클릭 컨텍스트 메뉴 (빠른 정화, 고속 유지보수, 스케줄러, 설정, 종료)
     /// </summary>
     public sealed class SystemTrayService : IDisposable
     {
@@ -499,14 +499,14 @@ namespace WinPurifyPro.Services
                 scanItem.Click += async (s, e) => await _viewModel.ScanAllAsync();
                 contextMenu.Items.Add(scanItem);
 
-                // Fast RAM Trim
-                var ramItem = new MenuItem
+                // Quick Maintenance (Temp · DNS · RecycleBin)
+                var quickMaintItem = new MenuItem
                 {
-                    Header = "🧠 RAM 즉시 압축 (Trim Working Set)",
+                    Header = "🧹 고속 유지보수 (Temp · DNS · 휴지통)",
                     IsEnabled = !_viewModel.IsBusy
                 };
-                ramItem.Click += async (s, e) => await _viewModel.CompressRamAsync();
-                contextMenu.Items.Add(ramItem);
+                quickMaintItem.Click += async (s, e) => await _viewModel.RunQuickMaintenanceAsync();
+                contextMenu.Items.Add(quickMaintItem);
 
                 contextMenu.Items.Add(new Separator());
 

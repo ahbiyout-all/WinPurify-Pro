@@ -23,7 +23,6 @@ namespace WinPurifyPro.Services
     {
         public static RemoteCommanderManager Instance { get; } = new RemoteCommanderManager();
 
-        private readonly HttpClient _httpClient;
         private readonly HttpClient _tlsHttpClient;
         private readonly ConcurrentDictionary<string, string> _expectedThumbprints = new(StringComparer.OrdinalIgnoreCase);
 
@@ -41,12 +40,8 @@ namespace WinPurifyPro.Services
             set => _clusterSecretKey = value;
         }
 
-        public bool AllowLegacyHttpFallback { get; set; } = true;
-
         private RemoteCommanderManager()
         {
-            _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(90) };
-
             var tlsHandler = new HttpClientHandler
             {
                 ServerCertificateCustomValidationCallback = (requestMessage, cert, chain, sslPolicyErrors) =>
@@ -134,17 +129,12 @@ namespace WinPurifyPro.Services
         {
             string localLanIp = RemoteAgentService.GetBestLocalIPv4Address();
             bool isLocal = (ip == "127.0.0.1" || ip == "localhost" || ip == "::1" || ip == localLanIp);
+            int targetPort = tlsPort > 0 ? tlsPort : (port > 0 ? port : RemoteAgentService.DefaultTlsPort);
 
-            if (isLocal && !RemoteAgentService.Instance.IsRunning)
-            {
-                try { RemoteAgentService.Instance.StartAgent(); } catch { }
-            }
-
-            // 1. Try encrypted TLS endpoint first
             try
             {
                 using var cts = new CancellationTokenSource(3500);
-                using var reqMsg = CreateSignedGetRequest($"https://{ip}:{tlsPort}/api/v1/telemetry", "/api/v1/telemetry");
+                using var reqMsg = CreateSignedGetRequest($"https://{ip}:{targetPort}/api/v1/telemetry", "/api/v1/telemetry");
                 var resp = await _tlsHttpClient.SendAsync(reqMsg, cts.Token);
                 if (resp.IsSuccessStatusCode)
                 {
@@ -160,29 +150,6 @@ namespace WinPurifyPro.Services
             }
             catch { }
 
-            // 2. Legacy HTTP fallback (still signed)
-            if (AllowLegacyHttpFallback)
-            {
-                try
-                {
-                    using var cts = new CancellationTokenSource(3500);
-                    using var reqMsg = CreateSignedGetRequest($"http://{ip}:{port}/api/v1/telemetry", "/api/v1/telemetry");
-                    var resp = await _httpClient.SendAsync(reqMsg, cts.Token);
-                    if (resp.IsSuccessStatusCode)
-                    {
-                        string json = await resp.Content.ReadAsStringAsync(cts.Token);
-                        var dto = JsonSerializer.Deserialize<NodeTelemetryDto>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                        if (dto != null)
-                        {
-                            dto.TlsSupported = false;
-                            dto.SecurityMode = "HTTP (레거시 - 업그레이드 권장)";
-                            return dto;
-                        }
-                    }
-                }
-                catch { }
-            }
-
             if (isLocal)
             {
                 try { return RemoteAgentService.Instance.CollectCurrentTelemetry(); } catch { }
@@ -192,21 +159,6 @@ namespace WinPurifyPro.Services
         }
 
         private HttpRequestMessage CreateSignedGetRequest(string url, string canonicalPath)
-        {
-            long ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            string nonce = Guid.NewGuid().ToString("N");
-            string canonical = $"GET:{canonicalPath.ToLowerInvariant()}:{ts}:{nonce}";
-            string sig = RemoteAgentService.ComputeHmacSha256(canonical, ClusterSecretKey);
-
-            var msg = new HttpRequestMessage(HttpMethod.Get, url);
-            msg.Headers.Add("X-WinPurify-Signature", sig);
-            msg.Headers.Add("X-WinPurify-Timestamp", ts.ToString());
-            msg.Headers.Add("X-WinPurify-Nonce", nonce);
-            return msg;
-        }
-
-        public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchPurgeRamAsync(IEnumerable<RemoteNodeItem> targetNodes) =>
-            ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/ram-clean", new BatchCommandRequest { CommandType = "RamTrim" }));
 
         public async Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchWakeOnLanAsync(IEnumerable<RemoteNodeItem> targetNodes)
         {
@@ -239,9 +191,6 @@ namespace WinPurifyPro.Services
 
         public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchQuickMaintenanceAsync(IEnumerable<RemoteNodeItem> targetNodes, int quickType = 0) =>
             ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/quick-maintenance", new BatchCommandRequest { CommandType = "QuickMaintenance", QuickType = quickType }));
-
-        public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchGameBoostAsync(IEnumerable<RemoteNodeItem> targetNodes) =>
-            ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/game-boost", new BatchCommandRequest { CommandType = "GameBoost" }));
 
         public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchFlushDnsAsync(IEnumerable<RemoteNodeItem> targetNodes) =>
             ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/dns-flush", new BatchCommandRequest { CommandType = "FlushDns" }));
@@ -346,11 +295,22 @@ namespace WinPurifyPro.Services
                 BrowserTarget = browserTarget
             }));
 
-        public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchForensicsWipeAsync(IEnumerable<RemoteNodeItem> targetNodes, string targetDrive = "C:") =>
-            ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/forensics-wipe", new BatchCommandRequest
+        public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchFreshHandoverAsync(
+            IEnumerable<RemoteNodeItem> targetNodes,
+            string presetName = "PreviousUsersAndSessions",
+            bool terminateProcesses = true,
+            bool schedulePendingReboot = true,
+            bool includeWlanReset = false,
+            bool dryRunOnly = false) =>
+            ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/fresh-handover", new BatchCommandRequest
             {
-                CommandType = "ForensicsWipe",
-                ForensicsTargetDrive = targetDrive
+                CommandType = "FreshHandover",
+                PresetName = presetName,
+                Preset = presetName,
+                TerminateProcessesBeforePurge = terminateProcesses,
+                SchedulePendingReboot = schedulePendingReboot,
+                IncludeWlanReset = includeWlanReset,
+                DryRunOnly = dryRunOnly
             }));
 
         private async Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> ExecuteBatchFanOutAsync(
@@ -377,16 +337,14 @@ namespace WinPurifyPro.Services
             string? accountPreset = "workplace",
             bool terminateProcesses = true,
             string? browserTarget = "all",
-            string? drive = "C:")
+            bool includeWlanReset = false)
         {
             string safeCmd = (commandType ?? string.Empty).Trim();
             string path = safeCmd.ToLowerInvariant() switch
             {
-                "ramtrim" => "/api/v1/batch/ram-clean",
                 "createrestorepoint" => "/api/v1/batch/restore-point",
                 "quickmaintenance" => "/api/v1/batch/quick-maintenance",
                 "applypreset" => "/api/v1/batch/apply-preset",
-                "gameboost" => "/api/v1/batch/game-boost",
                 "flushdns" => "/api/v1/batch/dns-flush",
                 "diagnostics" => "/api/v1/batch/diagnostics",
                 "rollback" => "/api/v1/batch/rollback",
@@ -394,7 +352,7 @@ namespace WinPurifyPro.Services
                 "accountpurge" or "zerotraceaccountpurge" or "accountsessionpurge" => "/api/v1/batch/account-purge",
                 "profilesync" or "defaultprofilereplication" => "/api/v1/batch/profile-sync",
                 "browserfactoryreset" => "/api/v1/batch/browser-factory-reset",
-                "forensicswipe" => "/api/v1/batch/forensics-wipe",
+                "freshhandover" => "/api/v1/batch/fresh-handover",
                 "reboot" => "/api/v1/batch/reboot",
                 "shutdown" => "/api/v1/batch/shutdown",
                 _ => $"/api/v1/batch/{safeCmd.ToLowerInvariant()}"
@@ -404,20 +362,22 @@ namespace WinPurifyPro.Services
             {
                 CommandType = safeCmd,
                 PresetName = presetName,
+                Preset = presetName,
                 QuickType = quickType,
                 AccountPurgePreset = accountPreset,
                 TerminateProcessesBeforePurge = terminateProcesses,
                 BrowserTarget = browserTarget ?? "all",
-                ForensicsTargetDrive = drive ?? "C:"
+                IncludeWlanReset = includeWlanReset
             });
         }
 
         public async Task<(string? Nonce, bool UsedTls)> FetchChallengeNonceAsync(string ip, int port, int tlsPort = RemoteAgentService.DefaultTlsPort)
         {
+            int targetPort = tlsPort > 0 ? tlsPort : (port > 0 ? port : RemoteAgentService.DefaultTlsPort);
             try
             {
                 using var cts = new CancellationTokenSource(3500);
-                var resp = await _tlsHttpClient.GetAsync($"https://{ip}:{tlsPort}/api/v1/auth/challenge", cts.Token);
+                var resp = await _tlsHttpClient.GetAsync($"https://{ip}:{targetPort}/api/v1/auth/challenge", cts.Token);
                 if (resp.IsSuccessStatusCode)
                 {
                     string json = await resp.Content.ReadAsStringAsync(cts.Token);
@@ -427,28 +387,12 @@ namespace WinPurifyPro.Services
             }
             catch { }
 
-            if (AllowLegacyHttpFallback)
-            {
-                try
-                {
-                    using var cts = new CancellationTokenSource(3500);
-                    var resp = await _httpClient.GetAsync($"http://{ip}:{port}/api/v1/auth/challenge", cts.Token);
-                    if (resp.IsSuccessStatusCode)
-                    {
-                        string json = await resp.Content.ReadAsStringAsync(cts.Token);
-                        var obj = JsonSerializer.Deserialize<AuthChallengeResponseDto>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                        return (obj?.ChallengeNonce, false);
-                    }
-                }
-                catch { }
-            }
-
             return (null, false);
         }
 
         private async Task<CommandResponseDto> SendSignedCommandAsync(
             string ip,
-            int httpPort,
+            int tlsOrLegacyPort,
             int tlsPort,
             string path,
             BatchCommandRequest req,
@@ -456,11 +400,7 @@ namespace WinPurifyPro.Services
         {
             string localLanIp = RemoteAgentService.GetBestLocalIPv4Address();
             bool isLocal = (ip == "127.0.0.1" || ip == "localhost" || ip == "::1" || ip == localLanIp);
-
-            if (isLocal && !RemoteAgentService.Instance.IsRunning)
-            {
-                try { RemoteAgentService.Instance.StartAgent(); } catch { }
-            }
+            int targetTlsPort = tlsPort > 0 ? tlsPort : (tlsOrLegacyPort > 0 ? tlsOrLegacyPort : RemoteAgentService.DefaultTlsPort);
 
             // NEVER transmit SecretKey in JSON payload body
             req.SecretKey = string.Empty;
@@ -470,7 +410,7 @@ namespace WinPurifyPro.Services
                 string.Equals(req.CommandType, "Shutdown", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(req.CommandType, "ZeroTraceReset", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(req.CommandType, "Rollback", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(req.CommandType, "ForensicsWipe", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(req.CommandType, "FreshHandover", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(req.CommandType, "AccountPurge", StringComparison.OrdinalIgnoreCase);
 
             long handshakeLatency = 0;
@@ -478,7 +418,7 @@ namespace WinPurifyPro.Services
             if (isSensitiveCommand)
             {
                 var swHandshake = System.Diagnostics.Stopwatch.StartNew();
-                var (challengeNonce, _) = await FetchChallengeNonceAsync(ip, httpPort, tlsPort);
+                var (challengeNonce, _) = await FetchChallengeNonceAsync(ip, targetTlsPort, targetTlsPort);
                 swHandshake.Stop();
                 handshakeLatency = swHandshake.ElapsedMilliseconds;
 
@@ -496,7 +436,7 @@ namespace WinPurifyPro.Services
                         string challengePayload = $"{challengeNonce}:{req.CommandType}:{rawJson}";
                         string challengeSig = RemoteAgentService.ComputeHmacSha256(challengePayload, ClusterSecretKey);
 
-                        var response = await PostWithTlsPreferredAsync(ip, httpPort, tlsPort, path, rawJson, challengeSig, ts, nonce, challengeNonce);
+                        var response = await PostWithTlsAsync(ip, targetTlsPort, path, rawJson, challengeSig, ts, nonce, challengeNonce);
                         string respJson = await response.Content.ReadAsStringAsync();
 
                         if (response.IsSuccessStatusCode)
@@ -527,7 +467,7 @@ namespace WinPurifyPro.Services
                 string json = JsonSerializer.Serialize(req);
                 string signature = RemoteAgentService.ComputeHmacSha256(json, ClusterSecretKey);
 
-                var response = await PostWithTlsPreferredAsync(ip, httpPort, tlsPort, path, json, signature, ts, nonce, null);
+                var response = await PostWithTlsAsync(ip, targetTlsPort, path, json, signature, ts, nonce, null);
                 string respJson = await response.Content.ReadAsStringAsync();
 
                 if (response.IsSuccessStatusCode)
@@ -540,7 +480,7 @@ namespace WinPurifyPro.Services
 
                 if (response.StatusCode == HttpStatusCode.Unauthorized && !forceChallengeHandshake)
                 {
-                    return await SendSignedCommandAsync(ip, httpPort, tlsPort, path, req, forceChallengeHandshake: true);
+                    return await SendSignedCommandAsync(ip, targetTlsPort, targetTlsPort, path, req, forceChallengeHandshake: true);
                 }
 
                 if (isLocal)
@@ -559,40 +499,29 @@ namespace WinPurifyPro.Services
                     if (localFallback != null) return localFallback;
                 }
 
-                return new CommandResponseDto { Success = false, Message = $"Connection Error: {ex.Message} ({ip}:{tlsPort})", HandshakeLatencyMs = handshakeLatency };
+                return new CommandResponseDto { Success = false, Message = $"Connection Error: {ex.Message} ({ip}:{targetTlsPort})", HandshakeLatencyMs = handshakeLatency };
             }
         }
 
-        private async Task<HttpResponseMessage> PostWithTlsPreferredAsync(
-            string ip, int httpPort, int tlsPort, string path, string jsonBody,
+        private async Task<HttpResponseMessage> PostWithTlsAsync(
+            string ip, int tlsPort, string path, string jsonBody,
             string signature, long ts, string nonce, string? challengeNonce)
         {
-            HttpRequestMessage BuildMsg(string scheme, int port)
+            var msg = new HttpRequestMessage(HttpMethod.Post, $"https://{ip}:{tlsPort}{path}")
             {
-                var msg = new HttpRequestMessage(HttpMethod.Post, $"{scheme}://{ip}:{port}{path}")
-                {
-                    Content = new StringContent(jsonBody, Encoding.UTF8, "application/json")
-                };
-                msg.Headers.Add("X-WinPurify-Signature", signature);
-                msg.Headers.Add("X-WinPurify-Timestamp", ts.ToString());
-                msg.Headers.Add("X-WinPurify-Nonce", nonce);
-                if (!string.IsNullOrEmpty(challengeNonce))
-                {
-                    msg.Headers.Add("X-WinPurify-Challenge-Nonce", challengeNonce);
-                    msg.Headers.Add("X-WinPurify-Challenge-Signature", signature);
-                }
-                return msg;
+                Content = new StringContent(jsonBody, Encoding.UTF8, "application/json")
+            };
+            msg.Headers.Add("X-WinPurify-Signature", signature);
+            msg.Headers.Add("X-WinPurify-Timestamp", ts.ToString());
+            msg.Headers.Add("X-WinPurify-Nonce", nonce);
+            if (!string.IsNullOrEmpty(challengeNonce))
+            {
+                msg.Headers.Add("X-WinPurify-Challenge-Nonce", challengeNonce);
+                msg.Headers.Add("X-WinPurify-Challenge-Signature", signature);
             }
-
-            try
+            using (msg)
             {
-                using var tlsMsg = BuildMsg("https", tlsPort);
-                return await _tlsHttpClient.SendAsync(tlsMsg);
-            }
-            catch when (AllowLegacyHttpFallback)
-            {
-                using var httpMsg = BuildMsg("http", httpPort);
-                return await _httpClient.SendAsync(httpMsg);
+                return await _tlsHttpClient.SendAsync(msg);
             }
         }
 

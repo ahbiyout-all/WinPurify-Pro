@@ -25,26 +25,12 @@ export const CommanderSecurityStrip: React.FC<CommanderSecurityStripProps> = ({
   const [remoteIp, setRemoteIp] = useState<string>('192.168.1.105');
   const [remotePinInput, setRemotePinInput] = useState<string>('');
 
-  const handleGenerateKey = async () => {
-    if (typeof window !== 'undefined' && window.electronAPI?.regenerateClusterKey) {
-      try {
-        const res = await window.electronAPI.regenerateClusterKey();
-        if (res?.success && res.clusterKey) {
-          setClusterKey(res.clusterKey);
-          saveClusterKey(res.clusterKey);
-          onAddLog('[보안 금고] Electron safeStorage 암호화 금고에 256-bit 클러스터 마스터 키가 갱신 저장되었습니다.');
-          onAddCommanderLog('[보안 금고] 신규 256-bit 클러스터 마스터 키 갱신 완료 (safeStorage 암호화 활성)');
-          return;
-        }
-      } catch (err: any) {
-        onAddCommanderLog(`[보안 금고 경고] Electron 키 생성 실패, 로컬 키 생성 폴백: ${err?.message || err}`);
-      }
-    }
+  const handleGenerateKey = () => {
     const newKey = generateHighEntropyClusterKey();
     setClusterKey(newKey);
     saveClusterKey(newKey);
     onAddLog('[보안 금고] 새로운 256-bit 고엔트로피 클러스터 마스터 키가 생성되었습니다.');
-    onAddCommanderLog('[보안 금고] 신규 256-bit 클러스터 마스터 키 갱신 완료 (평문 전송 차단 활성)');
+    onAddCommanderLog('[보안 금고] 신규 256-bit 클러스터 마스터 키 갱신 완료 (평문 전송 차단 활성 · TLS 9874 전용)');
   };
 
   const handleIssuePin = () => {
@@ -53,7 +39,7 @@ export const CommanderSecurityStrip: React.FC<CommanderSecurityStripProps> = ({
     onAddCommanderLog(`[PIN 페어링] 6자리 일회용 작업실 페어링 PIN 발급됨: ${pin} (TLS 9874 전용, 3분 후 자동 만료)`);
   };
 
-  const handlePairRemote = async () => {
+  const handlePairRemote = () => {
     const pin = remotePinInput.trim();
     const targetIp = remoteIp.trim();
     if (pin.length !== 6) {
@@ -65,26 +51,7 @@ export const CommanderSecurityStrip: React.FC<CommanderSecurityStripProps> = ({
       return;
     }
 
-    if (typeof window !== 'undefined' && window.electronAPI?.pairNode) {
-      onAddCommanderLog(`[TLS 페어링] ${targetIp}:9874 노드에 6자리 PIN 인증 요청 전송 중...`);
-      try {
-        const res = await window.electronAPI.pairNode({ ip: targetIp, tlsPort: 9874, pairingPin: pin });
-        if (res?.success && res.clusterKey) {
-          setClusterKey(res.clusterKey);
-          saveClusterKey(res.clusterKey);
-          setRemotePinInput('');
-          onAddLog(`[TLS 페어링 완료] ${targetIp}:9874 TOFU 인증서 지문 고정 및 마스터 키 동기화 성공`);
-          onAddCommanderLog(`[TLS 페어링 완료] ${targetIp}:9874 노드에 PIN 검증 및 TOFU 인증서 지문 고정 완료 (${res.elapsedMs || 0}ms).`);
-        } else {
-          onAddCommanderLog(`[TLS 페어링 실패] ${targetIp}:9874 -> ${res?.message || '인증 실패'}`);
-        }
-      } catch (err: any) {
-        onAddCommanderLog(`[TLS 페어링 오류] ${targetIp}:9874 -> ${err?.message || err}`);
-      }
-      return;
-    }
-
-    onAddCommanderLog(`[웹 미리보기] ${targetIp}:9874 6자리 PIN(${pin}) 로컬 시뮬레이션 검증됨 (실제 TLS 핸드셰이크는 Electron/WPF 데스크톱에서 실행).`);
+    onAddCommanderLog(`[웹 미리보기] ${targetIp}:9874 6자리 PIN(${pin}) 로컬 시뮬레이션 검증됨 (실제 TLS 핸드셰이크는 WPF WinPurifyPro.exe --commander에서 실행).`);
     setRemotePinInput('');
   };
 
@@ -101,9 +68,6 @@ export const CommanderSecurityStrip: React.FC<CommanderSecurityStripProps> = ({
                 const nextKey = e.target.value;
                 setClusterKey(nextKey);
                 saveClusterKey(nextKey);
-                if (typeof window !== 'undefined' && window.electronAPI?.saveClusterKey && nextKey.trim().length >= 8) {
-                  window.electronAPI.saveClusterKey(nextKey.trim()).catch(() => {});
-                }
               }}
               className="bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-sky-400 font-mono font-bold text-xs w-56 focus:outline-none focus:border-sky-500"
             />

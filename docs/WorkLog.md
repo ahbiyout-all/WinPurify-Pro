@@ -2,13 +2,27 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.74.1`  
+> **현재 공식 버전**: `v4.75.0`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-07] v4.75.0 객관적 아키텍처 비판·구조 슬림화 · 50개 정선 모듈 & Zero-Trust Opt-In 전환
+1. **중복 플랫폼 제거 & 단일 바이너리 통합 (`WinPurifyPro.csproj`, `App.xaml.cs`, `build.bat`, `build.ps1`, `.github/workflows/*.yml`)**:
+   - `WinPurifyCommander.csproj`, Electron(`electron-*.js`, `preload.js`, `remote-center.html`), PWA(`manifest.json`, `sw.js`)를 삭제하고 `WinPurifyPro.exe` (`--commander`, `--service`) 단일 바이너리 체계로 통합.
+2. **위약 트윅 정비 & 50개 정선 모듈 재편 (`modules.manifest.json`, `main.cpp`, `Services/NativeEngineService.cs`, `MainViewModel.Optimization.cs`, `index.tsx`, `src/modulesData.ts`)**:
+   - Standby List/RAM 압축/`SetKernelGameBoost`/레지스트리 위약 모듈 등 94종을 제거해 50개 정선 모듈로 슬림화하고, `ExecuteQuickMaintenance`(휴지통·DNS·Temp) 및 `Performance`(작업실·성능) 프리셋으로 대체.
+3. **클린 인수인계 안전 가드 & Zero-Trust Opt-In 보안 (`FreshHandoverService.cs`, `RemoteAgentService.cs`, `GitHubUpdateService.cs`, `installer.iss`)**:
+   - OneDrive KFM 리디렉션·NTFS ReparsePoint·OEM 자동실행 화이트리스트 보호, `RestartExplorerSafely`, `TeardownBenchRemoteAgent` 추가, 평문 9870 제거 및 `openremoteport` 기본 `unchecked` Opt-In, Fail-closed SHA-256 업데이터 및 `/docs/` 전수 동기화.
+
+### [2026-12-06] v4.74.2 새 사용자 클린 환경 인수인계 화면 글자 짤림 정리 & UI/레이아웃 개선
+1. **클린 환경 인수인계 헤더/패널 레이아웃 개편 (`MainWindow.xaml`, `HandoverWorkspace.tsx`)**:
+   - 상단 요약 카드 2단 분리(제목·상태/테마 컨트롤 + 탐지 수치/실행 버튼), 우측 세션 패널 헤더 2단 분리(`OS 환경`·`개인폴더` 필터 탭 짤림 복원), 검색창 플레이스홀더 추가 및 목록 `TextTrimming="CharacterEllipsis"` 적용.
+2. **사이드바·하단 툴바 가독성·아이콘 보정 (`MainWindow.xaml`, `MainViewModel.cs`)**:
+   - 사이드바 폭 `282px` 확장 및 `AppHeaderSubtitle` 축약, `🩺`/`🧹` 깨짐·잘림 글리프를 `✅`/`🗑️ 지우기`/`⚡`로 교체, 하단 상태 표시줄 말줄임 처리.
 
 ### [2026-12-04] v4.74.1 C# 컴파일 오류(`CS0165`) 및 null 경고(`CS8601`) 수정
 1. **`Services/FreshHandoverService.cs`**: `BuildDryRunReport`에서 `||` 단락 평가 시 `out policyReason` 미할당으로 발생하던 `CS0165` 컴파일 오류 수정(`string policyReason = string.Empty;` 사전 초기화).

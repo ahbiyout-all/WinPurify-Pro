@@ -6,12 +6,12 @@ cd /d "%~dp0"
 :: ---------------------------------------------------------------------
 :: 0. Detect Application Version from docs/PATCH_NOTES.md or sync-version.js
 :: ---------------------------------------------------------------------
-set "APP_VERSION=4.74.1"
+set "APP_VERSION=4.75.0"
 if exist "sync-version.js" (
     where node.exe >nul 2>&1
     if not errorlevel 1 (
         for /f "delims=" %%v in ('node sync-version.js') do (
-            if not "%%v"=="" set "APP_VERSION=4.74.1"
+            if not "%%v"=="" set "APP_VERSION=4.75.0"
         )
     )
 )
@@ -20,7 +20,7 @@ if not defined APP_VERSION (
     if exist "docs\PATCH_NOTES.md" (
         for /f "tokens=2 delims=[]" %%a in ('findstr /r /c:"\[v[0-9]" docs\PATCH_NOTES.md') do (
             set "RAW_VER=%%a"
-            set "APP_VERSION=4.74.1"
+            set "APP_VERSION=4.75.0"
             goto :FOUND_VER
         )
     )
@@ -248,50 +248,46 @@ if /i "%~1"=="setup" goto :BUILD_INSTALLER_ONLY
 if /i "%~1"=="unpacked" goto :BUILD_UNPACKED_ONLY
 if /i "%~1"=="standalone" goto :BUILD_STANDALONE
 if /i "%~1"=="standard" goto :BUILD_STANDARD
-if /i "%~1"=="commander" goto :BUILD_COMMANDER_ONLY
-if /i "%~1"=="commander-fx" goto :BUILD_COMMANDER_FX_ONLY
-if /i "%~1"=="commander-framework" goto :BUILD_COMMANDER_FX_ONLY
-if /i "%~1"=="commanderfx" goto :BUILD_COMMANDER_FX_ONLY
+if /i "%~1"=="commander" goto :BUILD_SINGLE_FILE
+if /i "%~1"=="commander-fx" goto :BUILD_SINGLE_FILE
+if /i "%~1"=="commander-framework" goto :BUILD_SINGLE_FILE
+if /i "%~1"=="commanderfx" goto :BUILD_SINGLE_FILE
 if /i "%~1"=="all" goto :BUILD_ALL
 if "%~1"=="1" goto :BUILD_SINGLE_FILE
 if "%~1"=="2" goto :BUILD_INSTALLER_ONLY
 if "%~1"=="3" goto :BUILD_STANDALONE
 if "%~1"=="4" goto :BUILD_STANDARD
 if "%~1"=="5" goto :BUILD_ALL
-if "%~1"=="6" goto :BUILD_COMMANDER_ONLY
+if "%~1"=="6" goto :BUILD_UNPACKED_ONLY
 if "%~1"=="7" goto :BUILD_UNPACKED_ONLY
-if "%~1"=="9" goto :BUILD_COMMANDER_FX_ONLY
 
 echo.
 echo ---------------------------------------------------------------------
-echo    Select Build Profile:
+echo    Select Build Profile (Unified WinPurifyPro.exe: Main + --commander):
 echo    [Current Target Framework: !TARGET_FRAMEWORK! (Output: !PUBLISH_DIR!\)]
 echo ---------------------------------------------------------------------
-echo  [1] Single-File Portable Publish (Slim single-file exe + Commander)
+echo  [1] Single-File Portable Publish (Slim single-file exe)
 echo  [2] Inno Setup 6 Installer .exe (Recommended Production Setup)
 echo  [3] Standalone Single-File (.NET Runtime Embedded Self-Contained)
-echo  [4] Standard Framework-Dependent Build (WinPurifyPro + Commander)
+echo  [4] Standard Framework-Dependent Build (WinPurifyPro.exe)
 echo  [5] Build All Profiles for current framework (!TARGET_FRAMEWORK!)
-echo  [6] Central Commander Standalone Executable (WinPurifyCommander.exe)
-echo  [7] Unpacked App Directory Only (Extracted multi-file binaries)
+echo  [6] Unpacked App Directory Only (Extracted multi-file binaries)
 echo  [8] Toggle Target Framework (.NET 8.0 ^<--^> .NET 10.0)
-echo  [9] Central Commander Framework-Dependent (~3MB)
 echo  [D] Sequential Dual-TFM Build (.NET 10.0 ^& .NET 8.0 side-by-side)
 echo ---------------------------------------------------------------------
 set /p "TARGET_CHOICE=Enter choice number (Default: 2): "
 if "%TARGET_CHOICE%"=="" set "TARGET_CHOICE=2"
 
 if /i "%TARGET_CHOICE%"=="d" goto :BUILD_DUAL_SEQUENTIAL
-if "%TARGET_CHOICE%"=="0" goto :BUILD_DUAL_SEQUENTIAL
+if /i "%TARGET_CHOICE%"=="0" goto :BUILD_DUAL_SEQUENTIAL
 if "%TARGET_CHOICE%"=="1" goto :BUILD_SINGLE_FILE
 if "%TARGET_CHOICE%"=="2" goto :BUILD_INSTALLER_ONLY
 if "%TARGET_CHOICE%"=="3" goto :BUILD_STANDALONE
 if "%TARGET_CHOICE%"=="4" goto :BUILD_STANDARD
 if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL
-if "%TARGET_CHOICE%"=="6" goto :BUILD_COMMANDER_ONLY
+if "%TARGET_CHOICE%"=="6" goto :BUILD_UNPACKED_ONLY
 if "%TARGET_CHOICE%"=="7" goto :BUILD_UNPACKED_ONLY
 if "%TARGET_CHOICE%"=="8" goto :TOGGLE_TFM
-if "%TARGET_CHOICE%"=="9" goto :BUILD_COMMANDER_FX_ONLY
 goto :BUILD_INSTALLER_ONLY
 
 :TOGGLE_TFM
@@ -319,7 +315,6 @@ exit /b 0
 :RESTORE_PROJECT_ASSETS
 echo [+] Restoring project dependencies for !TARGET_FRAMEWORK!...
 dotnet restore WinPurifyPro.csproj -p:TargetFramework=!TARGET_FRAMEWORK! >nul 2>&1
-if exist "WinPurifyCommander.csproj" dotnet restore WinPurifyCommander.csproj -p:TargetFramework=!TARGET_FRAMEWORK! >nul 2>&1
 exit /b 0
 
 :: ---------------------------------------------------------------------
@@ -370,7 +365,7 @@ echo [*] Building Single-File Portable Executables for !TFM_NAME!...
 echo =====================================================================
 if not exist "!PUBLISH_DIR!\SingleFile" md "!PUBLISH_DIR!\SingleFile" >nul 2>&1
 
-echo [+] Publishing Single-File WinPurifyPro.exe...
+echo [+] Publishing Single-File WinPurifyPro.exe (supports --commander and --service)...
 dotnet publish WinPurifyPro.csproj -c Release -r win-x64 --self-contained false -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "!PUBLISH_DIR!\SingleFile"
 if errorlevel 1 goto :ERROR_BUILD_FAILED
 
@@ -378,17 +373,6 @@ if errorlevel 1 goto :ERROR_BUILD_FAILED
 if exist "!PUBLISH_DIR!\SingleFile\WinPurifyPro.exe" (
     copy /y "!PUBLISH_DIR!\SingleFile\WinPurifyPro.exe" "!PUBLISH_DIR!\SingleFile\WinPurifyPro_v!APP_VERSION!.exe" >nul 2>&1
 )
-
-echo [+] Publishing Single-File WinPurifyCommander.exe...
-if exist "publish\TempSingleCommander" rd /s /q "publish\TempSingleCommander" >nul 2>&1
-dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained false -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempSingleCommander"
-if errorlevel 1 goto :ERROR_BUILD_FAILED
-
-if exist "publish\TempSingleCommander\WinPurifyCommander.exe" (
-    copy /y "publish\TempSingleCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\SingleFile\WinPurifyCommander.exe" >nul 2>&1
-    copy /y "publish\TempSingleCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\SingleFile\WinPurifyCommander_v!APP_VERSION!.exe" >nul 2>&1
-)
-rd /s /q "publish\TempSingleCommander" >nul 2>&1
 
 if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\SingleFile\PurifyEngineCore.dll" >nul 2>&1
 if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\SingleFile\WinPurify_logo.png" >nul 2>&1
@@ -401,14 +385,13 @@ echo.
 echo =====================================================================
 echo  [SUCCESS] Single-File Portable Build Completed!
 echo  - Target Framework: !TARGET_FRAMEWORK!
-echo  - Main Client: !PUBLISH_DIR!\SingleFile\WinPurifyPro_v!APP_VERSION!.exe
-echo  - Commander:   !PUBLISH_DIR!\SingleFile\WinPurifyCommander_v!APP_VERSION!.exe
+echo  - Unified Client:   !PUBLISH_DIR!\SingleFile\WinPurifyPro_v!APP_VERSION!.exe (supports --commander)
 echo =====================================================================
 if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL_NEXT_2_SUB
 goto :BUILD_END
 
 :BUILD_UNPACKED_ONLY
-set "TARGET_CHOICE=7"
+set "TARGET_CHOICE=6"
 goto :BUILD_UNPACKED
 
 :BUILD_UNPACKED
@@ -428,29 +411,12 @@ if not exist "!PUBLISH_DIR!\App\WinPurifyPro.exe" (
     goto :ERROR_BUILD_FAILED
 )
 
-echo [+] Publishing WinPurifyCommander.csproj (Multi-File Unpacked)...
-if exist "publish\TempCommander" rd /s /q "publish\TempCommander" >nul 2>&1
-dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained false -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempCommander"
-if errorlevel 1 goto :ERROR_BUILD_FAILED
-
-if exist "publish\TempCommander\WinPurifyCommander.exe" copy /y "publish\TempCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\App\WinPurifyCommander.exe" >nul 2>&1
-if exist "publish\TempCommander\WinPurifyCommander.dll" copy /y "publish\TempCommander\WinPurifyCommander.dll" "!PUBLISH_DIR!\App\WinPurifyCommander.dll" >nul 2>&1
-if exist "publish\TempCommander\WinPurifyCommander.runtimeconfig.json" copy /y "publish\TempCommander\WinPurifyCommander.runtimeconfig.json" "!PUBLISH_DIR!\App\WinPurifyCommander.runtimeconfig.json" >nul 2>&1
-if exist "publish\TempCommander\WinPurifyCommander.deps.json" copy /y "publish\TempCommander\WinPurifyCommander.deps.json" "!PUBLISH_DIR!\App\WinPurifyCommander.deps.json" >nul 2>&1
-rd /s /q "publish\TempCommander" >nul 2>&1
-
 :: Copy versioned binaries with full runtime config and dependency manifests
 if exist "!PUBLISH_DIR!\App\WinPurifyPro.exe" (
     copy /y "!PUBLISH_DIR!\App\WinPurifyPro.exe" "!PUBLISH_DIR!\App\WinPurifyPro_v!APP_VERSION!.exe" >nul 2>&1
     if exist "!PUBLISH_DIR!\App\WinPurifyPro.dll" copy /y "!PUBLISH_DIR!\App\WinPurifyPro.dll" "!PUBLISH_DIR!\App\WinPurifyPro_v!APP_VERSION!.dll" >nul 2>&1
     if exist "!PUBLISH_DIR!\App\WinPurifyPro.runtimeconfig.json" copy /y "!PUBLISH_DIR!\App\WinPurifyPro.runtimeconfig.json" "!PUBLISH_DIR!\App\WinPurifyPro_v!APP_VERSION!.runtimeconfig.json" >nul 2>&1
     if exist "!PUBLISH_DIR!\App\WinPurifyPro.deps.json" copy /y "!PUBLISH_DIR!\App\WinPurifyPro.deps.json" "!PUBLISH_DIR!\App\WinPurifyPro_v!APP_VERSION!.deps.json" >nul 2>&1
-)
-if exist "!PUBLISH_DIR!\App\WinPurifyCommander.exe" (
-    copy /y "!PUBLISH_DIR!\App\WinPurifyCommander.exe" "!PUBLISH_DIR!\App\WinPurifyCommander_v!APP_VERSION!.exe" >nul 2>&1
-    if exist "!PUBLISH_DIR!\App\WinPurifyCommander.dll" copy /y "!PUBLISH_DIR!\App\WinPurifyCommander.dll" "!PUBLISH_DIR!\App\WinPurifyCommander_v!APP_VERSION!.dll" >nul 2>&1
-    if exist "!PUBLISH_DIR!\App\WinPurifyCommander.runtimeconfig.json" copy /y "!PUBLISH_DIR!\App\WinPurifyCommander.runtimeconfig.json" "!PUBLISH_DIR!\App\WinPurifyCommander_v!APP_VERSION!.runtimeconfig.json" >nul 2>&1
-    if exist "!PUBLISH_DIR!\App\WinPurifyCommander.deps.json" copy /y "!PUBLISH_DIR!\App\WinPurifyCommander.deps.json" "!PUBLISH_DIR!\App\WinPurifyCommander_v!APP_VERSION!.deps.json" >nul 2>&1
 )
 
 if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\App\PurifyEngineCore.dll" >nul 2>&1
@@ -470,77 +436,6 @@ echo  [SUCCESS] Unpacked Directory Built: !PUBLISH_DIR!\App (and mirrored to pub
 echo =====================================================================
 if "%TARGET_CHOICE%"=="2" goto :COMPILE_INNO_SETUP
 if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL_NEXT_1
-goto :BUILD_END
-
-:BUILD_COMMANDER_ONLY
-call :SET_TFM_VARS
-call :RESTORE_PROJECT_ASSETS
-echo.
-echo =====================================================================
-echo [*] Building Central Commander Console Suite for !TFM_NAME!...
-echo =====================================================================
-goto :BUILD_COMMANDER_STANDALONE_INTERNAL
-
-:BUILD_COMMANDER_FX_ONLY
-call :SET_TFM_VARS
-call :RESTORE_PROJECT_ASSETS
-echo.
-echo =====================================================================
-echo [*] Building Central Commander Console (Framework-Dependent ~3MB)...
-echo =====================================================================
-if not exist "!PUBLISH_DIR!\Commander" md "!PUBLISH_DIR!\Commander" >nul 2>&1
-echo [+] Building WinPurifyCommander.exe (Framework-Dependent)...
-if exist "publish\TempFxCommander" rd /s /q "publish\TempFxCommander" >nul 2>&1
-dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained false -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempFxCommander"
-if errorlevel 1 goto :ERROR_BUILD_FAILED
-if exist "publish\TempFxCommander\WinPurifyCommander.exe" (
-    copy /y "publish\TempFxCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\Commander\WinPurifyCommander.exe" >nul 2>&1
-    copy /y "publish\TempFxCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\Commander\WinPurifyCommander_v!APP_VERSION!.exe" >nul 2>&1
-)
-rd /s /q "publish\TempFxCommander" >nul 2>&1
-
-if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\Commander\PurifyEngineCore.dll" >nul 2>&1
-if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\Commander\WinPurify_logo.png" >nul 2>&1
-if exist "WinPurify_icon.png" copy /y "WinPurify_icon.png" "!PUBLISH_DIR!\Commander\WinPurify_icon.png" >nul 2>&1
-if exist "WinPurify.ico" copy /y "WinPurify.ico" "!PUBLISH_DIR!\Commander\WinPurify.ico" >nul 2>&1
-
-echo.
-echo =====================================================================
-echo  [SUCCESS] WinPurifyCommander Framework-Dependent Build Completed!
-echo  - Output: !PUBLISH_DIR!\Commander\WinPurifyCommander_v!APP_VERSION!.exe
-echo =====================================================================
-if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL_FINISH
-goto :BUILD_END
-
-:BUILD_COMMANDER_STANDALONE_INTERNAL
-call :SET_TFM_VARS
-call :RESTORE_PROJECT_ASSETS
-echo.
-echo =====================================================================
-echo [*] Building Central Commander Console (Self-Contained Standalone, ~70MB)...
-echo =====================================================================
-if not exist "!PUBLISH_DIR!\Commander" md "!PUBLISH_DIR!\Commander" >nul 2>&1
-echo [+] Building WinPurifyCommander.exe (Self-Contained Standalone Slim)...
-if exist "publish\TempStandaloneCommander" rd /s /q "publish\TempStandaloneCommander" >nul 2>&1
-dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained true -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempStandaloneCommander"
-if errorlevel 1 goto :ERROR_BUILD_FAILED
-if exist "publish\TempStandaloneCommander\WinPurifyCommander.exe" (
-    copy /y "publish\TempStandaloneCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\Commander\WinPurifyCommander.exe" >nul 2>&1
-    copy /y "publish\TempStandaloneCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\Commander\WinPurifyCommander_v!APP_VERSION!_Standalone.exe" >nul 2>&1
-)
-rd /s /q "publish\TempStandaloneCommander" >nul 2>&1
-
-if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\Commander\PurifyEngineCore.dll" >nul 2>&1
-if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\Commander\WinPurify_logo.png" >nul 2>&1
-if exist "WinPurify_icon.png" copy /y "WinPurify_icon.png" "!PUBLISH_DIR!\Commander\WinPurify_icon.png" >nul 2>&1
-if exist "WinPurify.ico" copy /y "WinPurify.ico" "!PUBLISH_DIR!\Commander\WinPurify.ico" >nul 2>&1
-
-echo.
-echo =====================================================================
-echo  [SUCCESS] WinPurifyCommander Standalone Build Completed!
-echo  - Output: !PUBLISH_DIR!\Commander\WinPurifyCommander_v!APP_VERSION!_Standalone.exe
-echo =====================================================================
-if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL_FINISH
 goto :BUILD_END
 
 :BUILD_INSTALLER_ONLY
@@ -630,17 +525,6 @@ if exist "!PUBLISH_DIR!\Standalone\WinPurifyPro.exe" (
     copy /y "!PUBLISH_DIR!\Standalone\WinPurifyPro.exe" "!PUBLISH_DIR!\Standalone\WinPurifyPro_v!APP_VERSION!_Standalone.exe" >nul 2>&1
 )
 
-echo [+] Publishing Standalone WinPurifyCommander.exe...
-if exist "publish\TempStandaloneCommander" rd /s /q "publish\TempStandaloneCommander" >nul 2>&1
-dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained true -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempStandaloneCommander"
-if errorlevel 1 goto :ERROR_BUILD_FAILED
-
-if exist "publish\TempStandaloneCommander\WinPurifyCommander.exe" (
-    copy /y "publish\TempStandaloneCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\Standalone\WinPurifyCommander.exe" >nul 2>&1
-    copy /y "publish\TempStandaloneCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\Standalone\WinPurifyCommander_v!APP_VERSION!_Standalone.exe" >nul 2>&1
-)
-rd /s /q "publish\TempStandaloneCommander" >nul 2>&1
-
 if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\Standalone\PurifyEngineCore.dll" >nul 2>&1
 if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\Standalone\WinPurify_logo.png" >nul 2>&1
 if exist "WinPurify_icon.png" copy /y "WinPurify_icon.png" "!PUBLISH_DIR!\Standalone\WinPurify_icon.png" >nul 2>&1
@@ -649,8 +533,7 @@ if exist "WinPurify.ico" copy /y "WinPurify.ico" "!PUBLISH_DIR!\Standalone\WinPu
 echo.
 echo =====================================================================
 echo  [SUCCESS] Standalone Single-File Build Completed!
-echo  - Main Client: !PUBLISH_DIR!\Standalone\WinPurifyPro_v!APP_VERSION!_Standalone.exe (~70MB)
-echo  - Commander:   !PUBLISH_DIR!\Standalone\WinPurifyCommander_v!APP_VERSION!_Standalone.exe (~70MB)
+echo  - Unified Client: !PUBLISH_DIR!\Standalone\WinPurifyPro_v!APP_VERSION!_Standalone.exe (~70MB, supports --commander)
 echo =====================================================================
 if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL_NEXT_3
 goto :BUILD_END
@@ -672,14 +555,6 @@ if exist "!PUBLISH_DIR!\Standard\WinPurifyPro.exe" (
     copy /y "!PUBLISH_DIR!\Standard\WinPurifyPro.exe" "!PUBLISH_DIR!\Standard\WinPurifyPro_v!APP_VERSION!.exe" >nul 2>&1
 )
 
-echo [+] Building WinPurifyCommander.exe (Framework-Dependent)...
-dotnet build WinPurifyCommander.csproj -c Release -r win-x64 --self-contained false -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -o "!PUBLISH_DIR!\Standard"
-if errorlevel 1 goto :ERROR_BUILD_FAILED
-
-if exist "!PUBLISH_DIR!\Standard\WinPurifyCommander.exe" (
-    copy /y "!PUBLISH_DIR!\Standard\WinPurifyCommander.exe" "!PUBLISH_DIR!\Standard\WinPurifyCommander_v!APP_VERSION!.exe" >nul 2>&1
-)
-
 if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\Standard\PurifyEngineCore.dll" >nul 2>&1
 if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\Standard\WinPurify_logo.png" >nul 2>&1
 if exist "WinPurify_icon.png" copy /y "WinPurify_icon.png" "!PUBLISH_DIR!\Standard\WinPurify_icon.png" >nul 2>&1
@@ -688,10 +563,9 @@ if exist "WinPurify.ico" copy /y "WinPurify.ico" "!PUBLISH_DIR!\Standard\WinPuri
 echo.
 echo =====================================================================
 echo  [SUCCESS] Standard Framework-Dependent Build Completed!
-echo  - Main Client: !PUBLISH_DIR!\Standard\WinPurifyPro_v!APP_VERSION!.exe
-echo  - Commander:   !PUBLISH_DIR!\Standard\WinPurifyCommander_v!APP_VERSION!.exe
+echo  - Unified Client: !PUBLISH_DIR!\Standard\WinPurifyPro_v!APP_VERSION!.exe (supports --commander)
 echo =====================================================================
-if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL_NEXT_4
+if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL_FINISH
 goto :BUILD_END
 
 :BUILD_ALL
@@ -709,39 +583,6 @@ goto :BUILD_STANDALONE
 
 :BUILD_ALL_NEXT_3
 goto :BUILD_STANDARD
-
-:BUILD_ALL_NEXT_4
-call :SET_TFM_VARS
-call :RESTORE_PROJECT_ASSETS
-echo.
-echo =====================================================================
-echo [*] Building Central Commander Suite for !TFM_NAME!...
-echo =====================================================================
-if not exist "!PUBLISH_DIR!\Commander" md "!PUBLISH_DIR!\Commander" >nul 2>&1
-
-echo [+] Building WinPurifyCommander.exe (Framework-Dependent Slim, ~3MB)...
-if exist "publish\TempFxCommander" rd /s /q "publish\TempFxCommander" >nul 2>&1
-dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained false -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempFxCommander"
-if errorlevel 1 goto :ERROR_BUILD_FAILED
-if exist "publish\TempFxCommander\WinPurifyCommander.exe" (
-    copy /y "publish\TempFxCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\Commander\WinPurifyCommander.exe" >nul 2>&1
-    copy /y "publish\TempFxCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\Commander\WinPurifyCommander_v!APP_VERSION!_Framework.exe" >nul 2>&1
-)
-rd /s /q "publish\TempFxCommander" >nul 2>&1
-
-echo [+] Building WinPurifyCommander_Standalone.exe (Self-Contained Standalone, ~70MB)...
-if exist "publish\TempStandaloneCommander" rd /s /q "publish\TempStandaloneCommander" >nul 2>&1
-dotnet publish WinPurifyCommander.csproj -c Release -r win-x64 --self-contained true -f !TARGET_FRAMEWORK! -p:TargetFramework=!TARGET_FRAMEWORK! -p:PublishSingleFile=true -p:PublishReadyToRun=false -p:DebugType=none -p:DebugSymbols=false -o "publish\TempStandaloneCommander"
-if errorlevel 1 goto :ERROR_BUILD_FAILED
-if exist "publish\TempStandaloneCommander\WinPurifyCommander.exe" (
-    copy /y "publish\TempStandaloneCommander\WinPurifyCommander.exe" "!PUBLISH_DIR!\Commander\WinPurifyCommander_v!APP_VERSION!_Standalone.exe" >nul 2>&1
-)
-rd /s /q "publish\TempStandaloneCommander" >nul 2>&1
-
-if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\Commander\PurifyEngineCore.dll" >nul 2>&1
-if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\Commander\WinPurify_logo.png" >nul 2>&1
-if exist "WinPurify_icon.png" copy /y "WinPurify_icon.png" "!PUBLISH_DIR!\Commander\WinPurify_icon.png" >nul 2>&1
-if exist "WinPurify.ico" copy /y "WinPurify.ico" "!PUBLISH_DIR!\Commander\WinPurify.ico" >nul 2>&1
 
 :BUILD_ALL_FINISH
 if "%IS_SEQUENTIAL_DUAL%"=="1" (
