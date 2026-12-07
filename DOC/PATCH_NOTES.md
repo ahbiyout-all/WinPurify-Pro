@@ -2,6 +2,14 @@
 
 ---
 
+## 📌 [v4.75.2] - 2026-12-07 (🔧 CI `npm ci` Lockfile 정합성 복구 & PowerShell 종료 코드 게이트 강화)
+
+- **`package-lock.json` 의존성 트리 재동기화**: `recharts`(`@reduxjs/toolkit`, `victory-vendor`, `es-toolkit`, `immer` 등) 누락으로 GitHub Actions의 `npm ci --no-audit --no-fund` 단계가 `EUSAGE` 오류를 내고 후속 `esbuild` 웹 빌드가 실패하던 문제를 `package-lock.json` 재생성으로 완전히 해결했습니다.
+- **`sync-version.js` Lockfile 버전 동시 동기화**: `package.json` 버전 갱신 시 `package-lock.json` 루트 및 `packages[""]` 버전도 함께 동기화해 버전 업그레이드 이후에도 `npm ci`가 항상 무결하게 동작하도록 보강했습니다.
+- **GitHub Actions CI 검증 게이트 엄격화 (`.github/workflows/build-and-release.yml`, `.github/workflows/release.yml`)**: `Install Node Dependencies & Verify XAML / Web Build` 단계에 `shell: pwsh`, `$ErrorActionPreference = 'Stop'` 및 각 명령(`npm ci`, `validate:xaml`, `build`) 직후 `$LASTEXITCODE` 검사를 적용해 선행 단계 실패 시 조기 중단되도록 개선했습니다.
+
+---
+
 ## 📌 [v4.75.1] - 2026-12-07 (🔍 자아성찰 심층 감사 & 컴파일·네이티브·보안·UI·CI 전수 오류 수정)
 
 ### 🛠️ 1. C# 컴파일 차단 결함 해소 및 원격 보안·리소스 누수 전수 보강 (`Services/*`)

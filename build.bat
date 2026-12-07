@@ -6,7 +6,7 @@ cd /d "%~dp0"
 :: ---------------------------------------------------------------------
 :: 0. Detect Application Version from docs/PATCH_NOTES.md or sync-version.js
 :: ---------------------------------------------------------------------
-set "APP_VERSION=4.75.1"
+set "APP_VERSION=4.75.2"
 if exist "sync-version.js" (
     where node.exe >nul 2>&1
     if not errorlevel 1 (

@@ -75,6 +75,22 @@ function syncVersion() {
     }
   }
 
+  // 2.5 Sync package-lock.json root version so `npm ci` remains in sync
+  const packageLockPath = path.resolve(__dirname, 'package-lock.json');
+  if (fs.existsSync(packageLockPath)) {
+    try {
+      const lock = JSON.parse(fs.readFileSync(packageLockPath, 'utf8'));
+      lock.version = semverStr;
+      if (lock.packages && lock.packages['']) {
+        lock.packages[''].version = semverStr;
+      }
+      fs.writeFileSync(packageLockPath, JSON.stringify(lock, null, 2) + '\n', 'utf8');
+      console.log(`[Version Sync] Updated package-lock.json -> version: ${semverStr}`);
+    } catch(e) {
+      console.error('[Version Sync Error] Failed updating package-lock.json:', e.message);
+    }
+  }
+
   // 3. Sync WinPurifyPro.csproj
   const csprojPaths = [
     path.resolve(__dirname, 'WinPurifyPro.csproj')

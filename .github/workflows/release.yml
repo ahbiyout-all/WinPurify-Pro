@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version_tag:
-        description: 'Release Version Tag (e.g. v4.75.1)'
+        description: 'Release Version Tag (e.g. v4.75.2)'
         required: false
-        default: 'v4.75.1'
+        default: 'v4.75.2'
 
 permissions:
   contents: write
@@ -36,10 +36,15 @@ jobs:
         run: node sync-version.js
 
       - name: Install Node Dependencies & Verify XAML / Web Build
+        shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           npm ci --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw "npm ci failed with exit code $LASTEXITCODE" }
           npm run validate:xaml
+          if ($LASTEXITCODE -ne 0) { throw "npm run validate:xaml failed with exit code $LASTEXITCODE" }
           npm run build
+          if ($LASTEXITCODE -ne 0) { throw "npm run build failed with exit code $LASTEXITCODE" }
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress

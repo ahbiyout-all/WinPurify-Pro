@@ -2,13 +2,19 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.75.1`  
+> **현재 공식 버전**: `v4.75.2`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-07] v4.75.2 CI `npm ci` Lockfile 정합성 복구 & PowerShell 종료 코드 게이트 강화
+1. **`package-lock.json` 의존성 트리 재동기화 & `sync-version.js` 보강**:
+   - `package.json`의 `recharts` 및 하위 전이 패키지와 불일치하던 `package-lock.json`을 재생성하고, `sync-version.js`가 `package-lock.json`의 루트/`packages[""]` 버전을 함께 동기화하도록 수정해 `npm ci --no-audit --no-fund` 실패(`EUSAGE`)를 해결했습니다.
+2. **GitHub Actions CI 검증 게이트 엄격화 (`.github/workflows/build-and-release.yml`, `.github/workflows/release.yml`)**:
+   - `Install Node Dependencies & Verify XAML / Web Build` 단계에 `shell: pwsh`, `$ErrorActionPreference = 'Stop'`, 명령별 `$LASTEXITCODE` 검사를 추가해 `npm ci` 실패 후 후속 `esbuild` 빌드가 이어지지 않고 즉시 오류를 보고하도록 개선했습니다.
 
 ### [2026-12-07] v4.75.1 자아성찰 심층 감사 & 컴파일·네이티브·보안·UI·CI 전수 오류 수정
 1. **C# 컴파일 오류 수정 및 서비스 보안·리소스 하드닝 (`Services/*`)**:
