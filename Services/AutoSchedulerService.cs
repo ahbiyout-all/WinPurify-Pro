@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using WinPurifyPro;
@@ -130,6 +131,33 @@ namespace WinPurifyPro.Services
             return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WinPurifyPro.exe");
         }
 
+        private static readonly HashSet<string> AllowedScheduleProfiles = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "safe", "deep", "performance", "gaming", "privacy", "all", "custom"
+        };
+
+        internal static string NormalizeScheduleProfile(string? rawProfile)
+        {
+            string trimmed = (rawProfile ?? string.Empty).Trim();
+            if (AllowedScheduleProfiles.Contains(trimmed))
+            {
+                return trimmed.Equals("gaming", StringComparison.OrdinalIgnoreCase)
+                    ? "performance"
+                    : trimmed.ToLowerInvariant();
+            }
+            return "safe";
+        }
+
+        internal static string SanitizeCustomModuleIds(string? rawModuleIds)
+        {
+            if (string.IsNullOrWhiteSpace(rawModuleIds)) return string.Empty;
+            var validTokens = rawModuleIds
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(token => Regex.IsMatch(token, "^[a-zA-Z0-9_-]{2,64}$"))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            return string.Join(",", validTokens);
+        }
+
         /// <summary>
         /// 고급 스케줄러 등록 (부팅 시, 주기별 간격, 매일, 매주 및 개별 모듈 지정 지원)
         /// </summary>
@@ -139,27 +167,32 @@ namespace WinPurifyPro.Services
             {
                 try
                 {
-                    string exePath = GetExecutablePath();
-                    if (string.IsNullOrWhiteSpace(exePath)) return false;
+                    if (config == null) return false;
 
-                    string options = "--silent --schedule-run";
-                    if (!string.IsNullOrWhiteSpace(config.Profile))
+                    string exePath = GetExecutablePath();
+                    if (string.IsNullOrWhiteSpace(exePath) || exePath.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0) return false;
+
+                    string safeProfile = NormalizeScheduleProfile(config.Profile);
+                    string safeModules = SanitizeCustomModuleIds(config.CustomModuleIds);
+                    int safeHour = Math.Clamp(config.Hour, 0, 23);
+                    int safeMinute = Math.Clamp(config.Minute, 0, 59);
+                    int safeDelay = Math.Clamp(config.StartupDelayMinutes, 0, 9);
+                    int safeDay = ((config.DayOfWeek % 7) + 7) % 7;
+
+                    string options = $"--silent --schedule-run --profile {safeProfile}";
+                    if (!string.IsNullOrWhiteSpace(safeModules))
                     {
-                        options += $" --profile {config.Profile}";
-                    }
-                    if (!string.IsNullOrWhiteSpace(config.CustomModuleIds))
-                    {
-                        options += $" --modules \"{config.CustomModuleIds}\"";
+                        options += $" --modules \"{safeModules}\"";
                     }
                     if (config.CreateSafepoint)
                     {
                         options += " --safepoint";
                     }
 
-                    string timeStr = $"{config.Hour:D2}:{config.Minute:D2}";
+                    string timeStr = $"{safeHour:D2}:{safeMinute:D2}";
                     string args;
 
-                    string trigger = config.TriggerType.ToUpperInvariant();
+                    string trigger = (config.TriggerType ?? "WEEKLY").Trim().ToUpperInvariant();
                     switch (trigger)
                     {
                         case "STARTUP":
@@ -167,9 +200,9 @@ namespace WinPurifyPro.Services
                         case "ONSTART":
                             // 시스템 부팅 시 실행 (/SC ONSTART)
                             args = $"/Create /TN \"{TaskName}\" /TR \"\\\"{exePath}\\\" {options}\" /SC ONSTART /RL HIGHEST /F";
-                            if (config.StartupDelayMinutes > 0)
+                            if (safeDelay > 0)
                             {
-                                string delayStr = $"000{Math.Min(config.StartupDelayMinutes, 9):D1}:00";
+                                string delayStr = $"000{safeDelay:D1}:00";
                                 args += $" /DELAY {delayStr}";
                             }
                             break;
@@ -178,9 +211,9 @@ namespace WinPurifyPro.Services
                         case "ONLOGON":
                             // 사용자 로그온 시 실행 (/SC ONLOGON)
                             args = $"/Create /TN \"{TaskName}\" /TR \"\\\"{exePath}\\\" {options}\" /SC ONLOGON /RL HIGHEST /F";
-                            if (config.StartupDelayMinutes > 0)
+                            if (safeDelay > 0)
                             {
-                                string delayStr = $"000{Math.Min(config.StartupDelayMinutes, 9):D1}:00";
+                                string delayStr = $"000{safeDelay:D1}:00";
                                 args += $" /DELAY {delayStr}";
                             }
                             break;
@@ -206,7 +239,7 @@ namespace WinPurifyPro.Services
                         case "WEEKLY":
                         default:
                             // 매주 특정 요일 실행
-                            string dayStr = config.DayOfWeek switch
+                            string dayStr = safeDay switch
                             {
                                 1 => "MON",
                                 2 => "TUE",

@@ -159,6 +159,18 @@ namespace WinPurifyPro.Services
         }
 
         private HttpRequestMessage CreateSignedGetRequest(string url, string canonicalPath)
+        {
+            string ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+            string nonce = Guid.NewGuid().ToString("N");
+            string canonical = $"GET:{canonicalPath.ToLowerInvariant()}:{ts}:{nonce}";
+            string signature = RemoteAgentService.ComputeHmacSha256(canonical, ClusterSecretKey);
+
+            var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.TryAddWithoutValidation("X-WinPurify-Signature", signature);
+            req.Headers.TryAddWithoutValidation("X-WinPurify-Timestamp", ts);
+            req.Headers.TryAddWithoutValidation("X-WinPurify-Nonce", nonce);
+            return req;
+        }
 
         public async Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchWakeOnLanAsync(IEnumerable<RemoteNodeItem> targetNodes)
         {

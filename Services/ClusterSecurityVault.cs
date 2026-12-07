@@ -81,11 +81,12 @@ namespace WinPurifyPro.Services
         private const int CRYPTPROTECT_UI_FORBIDDEN = 0x1;
         private const int CRYPTPROTECT_LOCAL_MACHINE = 0x4;
 
-        public static byte[] ProtectBytesDpapi(byte[] plainBytes)
+        private static bool TryProtectBytesDpapi(byte[] plainBytes, out byte[] encryptedBytes)
         {
             if (!OperatingSystem.IsWindows())
             {
-                return plainBytes;
+                encryptedBytes = plainBytes;
+                return true;
             }
 
             DATA_BLOB inBlob = default;
@@ -128,12 +129,12 @@ namespace WinPurifyPro.Services
                 {
                     byte[] encrypted = new byte[outBlob.cbData];
                     Marshal.Copy(outBlob.pbData, encrypted, 0, outBlob.cbData);
-                    return encrypted;
+                    encryptedBytes = encrypted;
+                    return true;
                 }
             }
             catch
             {
-                // Fallback only if Crypt32 fails in non-standard sandbox
             }
             finally
             {
@@ -142,7 +143,15 @@ namespace WinPurifyPro.Services
                 if (outBlob.pbData != IntPtr.Zero) LocalFree(outBlob.pbData);
             }
 
-            return plainBytes;
+            encryptedBytes = Array.Empty<byte>();
+            return false;
+        }
+
+        public static byte[] ProtectBytesDpapi(byte[] plainBytes)
+        {
+            return TryProtectBytesDpapi(plainBytes, out byte[] encrypted)
+                ? encrypted
+                : Array.Empty<byte>();
         }
 
         public static byte[]? UnprotectBytesDpapi(byte[] protectedBytes)
@@ -273,7 +282,10 @@ namespace WinPurifyPro.Services
                     }
 
                     byte[] plainBytes = Encoding.UTF8.GetBytes(clusterKey.Trim());
-                    byte[] protectedBytes = ProtectBytesDpapi(plainBytes);
+                    if (!TryProtectBytesDpapi(plainBytes, out byte[] protectedBytes) || protectedBytes.Length == 0)
+                    {
+                        return false;
+                    }
                     File.WriteAllBytes(ProtectedKeyFilePath, protectedBytes);
                     return true;
                 }
@@ -292,8 +304,8 @@ namespace WinPurifyPro.Services
         {
             lock (_vaultLock)
             {
-                int val = RandomNumberGenerator.GetInt32(100000, 999999);
-                _activePairingPin = val.ToString();
+                int val = RandomNumberGenerator.GetInt32(100000, 1000000);
+                _activePairingPin = val.ToString("D6");
                 _pairingPinExpiresAt = DateTime.UtcNow.AddSeconds(ttlSeconds);
                 return (_activePairingPin, ttlSeconds);
             }
@@ -386,7 +398,10 @@ namespace WinPurifyPro.Services
                 try
                 {
                     if (!Directory.Exists(ProgramDataDir)) Directory.CreateDirectory(ProgramDataDir);
-                    File.WriteAllBytes(ProtectedCertFilePath, ProtectBytesDpapi(exportedPfx));
+                    if (TryProtectBytesDpapi(exportedPfx, out byte[] protectedPfx) && protectedPfx.Length > 0)
+                    {
+                        File.WriteAllBytes(ProtectedCertFilePath, protectedPfx);
+                    }
                 }
                 catch { }
 
@@ -428,30 +443,36 @@ namespace WinPurifyPro.Services
                 return (false, "DISCOVERY_THUMBPRINT_MISMATCH");
             }
 
-            EnsureTrustedLoaded();
-            string key = $"{ip}:{port}";
-
-            if (_trustedThumbprints.TryGetValue(key, out string? pinned))
+            lock (_vaultLock)
             {
-                if (string.Equals(pinned, actualThumbprint, StringComparison.OrdinalIgnoreCase))
-                {
-                    return (true, "VERIFIED");
-                }
-                return (false, "PINNED_THUMBPRINT_MISMATCH");
-            }
+                EnsureTrustedLoaded();
+                string key = $"{ip}:{port}";
 
-            // TOFU: Trust-On-First-Use for small studio LAN
-            _trustedThumbprints[key] = actualThumbprint;
-            PersistTrustedNodes();
-            return (true, "PINNED_NEW");
+                if (_trustedThumbprints.TryGetValue(key, out string? pinned))
+                {
+                    if (string.Equals(pinned, actualThumbprint, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return (true, "VERIFIED");
+                    }
+                    return (false, "PINNED_THUMBPRINT_MISMATCH");
+                }
+
+                // TOFU: Trust-On-First-Use for small studio LAN
+                _trustedThumbprints[key] = actualThumbprint;
+                PersistTrustedNodes();
+                return (true, "PINNED_NEW");
+            }
         }
 
         public static void ResetPinnedNodeCertificate(string ip, int port)
         {
-            EnsureTrustedLoaded();
-            if (_trustedThumbprints.TryRemove($"{ip}:{port}", out _))
+            lock (_vaultLock)
             {
-                PersistTrustedNodes();
+                EnsureTrustedLoaded();
+                if (_trustedThumbprints.TryRemove($"{ip}:{port}", out _))
+                {
+                    PersistTrustedNodes();
+                }
             }
         }
 

@@ -2,6 +2,39 @@
 
 ---
 
+## 📌 [v4.75.1] - 2026-12-07 (🔍 자아성찰 심층 감사 & 컴파일·네이티브·보안·UI·CI 전수 오류 수정)
+
+### 🛠️ 1. C# 컴파일 차단 결함 해소 및 원격 보안·리소스 누수 전수 보강 (`Services/*`)
+- **`RemoteCommanderManager.cs` 컴파일 차단 오류 수정**:
+  - 본문이 누락되어 있던 `CreateSignedGetRequest(string url, string canonicalPath)` 메서드를 `GET:{path}:{ts}:{nonce}` 정규화 서명 규칙(`RemoteAuthValidator.VerifyTelemetryRequest` 호환)에 맞춰 완전 구현했습니다.
+- **원격 TLS 서버·인증 검증 및 키 볼트 보안 강화 (`RemoteTlsServer.cs`, `RemoteAuthValidator.cs`, `RemoteAgentService.cs`, `ClusterSecurityVault.cs`)**:
+  - `RemoteTlsServer`: 헤더 탐색을 `O(n)` 오프셋 스캔으로 개선하고 `\n\n` 개행 호환을 추가했으며, 잘못된 요청/2MB 초과 페이로드에 대해 잘린 빈 본문 처리 대신 명시적 `HTTP 400 / 413` 응답을 반환하고 `ExtraHeaders` 개행/제어문자를 차단(`SanitizeHeaderToken`)합니다.
+  - `RemoteAuthValidator`: 텔레메트리 Nonce(≥8자, 공백 불허) 강제와 함께 **서명·타임스탬프 검증이 통과한 요청에만 Nonce를 리플레이 캐시에 기록**하도록 순서를 교정해 미인증 패킷의 캐시 오염을 차단했습니다.
+  - `ClusterSecurityVault`: DPAPI 보호 실패 시 평문 바이트 폴백 기록 대신 안전하게 실패(`TryProtectBytesDpapi`)하도록 교정하고, PIN 난수 상한을 `999999` 포함(`NextInt32(100000, 1000000)`)으로 수정했으며 신뢰 지문 캐시(`_trustedThumbprints`) 동기화 잠금(`lock`)을 보강했습니다.
+  - `RemoteAgentService`: 배치 요청 `null` 가드(`400`), 스케줄러 파라미터 화이트리스트 검증 및 `/profile-sync` 시 `Default` 폴더 존재 확인·백업 옵션 준수·`SystemDirectory\cmd.exe` 명시 경로·종료 코드 검증(`Exited && ExitCode == 0`)을 적용했습니다.
+- **스케줄러·업데이터·단일 인스턴스 안정화 (`AutoSchedulerService.cs`, `GitHubUpdateService.cs`, `SingleInstanceService.cs`)**:
+  - `AutoSchedulerService`: 허용 프로필 화이트리스트(`safe|deep|performance|privacy|all|custom`), 커스텀 모듈 ID 정규식(`^[a-zA-Z0-9_-]{2,64}$`), 실행 경로 따옴표/개행 가드 및 시간 범위 클램핑(`Hour 0..23`, `Minute 0..59`, `DayOfWeek 0..6`, `StartupDelayMinutes 0..9`)을 적용했습니다.
+  - `GitHubUpdateService`: 다중 라인 `SHA256SUMS` 사이드카 파싱 시 대상 파일명(`expectedAssetName`)과 정확히 일치하는 항목만 신뢰하고 미일치 시 Fail-closed 거부합니다.
+  - `SingleInstanceService`: 프로세스 열거 시 조기 반환 경로에서도 모든 `Process` 핸들이 `try/finally`로 해제되도록 개선하고, 창 활성화 시 `titleKeyword`를 엄격히 대조해 메인 앱과 `--commander` 창 오작동을 차단했습니다.
+
+### ⚙️ 2. C++ Native 코어(`main.cpp`) · XAML 테마 & 빌드/CI 파이프라인 결함 수정
+- **Native C++ 코어 (`main.cpp`)**:
+  - `CreateNativeRestorePoint`: `BEGIN_SYSTEM_CHANGE (100)` 호출 후 동일 `llSequenceNumber`로 `END_SYSTEM_CHANGE (101)` 커밋을 수행하도록 수정해 시스템 복원 지점이 정상 커밋되도록 했습니다.
+  - `PurifyApplicationSessionTokens`: 미존재 폴더/레지스트리 정리 시 `cmd.exe /c ...` 체인이 `1`/`2`를 반환해 실패(`0`)로 오판되던 문제를 `& exit /b 0` 명시로 해결했습니다.
+  - `CalculateCpuLoadNative`: 다중 스레드 동시 호출 시 `static FILETIME` 상태 경합을 막기 위해 `std::mutex` 잠금을 적용했습니다.
+- **WPF XAML 테마·빌드 스크립트·GitHub Actions 정리**:
+  - `MainWindow.xaml` 사이드바 헤더/테두리의 `StaticResource` 2건을 `DynamicResource`로 교정해 런타임 테마 전환 정합성을 맞췄습니다.
+  - `sync-version.js`가 `build.bat`의 동적 버전 추출 변수(`%%v`, `!RAW_VER:v=!`)를 덮어쓰던 정규식을 수정하고, `build.bat`/`build.ps1` 산출물 폴더에 `modules.manifest.json` 복사를 추가했으며 `build.bat` 메뉴 번호(`[7]`)를 정정했습니다.
+  - `release.yml`의 중복 `push` 자동 트리거를 `workflow_dispatch` 전용으로 분리해 `build-and-release.yml`과의 동시 릴리스 업로드 경합을 제거하고, 양 워크플로에 `npm ci && npm run validate:xaml && npm run build` 검증 게이트를 추가했습니다.
+
+### 🌐 3. 웹 대시보드 & 개발 서버 50개 정선 모듈 100% 동기화 (`dev-server.js`, `index.tsx`, `HandoverFleetModal.tsx`, `/docs/`)
+- **`dev-server.js` 50개 모듈 동적 연동**: 기존 레거시 62개 하드코딩 맵을 제거하고 기동 시 `modules.manifest.json` 50개 정선 모듈을 직접 로드해 스캔·명령 시뮬레이션 정합성을 100% 맞췄습니다.
+- **웹 UI 일시중지 재개 텔레메트리 & 구버전 문구 정리 (`index.tsx`, `HandoverFleetModal.tsx`)**:
+  - `resumeScan` 일시중지 재개 시 Recharts 실시간 텔레메트리가 누락되던 결함을 수정하고, 잔여 `RamTrim`/`sys-temp-files`/`Working Set` 문구를 `QuickMaintenance`/`stg-windows-temp`/OS 페이지 캐시 정책으로 통일했으며, `HandoverFleetModal.tsx` 미사용 헬퍼 함수를 정리했습니다.
+- **문서 전수 현행화 (`/docs/*`, `/README.md`)**: 전 기술 명세·보안 감사 보고서·가이드·블로그 문서를 `v4.75.1` 기준으로 동기화했습니다.
+
+---
+
 ## 📌 [v4.75.0] - 2026-12-07 (🏗️ 소규모 작업실·수리점 특화 구조 슬림화 · 50개 정선 모듈 재편 · Zero-Trust Opt-In 보안 및 인수인계 안전 가드 강화)
 
 ### 🧱 1. 중복 런타임 제거 및 단일 실행 파일 통합 (`WinPurifyPro.exe` 일원화)

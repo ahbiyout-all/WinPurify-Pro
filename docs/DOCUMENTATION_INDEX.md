@@ -1,6 +1,6 @@
 # WinPurify Pro Technical Documentation Index
 
-Welcome to the **WinPurify Pro (`v4.75.0`)** technical documentation repository. Below is the complete catalogue of architecture blueprints, Clean Handover & security audits, installation manuals, and release notes.
+Welcome to the **WinPurify Pro (`v4.75.1`)** technical documentation repository. Below is the complete catalogue of architecture blueprints, Clean Handover & security audits, installation manuals, and release notes.
 
 ---
 
@@ -8,7 +8,7 @@ Welcome to the **WinPurify Pro (`v4.75.0`)** technical documentation repository.
 
 | Document | Topic & Focus Area |
 |---|---|
-| **[`README.md`](./README.md)** | **Clean Handover & Fresh Environment Suite 개요 및 전체 문서 허브 (`v4.75.0`)** |
+| **[`README.md`](./README.md)** | **Clean Handover & Fresh Environment Suite 개요 및 전체 문서 허브 (`v4.75.1`)** |
 | **[`WPF_MVVM_ARCHITECTURE_GUIDE.md`](./WPF_MVVM_ARCHITECTURE_GUIDE.md)** | **단일 통합 C# .NET 10/.NET 8 WPF Partial MVVM 아키텍처, `FreshHandoverService`, `modules.manifest.json` (50개) 가이드** |
 | **[`REMOTE_COMMANDER_SPEC.md`](./REMOTE_COMMANDER_SPEC.md)** | **통합 Central Commander (`WinPurifyPro.exe --commander`) 규격 — Opt-In TLS 9874 + TOFU, 6자리 PIN, Challenge Nonce** |
 | **[`SECURITY_AUDIT_REPORT.md`](./SECURITY_AUDIT_REPORT.md)** | **종합 보안 감사 보고서 — Zero-Trust Opt-In, Fail-closed SHA-256 업데이터, KFM/ReparsePoint 보호 및 Dev-Server 격리** |
@@ -22,8 +22,8 @@ Welcome to the **WinPurify Pro (`v4.75.0`)** technical documentation repository.
 | **[`NATIVE_PURIFY_ENGINE_CORE_ORIGINAL_SPEC.md`](./NATIVE_PURIFY_ENGINE_CORE_ORIGINAL_SPEC.md)** | **순수 창작 Native C++ 코어 DLL (`PurifyEngineCore.dll`) 동작 원리, `ExecuteQuickMaintenance` 및 커널 메커니즘 명세서** |
 | **[`NATIVE_PERFORMANCE_EXTENSIONS_SPEC.md`](./NATIVE_PERFORMANCE_EXTENSIONS_SPEC.md)** | **네이티브 성능 확장 (Memory Pool 및 Fast Directory Scanner) 기술 명세서** |
 | **[`COMMERCIAL_PRO_TIER_SPEC.md`](./COMMERCIAL_PRO_TIER_SPEC.md)** | **WinPurify Pro 상용(Commercial) 라이선스 티어 및 기능 차별화 명세서** |
-| **[`PATCH_NOTES.md`](./PATCH_NOTES.md)** | **Primary Release History & Semantic Version Changelog (`v4.75.0`)** |
-| **[`WorkLog.md`](./WorkLog.md)** | **프로젝트 마일스톤 및 작업 로그 (`v4.75.0`)** |
+| **[`PATCH_NOTES.md`](./PATCH_NOTES.md)** | **Primary Release History & Semantic Version Changelog (`v4.75.1`)** |
+| **[`WorkLog.md`](./WorkLog.md)** | **프로젝트 마일스톤 및 작업 로그 (`v4.75.1`)** |
 | **[`LICENSE_KO.md`](./LICENSE_KO.md)** | **WinPurify Pro 최종 사용자 사용권 계약서 (EULA - 한국어 정식판)** |
 | **[`LICENSE_EN.md`](./LICENSE_EN.md)** | **WinPurify Pro End User License Agreement (EULA - English Standard)** |
 

@@ -1,18 +1,12 @@
-name: Build & GitHub Release (Ultra-Slim Small Setup Installer Only)
+name: Manual Build & GitHub Release (Ultra-Slim Setup Fallback)
 
 on:
-  push:
-    branches:
-      - main
-      - master
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       version_tag:
-        description: 'Release Version Tag (e.g. v4.47.0)'
+        description: 'Release Version Tag (e.g. v4.75.1)'
         required: false
-        default: 'v4.47.0'
+        default: 'v4.75.1'
 
 permissions:
   contents: write
@@ -40,6 +34,12 @@ jobs:
 
       - name: Verify & Sync Versions Across Project
         run: node sync-version.js
+
+      - name: Install Node Dependencies & Verify XAML / Web Build
+        run: |
+          npm ci --no-audit --no-fund
+          npm run validate:xaml
+          npm run build
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress

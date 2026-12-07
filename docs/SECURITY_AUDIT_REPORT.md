@@ -1,9 +1,9 @@
 # 🛡️ WinPurify Pro - 종합 보안 점검 및 아키텍처 강화 보고서
 # (Security Audit & Vulnerability Assessment Report)
 
-> **문서 버전**: `v4.75.0`  
+> **문서 버전**: `v4.75.1`  
 > **최종 점검 일자**: 2026-12-07  
-> **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`), 원격 에이전트(`RemoteAgentService`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 개발 서버(`dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
+> **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`, `AutoSchedulerService`, `SingleInstanceService`), 원격 에이전트(`RemoteAgentService`, `RemoteCommanderManager`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 개발 서버(`dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
 > **개발 총괄**: AhBiYout  
 > **공식 링크**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
 
@@ -11,17 +11,17 @@
 
 ## 📌 1. 개요 및 점검 목적 (Executive Summary)
 
-WinPurify Pro(`v4.75.0`)는 PC 양도·초기화를 위한 **이전 사용자 프로필 및 로그인 세션 완전 소거(Clean Handover)** 기능과 Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), 그리고 **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**를 제공합니다. 본 보고서는 중복 런타임(Electron·PWA) 제거 후 통합 WPF + C++ 네이티브 + Web UI 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
+WinPurify Pro(`v4.75.1`)는 PC 양도·초기화를 위한 **이전 사용자 프로필 및 로그인 세션 완전 소거(Clean Handover)** 기능과 Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), 그리고 **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**를 제공합니다. 본 보고서는 중복 런타임(Electron·PWA) 제거 후 통합 WPF + C++ 네이티브 + Web UI 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
 
 ---
 
-## 🔍 2. 핵심 보안 통제 및 조치 내역 (v4.69.0 ~ v4.75.0)
+## 🔍 2. 핵심 보안 통제 및 조치 내역 (v4.69.0 ~ v4.75.1)
 
 ### ✅ 1. 클러스터 키 암호화 볼트 및 평문 비밀키 전송 전면 차단
 - **적용 위치**: `Services/ClusterSecurityVault.cs`, `Services/RemoteAuthValidator.cs`, `src/securityVault.ts`
 - **구현 내용**:
   - 하드코딩된 기본 클러스터 키를 완전 제거하고, 최초 구동 시 `RandomNumberGenerator`로 256-bit 암호학적 난수 키(`WPP-STD-...`)를 생성합니다.
-  - C# 에이전트/커맨더는 `%ProgramData%\WinPurifyPro\Vault\cluster.key.dpapi`에 Windows **DPAPI (`DataProtectionScope.LocalMachine`) + `SYSTEM`/`BUILTIN\Administrators` 최소 권한 ACL**로 암호화 저장합니다.
+  - C# 에이전트/커맨더는 `%ProgramData%\WinPurifyPro\Vault\cluster.key.dpapi`에 Windows **DPAPI (`DataProtectionScope.LocalMachine`) + `SYSTEM`/`BUILTIN\Administrators` 최소 권한 ACL**로 암호화 저장하며, **`v4.75.1`에서 `TryProtectBytesDpapi` Fail-Closed 가드를 도입해 DPAPI 암호화 실패 시 평문 기록을 원천 차단하고 PIN 상한(100000~999999) 및 지문 저장소 스레드 잠금을 보강**했습니다.
   - 요청 본문에 평문 `secretKey` 필드가 포함된 경우 `RemoteAuthValidator`가 `[plaintext_secret_deprecated]`로 즉시 `401 Unauthorized` 차단합니다.
 
 ### ✅ 2. Opt-In TLS 1.2/1.3 (TCP:9874) 전용화 · 평문 HTTP 9870 영구 폐지 · Teardown 자동 철수 (`v4.75.0` 강화)
@@ -32,12 +32,12 @@ WinPurify Pro(`v4.75.0`)는 PC 양도·초기화를 위한 **이전 사용자 �
   - 최초 연결 시 서버 인증서의 SHA-256 지문을 로컬 `trusted_nodes.json`에 기록(**TOFU**)하며 지문 변조 시 즉시 차단하고, 6자리 일회용 PIN 페어링(`POST /api/v1/auth/pair`)은 암호화된 TLS 채널 또는 루프백(`127.0.0.1`)에서만 허용합니다.
   - PC 인수인계 완료 시 **`TeardownBenchRemoteAgent`**가 작업실 원격 에이전트 서비스, 방화벽 규칙 및 클러스터 페어링 흔적을 깔끔히 철수해 출고 PC에 상시 포트가 남지 않도록 보장합니다.
 
-### ✅ 3. Challenge-Response 페이로드 바인딩 + 필수 Nonce/타임스탬프 바인딩 (`v4.71.3` 강화)
-- **적용 위치**: `Services/RemoteAuthValidator.cs`, `Services/RemoteAgentService.cs`, `Services/RemoteTlsServer.cs`
+### ✅ 3. Challenge-Response 페이로드 바인딩 + Verify-Before-Cache Nonce + TLS 헤더 검증 (`v4.71.3` ~ `v4.75.1` 강화)
+- **적용 위치**: `Services/RemoteAuthValidator.cs`, `Services/RemoteAgentService.cs`, `Services/RemoteTlsServer.cs`, `Services/RemoteCommanderManager.cs`
 - **구현 내용**:
-  - Challenge-Response 서명 검증에서 본문과 명령 타입이 결합되지 않는 서명 후보를 제거하여 타 명령 재사용 가능성을 차단했습니다.
-  - 모든 일반 HMAC 배치 명령(`POST /api/v1/batch/*`)에 `X-WinPurify-Nonce` 헤더(최소 8자)를 필수로 강제(`missing_nonce` 거부)하고, JSON 본문의 `Nonce`/`Timestamp`가 HTTP 헤더와 일치하지 않을 경우(`nonce_mismatch`, `timestamp_mismatch`) 즉시 `401` 거부하며 리플레이 캐시는 360초간 유지됩니다.
-  - CORS `Origin` 검사 시 `Uri.TryCreate` 기반 정밀 루프백 호스트 검증(`IsAllowedLoopbackOrigin`)을 적용하고, HTTP 수신 본문을 2MB로 제한(`413 Payload Too Large`)했습니다.
+  - Challenge-Response 서명 검증에서 본문과 명령 타입이 결합되지 않는 서명 후보를 제거하여 타 명령 재사용 가능성을 차단했으며, `RemoteCommanderManager.CreateSignedGetRequest`로 `GET` 텔레메트리 서명 규격을 일원화했습니다.
+  - 모든 일반 HMAC 배치·텔레메트리 요청에 `X-WinPurify-Nonce` 헤더(최소 8자, 공백 불허)를 필수로 강제하고, **`v4.75.1`에서 타임스탬프와 HMAC-SHA256 서명 검증이 모두 성공한 뒤에만 리플레이 캐시에 Nonce를 기록**하도록 교정해 미인증 패킷에 의한 캐시 오염을 차단했습니다.
+  - `RemoteTlsServer`는 `O(n)` 헤더 탐색, `\n\n` 개행 호환, 잘못된/2MB 초과 요청에 대한 명시적 `400 / 413` 거부 응답, `ExtraHeaders` 제어문자·개행 살균(`SanitizeHeaderToken`), 정밀 루프백 CORS 검증을 적용합니다.
 
 ### ✅ 4. OS 자격증명 `CredFree` 예외 안전성 & 100% 무셸(Shell-Free) 실행 (`v4.72.1` 강화)
 - **적용 위치**: `Services/FreshHandoverService.cs`, `Services/AccountCredentialPurgeService.cs`, `Services/LiveSafepointService.cs`, `Services/RemoteAgentService.cs`
@@ -54,11 +54,12 @@ WinPurify Pro(`v4.75.0`)는 PC 양도·초기화를 위한 **이전 사용자 �
   - **OEM 유틸리티 화이트리스트 & 탐색기 루프 방지**: `HKCU\...\Run` 정리 시 Realtek·Intel·AMD·NVIDIA·삼성/LG/ASUS/Lenovo/HP/Dell·Logitech 등 OEM 유틸리티를 보존하며, `RestartExplorerSafely` 실패 임계치 가드로 탐색기 무한 재시작 루프를 차단합니다.
   - `IsReparsePointPath` 및 C++ `FILE_ATTRIBUTE_REPARSE_POINT` 검사로 NTFS 정션·심볼릭 링크 내부 재귀 삭제를 막으며, 잠금 파일은 하위 파일 먼저·상위 폴더 나중(Bottom-Up)으로 `PendingFileRenameOperations`에 등록합니다.
 
-### ✅ 6. Native C++ DLL 경계·타임아웃 검증 & Fail-Closed SHA-256 셀프 업데이트 (`v4.75.0` 강화)
-- **적용 위치**: `main.cpp`, `Services/NativeEngineService.cs`, `Services/GitHubUpdateService.cs`, `Services/SystemTrayService.cs`, `Services/WindowsServiceHost.cs`
+### ✅ 6. Native C++ · 업데이터 · 스케줄러 · 단일 인스턴스 경계 검증 (`v4.75.0` ~ `v4.75.1` 강화)
+- **적용 위치**: `main.cpp`, `Services/NativeEngineService.cs`, `Services/GitHubUpdateService.cs`, `Services/AutoSchedulerService.cs`, `Services/SingleInstanceService.cs`, `Services/SystemTrayService.cs`, `Services/WindowsServiceHost.cs`
 - **구현 내용**:
-  - `main.cpp` `VerifyCommanderPayloadNative`의 64자 `strnlen` OOB 가드, `ExecuteProcessSilent` 타임아웃 시 `TerminateProcess` 고아 회수, `SendMagicPacketNative` IP/포트 검증, `CryptographicOperations.FixedTimeEquals` 상수 시간 HMAC 검증을 적용했습니다.
-  - **Fail-Closed SHA-256 업데이트 (`v4.75.0`)**: `GitHubUpdateService`는 모든 `3xx` 리다이렉트 홉(최대 6회)에서 `https://` + GitHub 공식 호스트를 검증할 뿐 아니라, 릴리스 자산에 **SHA-256 Digest가 누락되거나 불일치할 경우 업데이트를 즉시 거부(Fail-closed)**하고 `MZ` PE 헤더 및 최소 용량(`>= 512 KB`)을 대조합니다.
+  - `main.cpp` `VerifyCommanderPayloadNative` 64자 `strnlen` OOB 가드, `ExecuteProcessSilent` 타임아웃 회수, `CreateNativeRestorePoint` 2단계(`100→101`) 커밋, `CalculateCpuLoadNative` `std::mutex` 스레드 동기화를 적용했습니다.
+  - **Fail-Closed SHA-256 업데이트 (`v4.75.1`)**: `GitHubUpdateService`는 모든 `3xx` 리다이렉트 홉에서 `https://` + GitHub 공식 호스트를 검증하고, 다중 라인 `SHA256SUMS`에서 대상 파일명이 정확히 일치하는 체크섬만 신뢰하며 Digest 누락·불일치 시 업데이트를 즉시 거부(Fail-closed)하고 `MZ` PE 헤더 및 최소 용량(`>= 512 KB`)을 대조합니다.
+  - **`AutoSchedulerService` & `SingleInstanceService` (`v4.75.1`)**: 스케줄 프로필 Allowlist·모듈 ID 정규식·실행 경로 따옴표 차단·시간 값 클램핑, `/profile-sync` 시 `SystemDirectory\cmd.exe` 명시 및 종료 코드 검증, 프로세스 핸들 `try/finally` 해제 및 창 타이틀 필터링을 적용했습니다.
   - `WindowsServiceHost.EnsureServiceRegisteredAsync`는 `AppEnvironment.IsInstalled`일 때만 `System32\sc.exe`를 호출하며, `SystemTrayService.Dispose()`는 `_isDisposed` 플래그로 `CloseToTray` 종료 차단을 방지합니다.
 
 ### ✅ 7. 웹 개발 서버(`dev-server.js`) 경로 격리, Origin/CSRF 및 페이로드 보호

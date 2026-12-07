@@ -1,7 +1,7 @@
 # 🧠 WinPurify Pro - 순수 창작 Native DLL 코어 동작 원리 및 정밀 명세서
 # (Pure Original Native C++ Core Engine: Architecture, Mechanics & Diagnostics)
 
-> **문서 버전**: v4.75.0  
+> **문서 버전**: v4.75.1  
 > **갱신 일자**: 2026-12-07  
 > **대상 모듈**: `PurifyEngineCore.dll` (Pure Native C++ x64 Dynamic Link Library)  
 > **소스 파일**: `/main.cpp`, `/version.rc`, `/build_dll.bat`, `Services/NativeEngineService.cs`  
@@ -13,15 +13,15 @@
 
 WinPurify Pro는 소규모 작업실·수리점의 단일 PC Clean Handover 및 다중 PC 플릿 관제 환경에서 동작합니다. 파일 점유 해제, 자격 증명 및 다중 브라우저 세션 소거, 시스템 복원 지점/레지스트리 하이브 백업, 고속 디렉터리 분석을 수행할 때 **.NET CLR 런타임 오버헤드 및 PowerShell/CMD 서브프로세스 지연 한계**를 극복하기 위해 **순수 창작 C++ 네이티브 DLL (`PurifyEngineCore.dll`)**을 탑재하고 있습니다.
 
-(`v4.75.0` 아키텍처 슬림화에 따라 Windows 메모리 관리자와 충돌하거나 실효성이 검증되지 않은 **Standby List 강제 비우기(`PurgeSystemStandbyListNative`), RAM 압축(`CompressPhysicalRAM`), 커널 게이밍 부스트(`SetKernelGameBoost`)** 등 위약 익스포트는 영구 폐기되고, 실무에 필요한 핵심 I/O·자격증명·보안·유지보수 파이프라인만 정예화되었습니다.)
+(`v4.75.0` 아키텍처 슬림화에 따라 Windows 메모리 관리자와 충돌하거나 실효성이 검증되지 않은 **Standby List 강제 비우기(`PurgeSystemStandbyListNative`), RAM 압축(`CompressPhysicalRAM`), 커널 게이밍 부스트(`SetKernelGameBoost`)** 등 위약 익스포트는 영구 폐기되고, 실무에 필요한 핵심 I/O·자격증명·보안·유지보수 파이프라인만 정예화되었습니다. **`v4.75.1`에서는 `CreateNativeRestorePoint` 2단계(`100→101`) 복원 지점 커밋, `PurifyApplicationSessionTokens` 종료 코드 보정, `CalculateCpuLoadNative` `std::mutex` 스레드 동기화가 추가 보강되었습니다.**)
 
 ---
 
 ## 🔍 2. Native DLL (`PurifyEngineCore.dll`) 핵심 개선 및 유지보수 내역
 
-1. **커널 백업 권한(`SeBackupPrivilege`/`SeRestorePrivilege`) 자동 활성화**: `BackupRegistryHiveNative` 진입점에서 `RegSaveKeyExW` 원자적 하이브 백업이 권한 오류 없이 동작하도록 토큰 특권을 활성화합니다.
+1. **커널 백업 권한(`SeBackupPrivilege`/`SeRestorePrivilege`) 자동 활성화 & 복원 지점 커밋 (`v4.75.1`)**: `BackupRegistryHiveNative` 진입점에서 `RegSaveKeyExW` 원자적 하이브 백업이 권한 오류 없이 동작하도록 토큰 특권을 활성화하며, `CreateNativeRestorePoint`는 `BEGIN_SYSTEM_CHANGE (100)` 직후 동일 `llSequenceNumber`로 `END_SYSTEM_CHANGE (101)` 커밋을 완결합니다.
 2. **비재귀(Iterative) & ReparsePoint 안전 디렉터리 탐색**: `FastScanDirectoryNative` 및 `PurgeChromiumProfilesNative`는 힙 기반 벡터 스택(`std::vector<std::wstring>`)과 `FILE_ATTRIBUTE_REPARSE_POINT` 가드를 적용해 스택 오버플로와 NTFS 정션/심볼릭 링크 우회 삭제를 원천 차단합니다.
-3. **고아 프로세스 회수 (`ExecuteProcessSilent`)**: `WAIT_TIMEOUT` 발생 시 `TerminateProcess`로 하위 프로세스를 즉시 회수합니다.
+3. **고아 프로세스 회수 & 스레드 안전 CPU 계측 (`v4.75.1`)**: `ExecuteProcessSilent`는 `WAIT_TIMEOUT` 발생 시 `TerminateProcess`로 하위 프로세스를 즉시 회수하며, `PurifyApplicationSessionTokens`는 미존재 경로 정리 시 `& exit /b 0`으로 정상 종료를 보장하고, `CalculateCpuLoadNative`는 `std::mutex` 잠금으로 다중 스레드 경합을 차단합니다.
 4. **동적 시스템 드라이브 해석 (`GetDynamicSystemDriveW`)**: `C:\` 하드코딩을 제거해 비표준 드라이브 문자가 부여된 Windows 설치 환경에서도 정확히 동작합니다.
 
 ---

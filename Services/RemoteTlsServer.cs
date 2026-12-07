@@ -111,7 +111,17 @@ namespace WinPurifyPro.Services
                         },
                         token);
 
-                    var (method, rawTarget, headers, body) = await ReadHttpRequestAsync(sslStream, token);
+                    var (method, rawTarget, headers, body, parseErrorCode) = await ReadHttpRequestAsync(sslStream, token);
+                    if (parseErrorCode > 0)
+                    {
+                        string errMsg = parseErrorCode == 413 ? "Payload Too Large" : "Bad Request";
+                        await WriteHttpResponseAsync(
+                            sslStream,
+                            new ApiDispatchResponse { StatusCode = parseErrorCode, JsonBody = $"{{\"error\":\"{errMsg}\"}}" },
+                            headers["Origin"],
+                            token);
+                        return;
+                    }
                     if (string.IsNullOrEmpty(method)) return;
 
                     string path = rawTarget.Split('?')[0].TrimEnd('/').ToLowerInvariant();
@@ -133,45 +143,51 @@ namespace WinPurifyPro.Services
             }
         }
 
-        private static async Task<(string Method, string Target, NameValueCollection Headers, string Body)> ReadHttpRequestAsync(Stream stream, CancellationToken token)
+        private static async Task<(string Method, string Target, NameValueCollection Headers, string Body, int ErrorStatus)> ReadHttpRequestAsync(Stream stream, CancellationToken token)
         {
             var headers = new NameValueCollection(StringComparer.OrdinalIgnoreCase);
             var buffer = new byte[8192];
             using var headerMem = new MemoryStream();
 
             int headerEndIndex = -1;
+            int bodyOffset = 0;
             int totalRead = 0;
 
             while (totalRead < 65536)
             {
+                int prevLen = (int)headerMem.Length;
                 int read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), token);
                 if (read <= 0) break;
 
                 headerMem.Write(buffer, 0, read);
                 totalRead += read;
 
-                byte[] current = headerMem.ToArray();
-                headerEndIndex = FindHeaderTerminator(current);
+                int scanFrom = Math.Max(0, prevLen - 3);
+                headerEndIndex = FindHeaderTerminator(headerMem.GetBuffer(), (int)headerMem.Length, scanFrom, out bodyOffset);
                 if (headerEndIndex >= 0) break;
             }
 
             if (headerEndIndex < 0)
             {
-                return (string.Empty, string.Empty, headers, string.Empty);
+                int err = totalRead >= 65536 ? 413 : 0;
+                return (string.Empty, string.Empty, headers, string.Empty, err);
             }
 
-            byte[] allInitial = headerMem.ToArray();
+            byte[] allInitial = headerMem.GetBuffer();
+            int initialLen = (int)headerMem.Length;
             string headerText = Encoding.ASCII.GetString(allInitial, 0, headerEndIndex);
             string[] lines = headerText.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
-            if (lines.Length == 0) return (string.Empty, string.Empty, headers, string.Empty);
+            if (lines.Length == 0) return (string.Empty, string.Empty, headers, string.Empty, 400);
 
             string[] requestLine = lines[0].Split(' ', 3);
-            if (requestLine.Length < 2) return (string.Empty, string.Empty, headers, string.Empty);
+            if (requestLine.Length < 2) return (string.Empty, string.Empty, headers, string.Empty, 400);
 
             string method = requestLine[0].Trim().ToUpperInvariant();
             string target = requestLine[1].Trim();
 
             int contentLength = 0;
+            bool hasContentLength = false;
+            bool invalidContentLength = false;
             for (int i = 1; i < lines.Length; i++)
             {
                 int colon = lines[i].IndexOf(':');
@@ -182,22 +198,31 @@ namespace WinPurifyPro.Services
                     headers[key] = val;
                     if (key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
                     {
-                        int.TryParse(val, out contentLength);
+                        hasContentLength = true;
+                        if (!int.TryParse(val, out contentLength) || contentLength < 0)
+                        {
+                            invalidContentLength = true;
+                        }
                     }
                 }
             }
 
-            int bodyOffset = headerEndIndex + 4;
-            if (allInitial.Length >= headerEndIndex + 2 && allInitial[headerEndIndex] == (byte)'\n')
+            if (hasContentLength && invalidContentLength)
             {
-                bodyOffset = headerEndIndex + 2;
+                return (method, target, headers, string.Empty, 400);
+            }
+
+            const int MaxBodySize = 2 * 1024 * 1024;
+            if (contentLength > MaxBodySize)
+            {
+                return (method, target, headers, string.Empty, 413);
             }
 
             string body = string.Empty;
-            if (contentLength > 0 && contentLength <= 2 * 1024 * 1024)
+            if (contentLength > 0)
             {
                 byte[] bodyBytes = new byte[contentLength];
-                int alreadyCopied = Math.Min(contentLength, Math.Max(0, allInitial.Length - bodyOffset));
+                int alreadyCopied = Math.Min(contentLength, Math.Max(0, initialLen - bodyOffset));
                 if (alreadyCopied > 0)
                 {
                     Buffer.BlockCopy(allInitial, bodyOffset, bodyBytes, 0, alreadyCopied);
@@ -216,20 +241,31 @@ namespace WinPurifyPro.Services
                 body = Encoding.UTF8.GetString(bodyBytes, 0, offset);
             }
 
-            return (method, target, headers, body);
+            return (method, target, headers, body, 0);
         }
 
-        private static int FindHeaderTerminator(byte[] data)
+        private static int FindHeaderTerminator(byte[] data, int length, int startOffset, out int bodyOffset)
         {
-            for (int i = 0; i <= data.Length - 4; i++)
+            int begin = Math.Max(0, startOffset);
+            for (int i = begin; i < length; i++)
             {
-                if (data[i] == '\r' && data[i + 1] == '\n' && data[i + 2] == '\r' && data[i + 3] == '\n')
+                if (i + 3 < length && data[i] == '\r' && data[i + 1] == '\n' && data[i + 2] == '\r' && data[i + 3] == '\n')
                 {
+                    bodyOffset = i + 4;
+                    return i;
+                }
+                if (i + 1 < length && data[i] == '\n' && data[i + 1] == '\n')
+                {
+                    bodyOffset = i + 2;
                     return i;
                 }
             }
+            bodyOffset = 0;
             return -1;
         }
+
+        private static string SanitizeHeaderToken(string value)
+            => string.IsNullOrEmpty(value) ? string.Empty : value.Replace("\r", string.Empty).Replace("\n", string.Empty).Replace("\0", string.Empty);
 
         private async Task WriteHttpResponseAsync(Stream stream, ApiDispatchResponse resp, string? origin, CancellationToken token)
         {
@@ -241,6 +277,7 @@ namespace WinPurifyPro.Services
                 401 => "Unauthorized",
                 403 => "Forbidden",
                 404 => "Not Found",
+                413 => "Payload Too Large",
                 _ => "Internal Server Error"
             };
 
@@ -263,7 +300,12 @@ namespace WinPurifyPro.Services
 
             foreach (var kv in resp.ExtraHeaders)
             {
-                sb.Append($"{kv.Key}: {kv.Value}\r\n");
+                string cleanKey = SanitizeHeaderToken(kv.Key);
+                string cleanVal = SanitizeHeaderToken(kv.Value);
+                if (!string.IsNullOrWhiteSpace(cleanKey))
+                {
+                    sb.Append($"{cleanKey}: {cleanVal}\r\n");
+                }
             }
 
             sb.Append("\r\n");

@@ -75,137 +75,66 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-// Simulated task size state (in bytes) to ensure lightning-fast 0ms responses without disk thrashing
-const TASK_SIMULATED_SIZES = {
-  'upd-system-files': 145000000,
-  'upd-wu-cleanup': 820000000,
-  'upd-delivery': 310000000,
-  'upd-cbs-logs': 120000000,
-  'upd-catroot': 45000000,
-  'upd-old': 4500000000,
-  'upd-store-cache': 35000000,
-  'upd-lang-cleanup': 65000000,
-  'stg-win-temp': 420000000,
-  'stg-user-temp': 1250000000,
-  'stg-recycle': 2100000000,
-  'stg-crash-dumps': 850000000,
-  'stg-thumbnails': 240000000,
-  'stg-store-temp': 180000000,
-  'stg-cryptnet-cache': 28000000,
-  'stg-office-cache': 310000000,
-  'stg-sandbox': 1500000000,
-  'stg-gamebar': 450000000,
-  'stg-wmp': 90000000,
-  'stg-downloads': 1200000000,
-  'app-discord': 380000000,
-  'app-spotify': 620000000,
-  'app-steam': 950000000,
-  'app-vscode': 540000000,
-  'app-npm': 430000000,
-  'brw-chrome': 780000000,
-  'brw-edge': 620000000,
-  'brw-firefox': 410000000,
-  'brw-brave': 350000000,
-  'brw-whale': 290000000,
-  'brw-opera': 210000000,
-  'sys-driver-store': 1200000000,
-  'sys-font-cache': 85000000,
-  'sys-icon-cache': 45000000,
-  'sys-shader-cache': 320000000,
-  'sys-prefetch': 75000000,
-  'sys-dns-flush': 5000000,
-  'sys-print-spooler': 18000000,
-  'sys-memory-dump': 650000000,
-  'sys-setup-logs': 110000000,
-  'sys-wmi-logs': 42000000,
-  'sys-rdp-cache': 25000000,
-  'sys-branchcache': 190000000,
-  'sys-vss-old': 2800000000,
-  'sys-perf-logs': 38000000,
-  'sys-bt-logs': 12000000,
-  'sys-net-usage': 24000000,
-  'sys-clipboard': 8000000,
-  'sys-actioncenter': 15000000,
-  'brw-history': 35000000,
-  'brw-storage': 140000000,
-  'priv-telemetry': 95000000,
-  'priv-activity': 48000000,
-  'priv-recent': 12000000,
-  'priv-app-compat': 65000000,
-  'priv-speech': 22000000,
-  'priv-mail': 110000000,
-  'priv-ime': 32000000,
-  'sec-defender': 180000000,
-  'sec-event-logs': 240000000,
-  'sec-defender-quar': 85000000,
-  'inst-orphaned': 450000000
+// Simulated task size state (in bytes) dynamically derived from the 50 curated modules in modules.manifest.json
+const CURATED_MODULES = (() => {
+  try {
+    const raw = fs.readFileSync(path.resolve('./modules.manifest.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed.modules) ? parsed.modules : [];
+  } catch (e) {
+    console.warn('[Dev-Server] Failed to load modules.manifest.json:', e.message);
+    return [];
+  }
+})();
+
+const CATEGORY_BASE_SIZE_MB = {
+  Privacy: 48,
+  Browser: 310,
+  Security: 95,
+  Registry: 24,
+  Update: 420,
+  System: 185,
+  Storage: 640,
+  Special: 150
 };
+
+const TASK_SIMULATED_SIZES = {};
+for (const mod of CURATED_MODULES) {
+  const baseMb = CATEGORY_BASE_SIZE_MB[mod.category] || 80;
+  const weight = ((Number(mod.seq) || 1) % 7) + 1;
+  TASK_SIMULATED_SIZES[mod.id] = Math.round((baseMb * 0.4 + weight * 38) * 1024 * 1024);
+}
 
 // Calculate initial total
 let initialSimulatedSize = Object.values(TASK_SIMULATED_SIZES).reduce((a, b) => a + b, 0);
 
 function findTaskIdFromCommand(command) {
-  const cmd = String(command);
-  
-  if (cmd.includes('C:\\Windows\\Temp')) return 'stg-win-temp';
-  if (cmd.includes('$env:TEMP') || cmd.includes('%TEMP%')) return 'stg-user-temp';
-  if (cmd.includes('Clear-RecycleBin') || cmd.includes('$RECYCLE.BIN')) return 'stg-recycle';
-  if (cmd.includes('C:\\Windows\\SoftwareDistribution') || cmd.includes('wuauserv')) return 'upd-system-files';
-  if (cmd.includes('chrome')) return 'brw-chrome';
-  if (cmd.includes('msedge')) return 'brw-edge';
-  if (cmd.includes('firefox')) return 'brw-firefox';
-  if (cmd.includes('brave')) return 'brw-brave';
-  if (cmd.includes('whale')) return 'brw-whale';
-  if (cmd.includes('opera')) return 'brw-opera';
-  if (cmd.includes('discord')) return 'app-discord';
-  if (cmd.includes('Spotify')) return 'app-spotify';
-  if (cmd.includes('Steam')) return 'app-steam';
-  if (cmd.includes('Code')) return 'app-vscode';
-  if (cmd.includes('npm-cache')) return 'app-npm';
-  if (cmd.includes('C:\\Windows\\Logs\\CBS')) return 'upd-cbs-logs';
-  if (cmd.includes('C:\\Windows\\System32\\catroot2')) return 'upd-catroot';
-  if (cmd.includes('C:\\Windows.old')) return 'upd-old';
-  if (cmd.includes('WerSvc') && cmd.includes('memory.dmp')) return 'stg-crash-dumps';
-  if (cmd.includes('thumbcache')) return 'stg-thumbnails';
-  if (cmd.includes('certutil -urlcache')) return 'stg-cryptnet-cache';
-  if (cmd.includes('OfficeFileCache')) return 'stg-office-cache';
-  if (cmd.includes('Containers')) return 'stg-sandbox';
-  if (cmd.includes('Highlights')) return 'stg-gamebar';
-  if (cmd.includes('Media Player')) return 'stg-wmp';
-  if (cmd.includes('powercfg -h')) return 'stg-hiberfil';
-  if (cmd.includes('Downloads')) return 'stg-downloads';
-  if (cmd.includes('pnputil')) return 'sys-driver-store';
-  if (cmd.includes('FontCache')) return 'sys-font-cache';
-  if (cmd.includes('IconCache.db')) return 'sys-icon-cache';
-  if (cmd.includes('D3DSCache')) return 'sys-shader-cache';
-  if (cmd.includes('RunMRU')) return 'sys-reg-mru';
-  if (cmd.includes('Prefetch')) return 'sys-prefetch';
-  if (cmd.includes('Clear-DnsClientCache')) return 'sys-dns-flush';
-  if (cmd.includes('spooler')) return 'sys-print-spooler';
-  if (cmd.includes('WerSvc') && cmd.includes('CrashDumps')) return 'sys-memory-dump';
-  if (cmd.includes('Panther')) return 'sys-setup-logs';
-  if (cmd.includes('wbem\\Logs')) return 'sys-wmi-logs';
-  if (cmd.includes('Terminal Server Client')) return 'sys-rdp-cache';
-  if (cmd.includes('BranchCache') || cmd.includes('PeerDistSvc')) return 'sys-branchcache';
-  if (cmd.includes('ShadowCopy')) return 'sys-vss-old';
-  if (cmd.includes('WMI')) return 'sys-perf-logs';
-  if (cmd.includes('BthTelemetry')) return 'sys-bt-logs';
-  if (cmd.includes('sru')) return 'sys-net-usage';
-  if (cmd.includes('Clipboard')) return 'sys-clipboard';
-  if (cmd.includes('Notifications')) return 'sys-actioncenter';
-  if (cmd.includes('History')) return 'brw-history';
-  if (cmd.includes('IndexedDB')) return 'brw-storage';
-  if (cmd.includes('DiagTrack')) return 'priv-telemetry';
-  if (cmd.includes('ConnectedDevicesPlatform')) return 'priv-activity';
-  if (cmd.includes('Recent')) return 'priv-recent';
-  if (cmd.includes('AppCompat')) return 'priv-app-compat';
-  if (cmd.includes('InputPersonalization')) return 'priv-speech';
-  if (cmd.includes('communicationsapps')) return 'priv-mail';
-  if (cmd.includes('InputMethod\\Shared')) return 'priv-ime';
-  if (cmd.includes('Scans\\History')) return 'sec-defender';
-  if (cmd.includes('wevtutil')) return 'sec-event-logs';
-  if (cmd.includes('Quarantine')) return 'sec-defender-quar';
-  if (cmd.includes('LocalPackage')) return 'inst-orphaned';
+  const cmd = String(command || '');
+  const cmdLower = cmd.toLowerCase();
+
+  for (const mod of CURATED_MODULES) {
+    if (mod.id && cmdLower.includes(mod.id.toLowerCase())) return mod.id;
+    const candidates = [mod.fastCliCommand, mod.powerShellCommand, mod.scanTargetFolder].filter(Boolean);
+    for (const c of candidates) {
+      const normalized = String(c).toLowerCase();
+      if (normalized && cmdLower === normalized) return mod.id;
+    }
+  }
+
+  for (const mod of CURATED_MODULES) {
+    const folder = String(mod.scanTargetFolder || '').replace(/^C:\\/i, '').toLowerCase();
+    if (folder && folder.length > 6 && cmdLower.includes(folder)) {
+      return mod.id;
+    }
+  }
+
+  if (cmdLower.includes('windows\\temp')) return 'stg-windows-temp';
+  if (cmdLower.includes('$env:temp') || cmdLower.includes('%temp%')) return 'stg-user-temp';
+  if (cmdLower.includes('clear-recyclebin') || cmdLower.includes('$recycle.bin')) return 'stg-recycle-bin';
+  if (cmdLower.includes('softwaredistribution')) return 'upd-wu-download-cache';
+  if (cmdLower.includes('chrome')) return 'brw-chrome-cache';
+  if (cmdLower.includes('msedge')) return 'brw-edge-cache';
+  if (cmdLower.includes('firefox')) return 'brw-firefox-cache';
 
   return null;
 }

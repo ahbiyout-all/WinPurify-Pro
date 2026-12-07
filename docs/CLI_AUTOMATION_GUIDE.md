@@ -1,4 +1,4 @@
-# WinPurify Pro Command-Line Interface (CLI) Guide (`v4.75.0`)
+# WinPurify Pro Command-Line Interface (CLI) Guide (`v4.75.1`)
 
 WinPurify Pro provides comprehensive command-line switches for **unattended Fresh Handover sanitization**, scheduled system maintenance, Opt-In Windows Service management, and unified Central Commander execution.
 

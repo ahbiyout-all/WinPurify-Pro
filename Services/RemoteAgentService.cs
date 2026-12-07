@@ -401,7 +401,14 @@ namespace WinPurifyPro.Services
                         return resp;
                     }
 
-                    var result = await ExecuteBatchCommandAsync(path, batchReq!, clientIp);
+                    if (batchReq == null)
+                    {
+                        resp.StatusCode = 400;
+                        resp.JsonBody = JsonSerializer.Serialize(new CommandResponseDto { Success = false, Message = "Invalid request payload" });
+                        return resp;
+                    }
+
+                    var result = await ExecuteBatchCommandAsync(path, batchReq, clientIp);
                     result.TransportProtocol = "TLS 1.3/HTTPS";
                     resp.StatusCode = 200;
                     resp.JsonBody = JsonSerializer.Serialize(result);
@@ -607,23 +614,24 @@ namespace WinPurifyPro.Services
                 }
                 else if (path.EndsWith("/schedule") || string.Equals(req.CommandType, "ConfigureSchedule", StringComparison.OrdinalIgnoreCase))
                 {
-                    string freq = req.ScheduleFrequency ?? "WEEKLY";
-                    int day = req.ScheduleDay;
-                    int hour = req.ScheduleHour;
-                    int minute = req.ScheduleMinute;
-                    string profile = (req.ScheduleProfile ?? req.PresetName ?? "safe").ToLowerInvariant();
+                    string freq = (req.ScheduleFrequency ?? "WEEKLY").Trim();
+                    int day = ((req.ScheduleDay % 7) + 7) % 7;
+                    int hour = Math.Clamp(req.ScheduleHour, 0, 23);
+                    int minute = Math.Clamp(req.ScheduleMinute, 0, 59);
+                    int delayMins = Math.Clamp(req.ScheduleStartupDelayMinutes, 0, 9);
+                    string profile = AutoSchedulerService.NormalizeScheduleProfile(req.ScheduleProfile ?? req.PresetName);
 
                     var config = new ScheduleConfig
                     {
                         IsEnabled = true,
                         TriggerType = freq,
-                        IntervalHours = req.ScheduleIntervalHours > 0 ? req.ScheduleIntervalHours : 4,
-                        StartupDelayMinutes = req.ScheduleStartupDelayMinutes,
+                        IntervalHours = req.ScheduleIntervalHours > 0 ? Math.Clamp(req.ScheduleIntervalHours, 1, 24) : 4,
+                        StartupDelayMinutes = delayMins,
                         DayOfWeek = day,
                         Hour = hour,
                         Minute = minute,
                         Profile = profile,
-                        CustomModuleIds = req.ScheduleCustomModules ?? string.Empty,
+                        CustomModuleIds = AutoSchedulerService.SanitizeCustomModuleIds(req.ScheduleCustomModules),
                         AutoTrimRam = false,
                         CreateSafepoint = req.ScheduleCreateSafepoint
                     };
@@ -634,7 +642,7 @@ namespace WinPurifyPro.Services
                     string dayStr = day switch { 1 => "월요일", 2 => "화요일", 3 => "수요일", 4 => "목요일", 5 => "금요일", 6 => "토요일", _ => "일요일" };
                     string triggerStr = freq.ToUpperInvariant() switch
                     {
-                        "STARTUP" => $"부팅 시 ({req.ScheduleStartupDelayMinutes}분 지연)",
+                        "STARTUP" => $"부팅 시 ({delayMins}분 지연)",
                         "INTERVAL" => $"{config.IntervalHours}시간 주기 간격",
                         "DAILY" => $"매일 {hour:D2}:{minute:D2}",
                         _ => $"매주 {dayStr} {hour:D2}:{minute:D2}"
@@ -784,20 +792,42 @@ namespace WinPurifyPro.Services
                     string sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
                     string defaultUserDir = Path.Combine(sysRoot, "Users", "Default");
                     string defaultBackupDir = Path.Combine(sysRoot, "Users", "Default_Backup_WinPurify");
-                    string script = $@"cmd /c ""if not exist ""{defaultBackupDir}"" (robocopy ""{defaultUserDir}"" ""{defaultBackupDir}"" /E /ZB /R:1 /W:1 2>nul & copy /y ""{defaultUserDir}\NTUSER.DAT"" ""{defaultBackupDir}\NTUSER.DAT"" 2>nul) & reg save HKCU ""%TEMP%\winpurify_ntuser.dat"" /y & attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""%TEMP%\winpurify_ntuser.dat"" ""{defaultUserDir}\NTUSER.DAT"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" & del /f /q ""%TEMP%\winpurify_ntuser.dat"" 2>nul & robocopy ""%APPDATA%\Microsoft\Windows\Themes"" ""{defaultUserDir}\AppData\Roaming\Microsoft\Windows\Themes"" /E /ZB /R:1 /W:1 2>nul & icacls ""{defaultUserDir}"" /grant ""SYSTEM:(OI)(CI)F"" /grant ""BUILTIN\Administrators:(OI)(CI)F"" /grant ""BUILTIN\Users:(OI)(CI)RX"" /inheritance:e /T /C /Q 2>nul & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""SYSTEM:F"" /grant ""BUILTIN\Administrators:F"" /grant ""BUILTIN\Users:R"" /inheritance:e /C /Q 2>nul""";
-                    var psi = new ProcessStartInfo
+
+                    if (!Directory.Exists(defaultUserDir))
                     {
-                        FileName = "cmd.exe",
-                        Arguments = script.Substring(script.IndexOf(' ') + 1),
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using var p = Process.Start(psi);
-                    p?.WaitForExit(20000);
-                    sw.Stop();
-                    response.Message = "Windows 기본 프로필(Default) 복제 및 권한 상속 완료";
-                    response.ExecutionDetails = $"Backup: {defaultBackupDir}, Hive: NTUSER.DAT";
-                    response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                        sw.Stop();
+                        response.Success = false;
+                        response.Message = $"기본 프로필 경로({defaultUserDir})를 찾을 수 없습니다.";
+                        response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    }
+                    else
+                    {
+                        string backupStep = req.BackupExistingDefaultProfile
+                            ? $@"if not exist ""{defaultBackupDir}"" (robocopy ""{defaultUserDir}"" ""{defaultBackupDir}"" /E /ZB /R:1 /W:1 >nul 2>&1 & copy /y ""{defaultUserDir}\NTUSER.DAT"" ""{defaultBackupDir}\NTUSER.DAT"" >nul 2>&1) & "
+                            : string.Empty;
+
+                        string cmdArgs = $@"/c ""{backupStep}reg save HKCU ""%TEMP%\winpurify_ntuser.dat"" /y & attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""%TEMP%\winpurify_ntuser.dat"" ""{defaultUserDir}\NTUSER.DAT"" & set ""CPERR=%ERRORLEVEL%"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" 2>nul & del /f /q ""%TEMP%\winpurify_ntuser.dat"" 2>nul & robocopy ""%APPDATA%\Microsoft\Windows\Themes"" ""{defaultUserDir}\AppData\Roaming\Microsoft\Windows\Themes"" /E /ZB /R:1 /W:1 >nul 2>&1 & icacls ""{defaultUserDir}"" /grant ""SYSTEM:(OI)(CI)F"" /grant ""BUILTIN\Administrators:(OI)(CI)F"" /grant ""BUILTIN\Users:(OI)(CI)RX"" /inheritance:e /T /C /Q >nul 2>&1 & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""SYSTEM:F"" /grant ""BUILTIN\Administrators:F"" /grant ""BUILTIN\Users:R"" /inheritance:e /C /Q >nul 2>&1 & exit /b %CPERR%""";
+
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                            Arguments = cmdArgs,
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+
+                        using var p = Process.Start(psi);
+                        bool exited = p != null && p.WaitForExit(30000);
+                        int exitCode = (p != null && exited) ? p.ExitCode : -1;
+                        sw.Stop();
+
+                        response.Success = exited && exitCode == 0;
+                        response.Message = response.Success
+                            ? "Windows 기본 프로필(Default) 복제 및 권한 상속 완료"
+                            : $"Windows 기본 프로필(Default) 복제 실패 (ExitCode: {exitCode})";
+                        response.ExecutionDetails = $"Backup: {(req.BackupExistingDefaultProfile ? defaultBackupDir : "Skipped")}, Hive: NTUSER.DAT, ExitCode: {exitCode}";
+                        response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    }
                 }
                 else if (path.EndsWith("/browser-factory-reset") || string.Equals(req.CommandType, "BrowserFactoryReset", StringComparison.OrdinalIgnoreCase))
                 {

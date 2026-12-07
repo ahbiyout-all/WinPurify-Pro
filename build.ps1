@@ -13,9 +13,9 @@ if ($Net10) {
 
 $IsDual = ($Dual -or $Sequential -or ($Mode -eq "Dual") -or ($Mode -eq "Sequential"))
 
-# WinPurify Pro v4.75.0 PowerShell 1-Click Automation Builder
+# WinPurify Pro v4.75.1 PowerShell 1-Click Automation Builder
 Write-Host "=====================================================================" -ForegroundColor Cyan
-Write-Host "   WinPurify Pro v4.75.0 Unified Automation Builder" -ForegroundColor Cyan
+Write-Host "   WinPurify Pro v4.75.1 Unified Automation Builder" -ForegroundColor Cyan
 Write-Host "   Target: Native C++ Core + .NET 8 / .NET 10 WPF Suite" -ForegroundColor Cyan
 if ($IsDual) {
     Write-Host "   Mode: Sequential Dual-TFM Build (.NET 10.0 & .NET 8.0 Isolated Paths)" -ForegroundColor Cyan
@@ -73,6 +73,7 @@ function Invoke-CheckedDotnet([string[]]$dotnetArgs, [string]$contextLabel) {
 function Copy-Assets([string]$destDir) {
     if (-not (Test-Path $destDir)) { New-Item -ItemType Directory -Path $destDir -Force | Out-Null }
     if (Test-Path "PurifyEngineCore.dll") { Copy-Item "PurifyEngineCore.dll" -Destination "$destDir\PurifyEngineCore.dll" -Force }
+    if (Test-Path "modules.manifest.json") { Copy-Item "modules.manifest.json" -Destination "$destDir\modules.manifest.json" -Force }
     if (Test-Path "WinPurify_logo.png") { Copy-Item "WinPurify_logo.png" -Destination "$destDir\WinPurify_logo.png" -Force }
     if (Test-Path "WinPurify_icon.png") { Copy-Item "WinPurify_icon.png" -Destination "$destDir\WinPurify_icon.png" -Force }
     if (Test-Path "WinPurify.ico") { Copy-Item "WinPurify.ico" -Destination "$destDir\WinPurify.ico" -Force }
@@ -140,7 +141,7 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
 
         if ($iscc -and (Test-Path "installer.iss")) {
             Write-Host "[+] Running ISCC: $iscc with Isolated Paths" -ForegroundColor Yellow
-            $setupFilename = "WinPurifyPro_v4.75.0_${tfmDir}_Setup"
+            $setupFilename = "WinPurifyPro_v4.75.1_${tfmDir}_Setup"
             $isccArgs = @(
                 "/DAppSourceDir=$pubBase\App",
                 "/DOutputDir=$pubBase\Installer",

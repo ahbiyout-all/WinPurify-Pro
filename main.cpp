@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include <atomic>
+#include <mutex>
 #include <iostream>
 #include <algorithm>
 
@@ -472,6 +473,17 @@ extern "C" {
                 ZeroMemory(&smStatus, sizeof(smStatus));
 
                 BOOL ok = pSRSet(&rpInfo, &smStatus);
+                if (ok && smStatus.nStatus == ERROR_SUCCESS && rpInfo.dwEventType == 100 && smStatus.llSequenceNumber > 0) {
+                    RESTOREPOINTINFOW endInfo;
+                    ZeroMemory(&endInfo, sizeof(endInfo));
+                    endInfo.dwEventType = 101; // END_SYSTEM_CHANGE = 101
+                    endInfo.dwRestorePtType = rpInfo.dwRestorePtType;
+                    endInfo.llSequenceNumber = smStatus.llSequenceNumber;
+
+                    STATEMGRSTATUS endStatus;
+                    ZeroMemory(&endStatus, sizeof(endStatus));
+                    pSRSet(&endInfo, &endStatus);
+                }
                 FreeLibrary(hSr);
 
                 if (ok && smStatus.nStatus == ERROR_SUCCESS) {
@@ -863,7 +875,7 @@ extern "C" {
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Microsoft\\OneAuth\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Microsoft\\TokenBroker\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Packages\\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\\AC\\INetCache\" >nul 2>&1 & ";
-                cmd += L"reg delete \"HKCU\\Software\\Microsoft\\Office\\16.0\\Common\\Identity\" /f >nul 2>&1";
+                cmd += L"reg delete \"HKCU\\Software\\Microsoft\\Office\\16.0\\Common\\Identity\" /f >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -873,7 +885,7 @@ extern "C" {
                 std::wstring cmd = L"cmd.exe /c ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Adobe\\OOBE\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Adobe\\OOBE\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Adobe\\Creative Cloud Libraries\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Adobe\\Creative Cloud Libraries\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -883,7 +895,7 @@ extern "C" {
                 std::wstring cmd = L"cmd.exe /c ";
                 cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Autodesk\\Web Services\\LoginState.xml\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Autodesk\\AdskIdentityManager\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Autodesk\\Common\\Identity\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Autodesk\\Common\\Identity\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 5000);
                 result = ok ? 1 : 0;
                 break;
@@ -900,7 +912,7 @@ extern "C" {
             }
             case 6: {
                 // Network Drive & SMB Shared Sessions
-                bool ok = ExecuteProcessSilent(L"", L"cmd.exe /c net use * /delete /y >nul 2>&1", 5000);
+                bool ok = ExecuteProcessSilent(L"", L"cmd.exe /c net use * /delete /y >nul 2>&1 & exit /b 0", 5000);
                 result = ok ? 1 : 0;
                 break;
             }
@@ -919,7 +931,7 @@ extern "C" {
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Kakao\\KakaoTalk\\users\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Kakao\\KakaoTalk\" >nul 2>&1 & ";
                 cmd += L"reg delete \"HKCU\\Software\\Kakao\\KakaoTalk\" /v \"AutoLogin\" /f >nul 2>&1 & ";
-                cmd += L"reg delete \"HKCU\\Software\\Kakao\\KakaoTalk\" /v \"SavePassword\" /f >nul 2>&1";
+                cmd += L"reg delete \"HKCU\\Software\\Kakao\\KakaoTalk\" /v \"SavePassword\" /f >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -929,7 +941,7 @@ extern "C" {
                 std::wstring cmd = L"cmd.exe /c ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\discord\\Local Storage\\leveldb\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\discord\\Session Storage\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\discord\\Cache\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\discord\\Cache\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -937,7 +949,7 @@ extern "C" {
             case 10: {
                 // Telegram Desktop tdata Session
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Telegram Desktop\\tdata\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Telegram Desktop\\tdata\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -948,7 +960,7 @@ extern "C" {
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Slack\\Local Storage\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Zoom\\data\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Microsoft\\Teams\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -959,7 +971,7 @@ extern "C" {
                 cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\AppData\\LocalLow\\NPKI\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\AppData\\LocalLow\\GPKI\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + sysDrive + L"\\NPKI\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + sysDrive + L"\\GPKI\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + sysDrive + L"\\GPKI\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -970,7 +982,7 @@ extern "C" {
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Google\\DriveFS\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Microsoft\\OneDrive\\settings\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Dropbox\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Notion\\Local Storage\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Notion\\Local Storage\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -983,7 +995,7 @@ extern "C" {
                 cmd += L"del /f /q \"" + steamRoot + L"\\ssfn*\" >nul 2>&1 & ";
                 cmd += L"reg delete \"HKCU\\Software\\Valve\\Steam\" /v \"AutoLoginUser\" /f >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Riot Games\\Riot Client\\Data\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\EpicGamesLauncher\\Saved\\Config\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\EpicGamesLauncher\\Saved\\Config\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -995,7 +1007,7 @@ extern "C" {
                 cmd += L"del /f /q \"" + std::wstring(userProfile) + L"\\.ssh\\id_*\" >nul 2>&1 & ";
                 cmd += L"del /f /q \"" + std::wstring(userProfile) + L"\\.ssh\\known_hosts\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\.aws\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\gcloud\" >nul 2>&1";
+                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\gcloud\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -1003,7 +1015,7 @@ extern "C" {
             case 16: {
                 // Process Pre-Termination (Kill In-Use Session Lockers)
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"taskkill /f /im chrome.exe /im msedge.exe /im KakaoTalk.exe /im Discord.exe /im Telegram.exe /im slack.exe /im Zoom.exe /im Teams.exe /im ms-teams.exe /im GoogleDriveFS.exe /im OneDrive.exe /im Dropbox.exe /im Notion.exe /im steam.exe /im RiotClientServices.exe /im EpicGamesLauncher.exe >nul 2>&1";
+                cmd += L"taskkill /f /im chrome.exe /im msedge.exe /im KakaoTalk.exe /im Discord.exe /im Telegram.exe /im slack.exe /im Zoom.exe /im Teams.exe /im ms-teams.exe /im GoogleDriveFS.exe /im OneDrive.exe /im Dropbox.exe /im Notion.exe /im steam.exe /im RiotClientServices.exe /im EpicGamesLauncher.exe >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 5000);
                 result = ok ? 1 : 0;
                 break;
@@ -1231,6 +1243,8 @@ extern "C" {
     // Collects CPU, RAM, Disk and Process metrics in <0.5ms with 0% GC pressure
     // ------------------------------------------------------------------------
     static double CalculateCpuLoadNative() {
+        static std::mutex s_cpuMutex;
+        std::lock_guard<std::mutex> lock(s_cpuMutex);
         static FILETIME prevIdleTime = {0}, prevKernelTime = {0}, prevUserTime = {0};
         FILETIME idleTime, kernelTime, userTime;
         if (!GetSystemTimes(&idleTime, &kernelTime, &userTime)) return 0.0;

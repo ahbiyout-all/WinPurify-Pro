@@ -1,13 +1,13 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.75.0  
+> **최신 버전**: v4.75.1  
 > **생성 일자**: 2026-12-07  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.75.0 - 50개 정선 모듈 슬림화 & 플라시보 제거, 단일 EXE 통합 커맨더(`--commander`), Opt-In TLS 1.3(:9874) & 작업실 클린 인수인계 안전 가드
+WinPurify Pro v4.75.1 - 심층 감사·무결성 보강, 50개 정선 모듈, 단일 EXE 통합 커맨더(`--commander`), Opt-In TLS 1.3(:9874) & 작업실 클린 인수인계 안전 가드
 
 ---
 
@@ -17,13 +17,16 @@ WinPurify Pro v4.75.0 - 50개 정선 모듈 슬림화 & 플라시보 제거, 단
 
 .NET 런타임 지연과 불필요한 셸 호출을 줄이기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, Win32 네이티브 API 기반의 빠른 파일·잠금 프로세스·자격증명 정화 속도를 제공합니다.
 
-최신 **v4.75.0**에서는 중복 런타임(별도 커맨더 EXE/Electron/PWA)을 과감히 정리해 **`WinPurifyPro.exe` 단일 바이너리 아키텍처**로 슬림화하고, 실효성이 낮은 RAM 압축·게이밍 부스트 등 플라시보 트윅을 제거해 **50개 정선 최적화 모듈**과 **고속 유지보수(`QuickMaintenance`)·작업실 성능(`Performance`) 프리셋**, **OneDrive KFM/NTFS ReparsePoint/OEM 안전 가드가 강화된 Clean Handover**, **Opt-In Zero-Trust TLS 1.3(:9874) 원격 관제**, **Fail-Closed SHA-256 업데이트 검증**으로 완성도를 끌어올렸습니다.
+최신 **v4.75.1**에서는 **v4.75.0**에서 완성한 **`WinPurifyPro.exe` 단일 바이너리 아키텍처**와 **50개 정선 최적화 모듈** 기반 위에, 전수 자아성찰 심층 감사에서 도출된 C# 원격 인증·TLS·DPAPI·스케줄러·업데이터(`SHA256SUMS` 파일명 대조)·Native C++ 복원 지점 2단계 커밋·XAML 테마·`dev-server.js`·GitHub Actions CI/CD 정합성까지 완벽하게 보강했습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.75.0 주요 신규 기능 및 개선 하이라이트
+### ✨ v4.75.1 주요 심층 감사 및 개선 하이라이트
+* **🛡️ 심층 보안·안정성·컴파일 전수 보강 (`v4.75.1`)**:
+  * `RemoteCommanderManager` `GET` 텔레메트리 서명 구현, `RemoteAuthValidator` 서명 검증 후 Nonce 캐싱, `RemoteTlsServer` `O(n)` 헤더 탐색 및 제어문자 차단, `ClusterSecurityVault` Fail-closed DPAPI, `GitHubUpdateService` 파일명 일치 `SHA256SUMS` 검증을 적용했습니다.
+  * Native C++ `CreateNativeRestorePoint` 2단계(`100→101`) 커밋·`CalculateCpuLoadNative` `std::mutex` 잠금·`PurifyApplicationSessionTokens` 종료 코드 보정, `MainWindow.xaml` `DynamicResource` 테마 전환 및 `dev-server.js` 50개 정선 모듈 동적 동기화를 완료했습니다.
 * **🧩 런타임 단일화 & 50개 정선 모듈 슬림화 (`schemaVersion 3.0`)**:
   * 별도 `WinPurifyCommander.exe`·Electron·PWA 중복 런타임을 제거하고 `WinPurifyPro.exe` (`--commander`, `--service` 플래그) 단일 실행 파일 체계로 통합했습니다.
   * 144개에서 실효성·안전성이 검증된 **50개 정선 모듈**(`Safe` 31개 · `Deep` 13개 · `Risky` 6개)로 재편하고, RAM 강제 압축·StandbyList 비우기·가짜 게이밍 부스트를 제거한 대신 **고속 유지보수(`QuickMaintenance`: Temp·DNS·휴지통)**와 **작업실 성능 프리셋(`Performance`)**을 제공합니다.
@@ -117,9 +120,9 @@ WinPurify Pro v4.75.0 - 50개 정선 모듈 슬림화 & 플라시보 제거, 단
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.75.0`
-* **어셈블리 버전**: `4.75.0.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.75.0)
+* **공식 애플리케이션 버전**: `v4.75.1`
+* **어셈블리 버전**: `4.75.1.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.75.1)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File, `--commander` 통합 단일 EXE)
 * **릴리스 일자**: 2026년 12월 07일
 
@@ -147,6 +150,7 @@ WinPurify Pro v4.75.0 - 50개 정선 모듈 슬림화 & 플라시보 제거, 단
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.75.1 (2026-12-07)**: 전수 자아성찰 심층 감사 및 오류 수정 (`RemoteCommanderManager` 서명 GET 보강, Verify-Before-Cache Nonce, Fail-closed DPAPI, `SHA256SUMS` 파일명 일치 검증, `AutoSchedulerService`/`SingleInstanceService` 하드닝, `main.cpp` 복원지점 커밋·뮤텍스, `MainWindow.xaml` `DynamicResource`, `dev-server.js` 50개 모듈 동기화 및 CI 검증 게이트 추가).
 * **v4.75.0 (2026-12-07)**: 아키텍처 슬림화·실효성 개편 & 작업실 안전 인수인계 강화 (단일 `WinPurifyPro.exe --commander` 통합 및 Electron/PWA/별도 커맨더 제거, 144→**50개 정선 모듈** 재편 및 플라시보 RAM/부스트 제거·`QuickMaintenance`/`Performance` 프리셋 도입, OneDrive KFM/NTFS `ReparsePoint`/OEM 화이트리스트/탐색기 안전 재시작/`TeardownBenchRemoteAgent` 반영, Opt-In TLS 1.3(:9874) 전용 & Fail-Closed SHA-256 업데이트 강제).
 * **v4.74.0 (2026-12-04)**: Clean Handover 4대 영역 고도화 (`OsEnvironment` 작업표시줄/자동실행/활동기록/클립보드 초기화, Wi-Fi/RDP `IncludeWlanReset` 안전 토글, 무셸 3단계 새 로컬 계정 전환 마법사, 사전 드라이런 미리보기 & Live SafePoint 게이트, SHA-256 인증 다이제스트 & 원격 Fleet `DryRunOnly`·CSV/HTML 감사 리포트).
 * **v4.73.2 (2026-12-03)**: 3차 심층 감사 수정 (트레이 `CloseToTray` 종료 차단 `_isDisposed` 해제, SemVer `-prerelease`/`+build` 비교 및 다운로드 취소 IOException 처리, Electron `hasInstallerAsset` 자산 게이트·리스너 누수/임시파일 정리·인수 쿼팅 보강, 포터블 `AppEnvironment.IsInstalled` 서비스 등록 격리 및 `{sys}\sc.exe` 절대 경로 호출).

@@ -1,6 +1,6 @@
-# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.75.0`)
+# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.75.1`)
 
-본 문서는 **WinPurify Pro (`v4.75.0` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 50개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
+본 문서는 **WinPurify Pro (`v4.75.1` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 50개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
 
 ---
 
@@ -72,15 +72,15 @@ WinPurifyPro/
 1. **단일 통합 실행 파일 & Partial ViewModel 분할 패턴**:
    - 기존에 분리되어 있던 `WinPurifyCommander.csproj`, Electron, PWA 중복 런타임을 제거하고 `WinPurifyPro.exe` 단일 바이너리가 기본 앱·`--commander` 관제 콘솔·`--service` 데몬을 모두 담당합니다.
    - `MainViewModel`은 핵심 상태(`MainViewModel.cs`), 클린 인수인계(`MainViewModel.Handover.cs`), 모듈·고속 유지보수 실행(`MainViewModel.Optimization.cs`), 진단·업데이트(`MainViewModel.Diagnostics.cs`) 4개 파일로 분할되어 유지보수성을 높였습니다.
-2. **Clean Handover 안전 가드 & 4대 고도화 파이프라인 (`v4.75.0` 강화)**:
+2. **Clean Handover 안전 가드 & 4대 고도화 파이프라인 (`v4.75.0` ~ `v4.75.1` 강화)**:
    - `MainViewModel` 생성 직후 백그라운드에서 `FreshHandoverService.ScanUserProfilesAsync()` 및 `ScanSessionArtifactsAsync()`(`OsEnvironment` · `os-network-wifi-profiles` 포함)를 비파괴 실행하며, 기동 시 모든 체크박스는 기본 해제(`false`) 상태로 시작합니다.
    - 실제 삭제 전 **`BuildDryRunReport` 드라이런 미리보기 + Live SafePoint 백업 게이트** 확인이 선행되며, **OneDrive KFM 리디렉션 경로 보호**, **NTFS ReparsePoint 차단**, **OEM 자동실행 화이트리스트 보존**, **`RestartExplorerSafely` 실패 임계치 제어**, **`TeardownBenchRemoteAgent`** 작업실 에이전트 자동 철수를 수행합니다.
 3. **단일 진실 원천 (`modules.manifest.json` v3.0) — 50개 정선 모듈 & 실용 유지보수**:
-   - 효과가 없는 위약 트윅(RAM 압축·Standby List 강제 비우기·게이밍 부스트·레지스트리 조각모음 등 94종)을 제거하고 작업실·수리점에 실효성이 검증된 **50개 정선 모듈**만 남겼습니다.
+   - 효과가 없는 위약 트윅(RAM 압축·Standby List 강제 비우기·게이밍 부스트·레지스트리 조각모음 등 94종)을 제거하고 작업실·수리점에 실효성이 검증된 **50개 정선 모듈**만 남겼으며, `build.bat`·`build.ps1`·`dev-server.js`가 모두 동일 매니페스트를 참조합니다.
    - `ProfilePresetManager`는 `Safe` / `Deep` / `Performance`(작업실·성능) / `Privacy` / `ZeroTrace` 프리셋을 제공하며, 1-Click 유지보수로 `ExecuteQuickMaintenance`(휴지통 비우기·DNS 캐시 플러시·Temp 정리)를 실행합니다.
 4. **Opt-In Zero-Trust 원격 관제 & Fail-Closed 셀프 업데이트**:
    - 평문 HTTP `TCP 9870`을 영구 폐지하고 `TLS 1.3 (TCP 9874)`만 허용하며, 원격 에이전트·Windows 서비스·방화벽 포트는 사용자가 명시적으로 활성화(Opt-In)한 경우에만 개방됩니다.
-   - `GitHubUpdateService`는 GitHub 공식 HTTPS 도메인 리다이렉트 검증과 함께 릴리스 자산에 `SHA-256 Digest`가 없는 경우 업데이트를 차단(Fail-closed)하고, `SystemTrayService` `_isDisposed` 플래그로 `CloseToTray` 상태에서도 안전 종료를 보장합니다.
+   - `RemoteAuthValidator`(서명 검증 후 Nonce 캐싱), `RemoteTlsServer`(`O(n)` 헤더 탐색 및 `400/413` 거부·헤더 제어문자 살균), `ClusterSecurityVault`(Fail-closed DPAPI), `AutoSchedulerService`(허용 프로필/모듈 ID 화이트리스트 및 범위 클램핑), `SingleInstanceService`(`Process` 핸들 전수 해제 및 타이틀 분기), `GitHubUpdateService`(파일명 일치 Fail-closed SHA-256)로 무결성을 보장합니다.
 
 ---
 

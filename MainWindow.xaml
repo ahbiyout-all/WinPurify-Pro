@@ -408,7 +408,7 @@
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="WinPurify Pro" FontSize="19" FontWeight="Bold" Foreground="#38BDF8" />
-                            <TextBlock Text="{Binding AppHeaderSubtitle}" FontSize="10" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding AppHeaderSubtitle}" />
+                            <TextBlock Text="{Binding AppHeaderSubtitle}" FontSize="10" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding AppHeaderSubtitle}" />
                         </StackPanel>
                     </Grid>
                     
@@ -527,7 +527,7 @@
                 </ScrollViewer>
 
                 <!-- Native Quick Actions & Rollback (Bottom of Sidebar) -->
-                <Border Grid.Row="2" Background="#111827" CornerRadius="10" Padding="10" BorderBrush="{StaticResource BorderDark}" BorderThickness="1">
+                <Border Grid.Row="2" Background="#111827" CornerRadius="10" Padding="10" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="WORKSHOP TOOLS &amp; MAINTENANCE" FontSize="10" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,6" />
                         <Button Style="{StaticResource SidebarQuickButton}" Content="🧹 고속 유지보수 (Temp·DNS·휴지통)" Command="{Binding QuickMaintenanceCommand}" Background="#0284C7"

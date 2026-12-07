@@ -81,27 +81,33 @@ namespace WinPurifyPro.Services
             {
                 int currentPid = Process.GetCurrentProcess().Id;
                 var procs = Process.GetProcessesByName("WinPurifyPro");
-                foreach (var proc in procs)
+                try
                 {
-                    try
+                    foreach (var proc in procs)
                     {
-                        if (proc.Id == currentPid) continue;
-
-                        if (proc.MainWindowHandle != IntPtr.Zero)
+                        try
                         {
-                            string title = proc.MainWindowTitle;
-                            if (!string.IsNullOrEmpty(title) &&
-                                (title.Contains("Central Commander", StringComparison.OrdinalIgnoreCase) ||
-                                 title.Contains("Commander Console", StringComparison.OrdinalIgnoreCase)))
+                            if (proc.Id == currentPid) continue;
+
+                            if (proc.MainWindowHandle != IntPtr.Zero)
                             {
-                                return true;
+                                string title = proc.MainWindowTitle;
+                                if (!string.IsNullOrEmpty(title) &&
+                                    (title.Contains("Central Commander", StringComparison.OrdinalIgnoreCase) ||
+                                     title.Contains("Commander Console", StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    return true;
+                                }
                             }
                         }
+                        catch { }
                     }
-                    catch { }
-                    finally
+                }
+                finally
+                {
+                    foreach (var p in procs)
                     {
-                        proc.Dispose();
+                        try { p.Dispose(); } catch { }
                     }
                 }
             }
@@ -132,22 +138,28 @@ namespace WinPurifyPro.Services
             {
                 int currentPid = Process.GetCurrentProcess().Id;
                 var procs = Process.GetProcessesByName("WinPurifyPro");
-                foreach (var proc in procs)
+                try
                 {
-                    try
+                    foreach (var proc in procs)
                     {
-                        if (proc.Id == currentPid) continue;
-
-                        string title = proc.MainWindowTitle;
-                        if (string.IsNullOrEmpty(title) || !title.Contains("Commander", StringComparison.OrdinalIgnoreCase))
+                        try
                         {
-                            return true;
+                            if (proc.Id == currentPid) continue;
+
+                            string title = proc.MainWindowTitle;
+                            if (string.IsNullOrEmpty(title) || !title.Contains("Commander", StringComparison.OrdinalIgnoreCase))
+                            {
+                                return true;
+                            }
                         }
+                        catch { }
                     }
-                    catch { }
-                    finally
+                }
+                finally
+                {
+                    foreach (var p in procs)
                     {
-                        proc.Dispose();
+                        try { p.Dispose(); } catch { }
                     }
                 }
             }
@@ -198,39 +210,41 @@ namespace WinPurifyPro.Services
             try
             {
                 int currentPid = Process.GetCurrentProcess().Id;
-                var procs = Process.GetProcesses();
-                foreach (var proc in procs)
+                var procs = Process.GetProcessesByName(procName);
+                try
                 {
-                    try
+                    foreach (var proc in procs)
                     {
-                        if (proc.Id == currentPid) continue;
-
-                        bool match = string.Equals(proc.ProcessName, procName, StringComparison.OrdinalIgnoreCase);
-                        if (!match && !string.IsNullOrEmpty(titleKeyword))
+                        try
                         {
-                            match = !string.IsNullOrEmpty(proc.MainWindowTitle) &&
-                                    proc.MainWindowTitle.Contains(titleKeyword, StringComparison.OrdinalIgnoreCase);
-                        }
+                            if (proc.Id == currentPid) continue;
 
-                        if (match)
-                        {
-                            // 1. MainWindowHandle이 유효한 경우 직접 활성화
+                            bool hasKeyword = !string.IsNullOrEmpty(titleKeyword);
+
+                            // 1. MainWindowHandle이 유효한 경우 제목 키워드 일치 여부 확인 후 활성화
                             if (proc.MainWindowHandle != IntPtr.Zero)
                             {
-                                IntPtr hWnd = proc.MainWindowHandle;
-                                if (IsIconic(hWnd))
+                                string mainTitle = proc.MainWindowTitle;
+                                bool titleMatches = !hasKeyword ||
+                                    (!string.IsNullOrEmpty(mainTitle) && mainTitle.Contains(titleKeyword!, StringComparison.OrdinalIgnoreCase));
+
+                                if (titleMatches)
                                 {
-                                    ShowWindow(hWnd, SW_RESTORE);
+                                    IntPtr hWnd = proc.MainWindowHandle;
+                                    if (IsIconic(hWnd))
+                                    {
+                                        ShowWindow(hWnd, SW_RESTORE);
+                                    }
+                                    else
+                                    {
+                                        ShowWindow(hWnd, SW_SHOW);
+                                    }
+                                    SetForegroundWindow(hWnd);
+                                    return true;
                                 }
-                                else
-                                {
-                                    ShowWindow(hWnd, SW_SHOW);
-                                }
-                                SetForegroundWindow(hWnd);
-                                return true;
                             }
 
-                            // 2. 트레이 숨김 등으로 MainWindowHandle이 0인 경우 EnumWindows로 해당 프로세스의 최상위 창 탐색 및 표시
+                            // 2. 트레이 숨김 등으로 MainWindowHandle이 0인 경우 EnumWindows로 해당 프로세스의 대상 창 탐색
                             IntPtr targetHwnd = IntPtr.Zero;
                             EnumWindows((hWnd, lParam) =>
                             {
@@ -241,7 +255,7 @@ namespace WinPurifyPro.Services
                                     GetWindowText(hWnd, sb, 256);
                                     string wndTitle = sb.ToString();
 
-                                    if (string.IsNullOrEmpty(titleKeyword) || wndTitle.Contains(titleKeyword, StringComparison.OrdinalIgnoreCase))
+                                    if (!hasKeyword || wndTitle.Contains(titleKeyword!, StringComparison.OrdinalIgnoreCase))
                                     {
                                         targetHwnd = hWnd;
                                         return false; // 탐색 중단
@@ -257,15 +271,15 @@ namespace WinPurifyPro.Services
                                 SetForegroundWindow(targetHwnd);
                                 return true;
                             }
-
-                            // 프로세스가 존재하므로 브로드캐스트 메시지가 수신되어 복원될 것으로 간주
-                            return true;
                         }
+                        catch { }
                     }
-                    catch { }
-                    finally
+                }
+                finally
+                {
+                    foreach (var p in procs)
                     {
-                        proc.Dispose();
+                        try { p.Dispose(); } catch { }
                     }
                 }
             }

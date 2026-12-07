@@ -201,7 +201,7 @@ namespace WinPurifyPro.Services
                                 assetName.Equals("SHA256SUMS", StringComparison.OrdinalIgnoreCase))
                             {
                                 string shaUrl = asset.TryGetProperty("browser_download_url", out var dlProp) ? dlProp.GetString() ?? "" : "";
-                                string? fetched = await TryFetchSha256FromSidecarAsync(shaUrl);
+                                string? fetched = await TryFetchSha256FromSidecarAsync(shaUrl, result.AssetName);
                                 if (!string.IsNullOrWhiteSpace(fetched))
                                 {
                                     result.ExpectedSha256 = fetched;
@@ -517,7 +517,7 @@ namespace WinPurifyPro.Services
             return res.Success;
         }
 
-        private async Task<string?> TryFetchSha256FromSidecarAsync(string sidecarUrl, CancellationToken cancellationToken = default)
+        private async Task<string?> TryFetchSha256FromSidecarAsync(string sidecarUrl, string? expectedAssetName = null, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -525,8 +525,33 @@ namespace WinPurifyPro.Services
                 using var resp = await SendWithValidatedRedirectsAsync(uri, cancellationToken);
                 if (!resp.IsSuccessStatusCode) return null;
 
-                string body = await resp.Content.ReadAsStringAsync(cancellationToken);
-                var match = Regex.Match(body ?? string.Empty, @"\b([0-9a-fA-F]{64})\b");
+                string body = await resp.Content.ReadAsStringAsync(cancellationToken) ?? string.Empty;
+                var lines = body
+                    .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+                if (lines.Length == 0) return null;
+
+                if (!string.IsNullOrWhiteSpace(expectedAssetName))
+                {
+                    string targetFile = Path.GetFileName(expectedAssetName.Trim());
+                    foreach (var line in lines)
+                    {
+                        var lineMatch = Regex.Match(line, @"^([0-9a-fA-F]{64})\s+\*?(.+)$");
+                        if (lineMatch.Success)
+                        {
+                            string entryName = Path.GetFileName(lineMatch.Groups[2].Value.Trim());
+                            if (string.Equals(entryName, targetFile, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return lineMatch.Groups[1].Value.ToLowerInvariant();
+                            }
+                        }
+                    }
+
+                    // Do not guess a random hash if a multi-entry manifest lacks the requested asset name
+                    if (lines.Length > 1) return null;
+                }
+
+                var match = Regex.Match(lines[0], @"\b([0-9a-fA-F]{64})\b");
                 return match.Success ? match.Groups[1].Value.ToLowerInvariant() : null;
             }
             catch

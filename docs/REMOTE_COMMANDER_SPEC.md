@@ -1,6 +1,6 @@
-# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.75.0`)
+# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.75.1`)
 
-**Version**: `v4.75.0`  
+**Version**: `v4.75.1`  
 **Target Platform**: Windows 10 / 11 (x64) — Unified Desktop Controller (`WinPurifyPro.exe --commander`)  
 **Classification**: Small Workshop & Multi-PC LAN Handover Architecture (Opt-In Zero-Trust TLS 1.3)
 

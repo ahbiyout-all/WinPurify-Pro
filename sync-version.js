@@ -159,7 +159,7 @@ function syncVersion() {
     try {
       let batContent = fs.readFileSync(buildBatPath, 'utf8');
       batContent = batContent.replace(/WinPurify Pro v\d+\.\d+(\.\d+)?/g, `WinPurify Pro v${semverStr}`);
-      batContent = batContent.replace(/set "APP_VERSION=[^"]*"/g, `set "APP_VERSION=${semverStr}"`);
+      batContent = batContent.replace(/set "APP_VERSION=\d+\.\d+(?:\.\d+)?"/g, `set "APP_VERSION=${semverStr}"`);
       // Ensure CRLF line endings for Windows cmd.exe compatibility
       batContent = batContent.replace(/\r?\n/g, '\r\n');
       fs.writeFileSync(buildBatPath, batContent, 'utf8');

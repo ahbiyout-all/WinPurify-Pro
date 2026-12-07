@@ -854,6 +854,26 @@ const App: React.FC = () => {
           ...(prevMod ? { [prevMod.id]: { ...prev[prevMod.id], status: 'Done' } } : {}),
           [currentMod.id]: { ...prev[currentMod.id], status: 'Scanning' }
         }));
+
+        if (currentIndex % 4 === 0 || currentIndex === total - 1) {
+          const elapsedSec = ((Date.now() - start) / 1000).toFixed(1);
+          const cummulativeKb = modules.slice(0, currentIndex + 1).reduce((acc, m) => acc + m.estimatedKb, 0);
+          const cummulativeMB = parseFloat((cummulativeKb / 1024).toFixed(1));
+          const currentSpeed = 2400 + Math.floor(Math.sin(currentIndex) * 600) + Math.floor(Math.random() * 400);
+          const ioRate = parseFloat((currentSpeed * 0.08).toFixed(1));
+
+          setScanTelemetryData(prev => [
+            ...prev.slice(-25),
+            {
+              time: `${elapsedSec}s`,
+              progress: pct,
+              scannedCount: currentIndex + 1,
+              scannedMB: cummulativeMB,
+              scanSpeed: currentSpeed,
+              ioRateMB: ioRate
+            }
+          ]);
+        }
       }
     }, 28);
   };
@@ -1004,7 +1024,7 @@ const App: React.FC = () => {
 
     setTimeout(() => {
       setHwScanProgress(40);
-      setHwScanStep('Rule 2 & 3: CPU 코어 토폴로지 & 물리 RAM Working Set 용량 대조 중...');
+      setHwScanStep('Rule 2 & 3: CPU 코어 토폴로지 & 물리 RAM · 페이지 캐시 정책 대조 중...');
 
       setTimeout(() => {
         setHwScanProgress(75);
@@ -1551,9 +1571,9 @@ const App: React.FC = () => {
       id: 'audit-1',
       timestamp: '2026-09-08 10:14:22',
       commanderIp: '192.168.1.100 (Central Commander)',
-      commandType: 'RamTrim',
-      commandTitle: '물리 RAM 워킹셋 긴급 정화 (RAM Trim)',
-      details: '[성공] C++ Native 엔진을 통해 물리 RAM 워킹셋 정화 완료 (84개 프로세스)',
+      commandType: 'QuickMaintenance',
+      commandTitle: '고속 유지보수 (Temp·DNS·휴지통)',
+      details: '[성공] C++ Native 엔진(ExecuteQuickMaintenance)으로 Windows Temp · DNS 캐시 · 휴지통 고속 정리 완료',
       executionTimeMs: 42,
       isSuccess: true
     },
@@ -1982,7 +2002,7 @@ const App: React.FC = () => {
     commandName: string,
     sourceIp: string,
     details: string,
-    commandType: string = 'RamTrim'
+    commandType: string = 'QuickMaintenance'
   ) => {
     playAlertSound('warning');
     setRemoteAction({
@@ -2321,8 +2341,8 @@ const App: React.FC = () => {
       setModules(prev => prev.map(m => m.selected ? { ...m, status: 'Done', estimatedKb: 0 } : m));
       setIsProcessing(false);
       const freed = formatSize(totalReclaimableBytes);
-      dispatchTrayNotification('✨ 시스템 최적화 완료', `총 ${selectedCount}개 모듈 최적화 성공! ${freed} 공간 및 RAM 즉시 반환 완료.`, 'success', 100);
-      addLog(`[정화 완료] ${selectedCount}개 모듈 최적화 성공. 디스크 공간 및 RAM 즉시 반환 완료.`);
+      dispatchTrayNotification('✨ 시스템 최적화 완료', `총 ${selectedCount}개 모듈 최적화 성공! ${freed} 디스크 공간 회수 완료.`, 'success', 100);
+      addLog(`[정화 완료] ${selectedCount}개 모듈 최적화 성공. 디스크 공간 회수 및 정화 완료.`);
     }, 550);
   };
 
@@ -2435,7 +2455,7 @@ const App: React.FC = () => {
     let opts = `--silent --schedule-run`;
     if (scheduleModuleScope === 'custom') {
       const selectedArr = Array.from(scheduleCustomModuleIds);
-      const modStr = selectedArr.length > 0 ? selectedArr.join(',') : 'pri-telemetry,sys-temp-files';
+      const modStr = selectedArr.length > 0 ? selectedArr.join(',') : 'pri-telemetry,stg-windows-temp';
       opts += ` --profile custom --modules "${modStr}"`;
     } else {
       opts += ` --profile ${scheduleProfile}`;
@@ -6892,7 +6912,7 @@ const App: React.FC = () => {
                         showCardTooltip(e, {
                           title: '물리 RAM 용량 및 대역폭 (Rule 3)',
                           badge: baselineSpec.ramTotalGb === currentSpec.ramTotalGb ? 'MATCH' : `DRIFT (${currentSpec.ramTotalGb}GB)`,
-                          description: '물리 RAM 증설 또는 슬롯 이상(축소) 감지 시 Working Set 압축 주기와 디스크 I/O 버퍼 크기를 자동 재조율합니다.',
+                          description: '물리 RAM 증설 또는 슬롯 이상(축소) 감지 시 OS 페이지 캐시 보존 정책과 디스크 I/O 버퍼 크기를 자동 재조율합니다.',
                           metaLeft: currentSpec.ramChannel,
                           metaRight: `기준: ${baselineSpec.ramTotalGb} GB`
                         })
@@ -7091,19 +7111,19 @@ const App: React.FC = () => {
                     <div
                       onMouseEnter={e =>
                         showCardTooltip(e, {
-                          title: 'Rule 3: 물리 RAM 용량 및 Working Set 조율',
+                          title: 'Rule 3: 물리 RAM 용량 및 페이지 캐시 정책',
                           badge: 'WPP-RULE-3',
-                          description: 'RAM 증설 시 디스크 I/O 버퍼를 64MB로 확장하고, 용량 축소 감지 시 메모리 트림 임계치를 75%로 자동 강화합니다.',
+                          description: 'RAM 증설 시 OS 페이지 캐시 보존 정책(비압축) 유지 및 디스크 I/O 버퍼를 64MB로 확장하고, 용량 축소 감지 시 스캔 동시성을 안전 수준으로 제한합니다.',
                           metaLeft: 'API: GlobalMemoryStatusEx',
-                          metaRight: 'Working Set 조율'
+                          metaRight: '페이지 캐시 & I/O 버퍼'
                         })
                       }
                       onMouseLeave={hideCardTooltip}
                       className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
                     >
-                      <div className="font-bold text-amber-400 text-sm mb-1">🏛️ Rule 3: 물리 RAM 용량 및 대역폭 검증 규칙 (Working Set 조율)</div>
+                      <div className="font-bold text-amber-400 text-sm mb-1">🏛️ Rule 3: 물리 RAM 용량 및 대역폭 검증 규칙 (페이지 캐시 & I/O 버퍼)</div>
                       <p className="text-slate-300">
-                        물리 메모리 총용량(GlobalMemoryStatusEx) 및 듀얼채널 대역폭을 검증합니다. RAM 증설(16GB → 32GB 이상) 감지 시 불필요한 Working Set 압축 빈도를 완화하고 디스크 I/O 버퍼를 64MB로 확장하며, RAM 축소(슬롯 탈락 등) 감지 시 긴급 경고와 함께 메모리 트림 임계치를 75% 수준으로 강화합니다.
+                        물리 메모리 총용량(GlobalMemoryStatusEx) 및 듀얼채널 대역폭을 검증합니다. RAM 증설(16GB → 32GB 이상) 감지 시 OS 기본 페이지 캐시 보존 정책(인위적 RAM 압축 비수행)을 유지하며 디스크 I/O 버퍼를 64MB로 확장하고, RAM 축소(슬롯 탈락 등) 감지 시 긴급 경고와 함께 병렬 스캔 동시성을 안전 수준으로 제한합니다.
                       </p>
                     </div>
 

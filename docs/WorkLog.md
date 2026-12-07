@@ -2,13 +2,21 @@
 
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **총괄 개발자**: AhBiYout (WinPurify Pro)  
-> **현재 공식 버전**: `v4.75.0`  
+> **현재 공식 버전**: `v4.75.1`  
 > **공식 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-07] v4.75.1 자아성찰 심층 감사 & 컴파일·네이티브·보안·UI·CI 전수 오류 수정
+1. **C# 컴파일 오류 수정 및 서비스 보안·리소스 하드닝 (`Services/*`)**:
+   - `RemoteCommanderManager.CreateSignedGetRequest` 누락 본문 구현, `RemoteTlsServer` `O(n)` 헤더 탐색·`400/413` 처리·응답 헤더 제어문자 차단, `RemoteAuthValidator` 서명 검증 후 Nonce 캐시 기록, `ClusterSecurityVault` Fail-closed DPAPI·PIN 상한·잠금 보호, `GitHubUpdateService` 파일명 일치 SHA256SUMS 파싱, `AutoSchedulerService`/`RemoteAgentService` 입력 화이트리스트·클램핑, `SingleInstanceService` `Process` 핸들 전수 해제 및 `titleKeyword` 분기 보강.
+2. **Native C++ 코어·XAML·빌드/CI 파이프라인 결함 수정 (`main.cpp`, `MainWindow.xaml`, `sync-version.js`, `build.*`, `.github/workflows/*.yml`)**:
+   - `CreateNativeRestorePoint` `END_SYSTEM_CHANGE (101)` 커밋 추가, `PurifyApplicationSessionTokens` `& exit /b 0` 보강, `CalculateCpuLoadNative` `std::mutex` 스레드 안전화, `MainWindow.xaml` `DynamicResource` 테마 바인딩 전환, `build.bat`/`sync-version.js` 동적 버전 파싱 보존 및 `modules.manifest.json` 복사, GitHub Actions 중복 릴리스 트리거 제거 및 `validate:xaml`/`npm run build` 검증 게이트 추가.
+3. **Web/Dev-Server 50개 모듈 동기화 & `/docs/` 전수 업데이트 (`dev-server.js`, `index.tsx`, `HandoverFleetModal.tsx`, `docs/*`)**:
+   - `dev-server.js` `modules.manifest.json` 동적 로딩, `index.tsx` `resumeScan` 텔레메트리 및 `RamTrim`/`Working Set` 잔여 문구 정리, 미사용 헬퍼 제거 및 전 문서 `v4.75.1` 동기화.
 
 ### [2026-12-07] v4.75.0 객관적 아키텍처 비판·구조 슬림화 · 50개 정선 모듈 & Zero-Trust Opt-In 전환
 1. **중복 플랫폼 제거 & 단일 바이너리 통합 (`WinPurifyPro.csproj`, `App.xaml.cs`, `build.bat`, `build.ps1`, `.github/workflows/*.yml`)**:

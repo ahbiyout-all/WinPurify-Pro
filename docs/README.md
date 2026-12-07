@@ -2,7 +2,7 @@
 
 WinPurify Pro 프로젝트의 주요 아키텍처, 클린 환경 인수인계 파이프라인, 원격 관제 규격 및 보안 감사 문서 모음입니다.
 
-> **현재 공식 버전**: `v4.75.0`  
+> **현재 공식 버전**: `v4.75.1`  
 > **앱 정체성**: **Clean Handover & Fresh Environment Suite (Workshop & Multi-PC Edition)** (이전 사용자 프로필·앱/OS 환경·Wi-Fi/자격증명 완전 소거, 사전 드라이런 & Live Safepoint 게이트, 새 계정 전환 마법사 · Fail-closed SHA-256 셀프 업데이트)  
 > **공식 GitHub 저장소**: [https://github.com/AhBiYout-all/WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro)  
 > **공식 개발자 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
@@ -18,7 +18,7 @@ WinPurify Pro 프로젝트의 주요 아키텍처, 클린 환경 인수인계 �
 3. [중앙 관제 콘솔 원격 제어 명세서 (REMOTE_COMMANDER_SPEC.md)](./REMOTE_COMMANDER_SPEC.md)
    - 통합 `WinPurifyPro.exe --commander` 콘솔, Opt-In TLS 1.3(TCP:9874) + TOFU 인증서 피닝(평문 9870 폐지), 6자리 일회용 PIN 페어링, Challenge-Response Nonce, 하이브리드 LAN 탐색(UDP:9871 + `/24` 스캔) 및 `/api/v1/batch/fresh-handover`.
 4. [종합 보안 취약점 점검 보고서 (SECURITY_AUDIT_REPORT.md)](./SECURITY_AUDIT_REPORT.md)
-   - DPAPI 키 금고, Zero Plaintext Secret, Fail-closed SHA-256 업데이트, OneDrive KFM/ReparsePoint 보호, `TeardownBenchRemoteAgent` 인수인계 자동 정리 및 개발 서버 격리 점검 내역.
+   - DPAPI 키 금고(Fail-closed), Zero Plaintext Secret, Verify-Before-Cache Nonce, 파일명 일치 Fail-closed SHA-256 업데이트, OneDrive KFM/ReparsePoint 보호, `TeardownBenchRemoteAgent` 및 개발 서버 격리 점검 내역.
 5. [CLI 자동화 & 무인 인수인계 가이드 (CLI_AUTOMATION_GUIDE.md)](./CLI_AUTOMATION_GUIDE.md)
    - `--handover-auto`, `--zero-trace`, `--sessions-only`, `--full-reset`, `--commander`, `--schedule-run`, `--service` 자동화 스위치 및 작업 스케줄러 연동.
 6. [Windows 백그라운드 서비스 가이드 (WINDOWS_SERVICE_GUIDE.md)](./WINDOWS_SERVICE_GUIDE.md)
@@ -47,6 +47,6 @@ WinPurify Pro 프로젝트의 주요 아키텍처, 클린 환경 인수인계 �
 ## 🛠️ 주요 하이라이트 기능 (Key Features)
 
 - **새 사용자 클린 환경 인수인계 (`Clean Handover`, 기본 워크스페이스)**: 현재 로그인 계정을 보존한 채 이전 Windows 사용자 프로필(`ProfileList` SID + 고립 폴더), **Chrome·Edge·Whale·Brave·Firefox 다중 프로필**, 카카오톡/Discord/Teams/Adobe/Git/NPKI, **Cursor·VS Code·GitHub CLI·Docker·Postman·Figma** 세션, **OS 작업표시줄·시작메뉴·자동실행(OEM 유틸리티 화이트리스트 보호)·활동기록·알림 DB·클립보드(`OsEnvironment`)**, **Wi-Fi/RDP/.pbk 프로파일(`IncludeWlanReset` 안전 토글)** 및 **고립 바로가기·PWA 링크(`os-shortcuts-cleanup` + `SHChangeNotify`)**를 비파괴 자동 탐지(초기 전체 해제)하고, OneDrive KFM 리디렉션·NTFS ReparsePoint를 안전하게 보호하며 **사전 드라이런 시뮬레이션 모달**, **Live Safepoint 백업 게이트**, **3단계 새 로컬 계정 안전 전환 마법사**, **SHA-256 위변조 방지 검증 인증서(HTML/JSON)**까지 제공합니다.
-- **중복 플랫폼 통합 & 50개 정선 모듈 슬림화 (`v4.75.0`)**: 별도 `WinPurifyCommander.csproj`, Electron, PWA 중복 런타임을 제거하고 `WinPurifyPro.exe`(`--commander`/`--service`)로 통합했으며, 효과가 없거나 유해한 위약 트윅(RAM 압축/Standby List 비우기/레지스트리 조각모음 등) 94개를 제거해 검증된 **50개 정선 모듈**과 **`Performance` (작업실·성능)** 프리셋·**`QuickMaintenance` (`Temp·DNS·휴지통`)** 유틸리티로 재편했습니다.
+- **중복 플랫폼 통합 & 50개 정선 모듈 슬림화 (`v4.75.0` ~ `v4.75.1`)**: 별도 `WinPurifyCommander.csproj`, Electron, PWA 중복 런타임을 제거하고 `WinPurifyPro.exe`(`--commander`/`--service`)로 통합했으며, 효과가 없거나 유해한 위약 트윅(RAM 압축/Standby List 비우기/레지스트리 조각모음 등) 94개를 제거해 검증된 **50개 정선 모듈**과 **`Performance` (작업실·성능)** 프리셋·**`QuickMaintenance` (`Temp·DNS·휴지통`)** 유틸리티로 재편했습니다. `dev-server.js`·`build.bat`·`build.ps1`·C++ 코어(`CreateNativeRestorePoint` 2단계 커밋, `CalculateCpuLoadNative` 뮤텍스 동기화)까지 전수 동기화했습니다.
 - **Opt-In Zero-Trust LAN 일괄 인수인계 & 감사 리포트 (`HandoverFleetModal`, `Central Commander`)**: 평문 9870 포트를 영구 폐지하고 기본 비활성(Opt-In) 정책 하에 ECDSA P-256 TLS 9874 + TOFU 피닝, DPAPI 키 금고, 6자리 PIN 페어링, Challenge Nonce 서명으로 작업실 다중 PC에 **`DryRunOnly` 사전 점검 또는 클린 초기화**를 동시 배포하며 인수인계 완료 시 **`TeardownBenchRemoteAgent`**로 작업실 원격 에이전트 흔적까지 자동 철수합니다.
 - **실시간 Live Safepoint & 시스템 트레이**: 소거 직전 비동기 `.reg`/VSS 스냅샷 백업(35초 프로세스 트리 타임아웃 가드) 및 1-Click 롤백, `Shell_NotifyIconW` 기반 진행률 툴팁 및 토스트 알림, `RestartExplorerSafely` 다중 실패 임계치 탐색기 재시작을 지원합니다.

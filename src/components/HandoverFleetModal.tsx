@@ -142,16 +142,6 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     });
   };
 
-  const parseDetailsMetric = (details: string, regex: RegExp, fallback = 0): number => {
-    const m = details.match(regex);
-    return m ? Number(m[1]) || fallback : fallback;
-  };
-
-  const parseDetailsStr = (details: string, regex: RegExp, fallback = '-'): string => {
-    const m = details.match(regex);
-    return m ? m[1].trim() : fallback;
-  };
-
   const handleDispatchFleetHandover = async () => {
     if (targetNodes.length === 0) return;
     setIsRunning(true);

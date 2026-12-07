@@ -85,11 +85,16 @@ namespace WinPurifyPro.Services
                 return (false, "invalid_timestamp", "Invalid X-WinPurify-Timestamp header");
             }
 
-            if (headerNonce.Length < 6 || !_seenNonces.TryAdd($"tel:{headerNonce}", DateTime.UtcNow))
+            string normalizedNonce = headerNonce.Trim();
+            if (normalizedNonce.Length < 8 || headerNonce.IndexOfAny(new[] { '\r', '\n', ' ', '\t' }) >= 0)
+            {
+                return (false, "missing_nonce", "Telemetry nonce invalid (minimum 8 non-whitespace characters required)");
+            }
+
+            if (_seenNonces.ContainsKey($"tel:{normalizedNonce}"))
             {
                 return (false, "nonce_replayed", "Telemetry nonce invalid or replayed");
             }
-            CleanupExpiredNonces();
 
             long currentTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             _clientClockOffsets.TryGetValue(clientIp, out long learnedOffset);
@@ -99,11 +104,16 @@ namespace WinPurifyPro.Services
                 return (false, "timestamp_expired", $"Telemetry timestamp expired (diff: {timeDiff}s)");
             }
 
-            string canonical = $"{method.ToUpperInvariant()}:{path.ToLowerInvariant()}:{headerTime}:{headerNonce}";
+            string canonical = $"{method.ToUpperInvariant()}:{path.ToLowerInvariant()}:{headerTime}:{normalizedNonce}";
             string expected = RemoteAgentService.ComputeHmacSha256(canonical, clusterSecretKey);
 
             if (FixedTimeEqualsHex(headerSig, expected))
             {
+                if (!_seenNonces.TryAdd($"tel:{normalizedNonce}", DateTime.UtcNow))
+                {
+                    return (false, "nonce_replayed", "Telemetry nonce invalid or replayed");
+                }
+                CleanupExpiredNonces();
                 _clientClockOffsets[clientIp] = currentTs - senderTs;
                 return (true, "none", "Authenticated");
             }
@@ -253,7 +263,7 @@ namespace WinPurifyPro.Services
                 return result;
             }
 
-            if (!_seenNonces.TryAdd(normalizedHeaderNonce, DateTime.UtcNow))
+            if (_seenNonces.ContainsKey(normalizedHeaderNonce))
             {
                 result.IsValid = false;
                 result.FailureCategory = "ReplayAttack";
@@ -263,7 +273,6 @@ namespace WinPurifyPro.Services
                 log?.Invoke($"[RemoteAgent 보안 401] [nonce_replayed] {clientIp} -> Nonce '{normalizedHeaderNonce}' 중복 감지");
                 return result;
             }
-            CleanupExpiredNonces();
 
             // 3. HMAC-SHA256 디지털 서명 및 시계 오차(Clock Skew) 검증 (평문 SecretKey 폴백 없음!)
             bool hasSignatureHeaders = !string.IsNullOrEmpty(headerSig) && !string.IsNullOrEmpty(headerTime);
@@ -293,6 +302,17 @@ namespace WinPurifyPro.Services
                     string expectedSig = RemoteAgentService.ComputeHmacSha256(rawBody, clusterSecretKey);
                     if (FixedTimeEqualsHex(headerSig, expectedSig))
                     {
+                        if (!_seenNonces.TryAdd(normalizedHeaderNonce, DateTime.UtcNow))
+                        {
+                            result.IsValid = false;
+                            result.FailureCategory = "ReplayAttack";
+                            result.ErrorPoint = "nonce_replayed";
+                            result.FailureReason = $"Security Authentication Failed: Replay Attack Detected. Duplicate Nonce '{normalizedHeaderNonce}' was already processed.";
+                            result.ExecutionDetails = $"Nonce: {normalizedHeaderNonce} | Duplicate Replay Blocked";
+                            log?.Invoke($"[RemoteAgent 보안 401] [nonce_replayed] {clientIp} -> Nonce '{normalizedHeaderNonce}' 중복 감지");
+                            return result;
+                        }
+                        CleanupExpiredNonces();
                         _clientClockOffsets[clientIp] = rawOffset;
                         result.IsValid = true;
                         result.FailureCategory = "None";

@@ -6,12 +6,12 @@ cd /d "%~dp0"
 :: ---------------------------------------------------------------------
 :: 0. Detect Application Version from docs/PATCH_NOTES.md or sync-version.js
 :: ---------------------------------------------------------------------
-set "APP_VERSION=4.75.0"
+set "APP_VERSION=4.75.1"
 if exist "sync-version.js" (
     where node.exe >nul 2>&1
     if not errorlevel 1 (
         for /f "delims=" %%v in ('node sync-version.js') do (
-            if not "%%v"=="" set "APP_VERSION=4.75.0"
+            if not "%%v"=="" set "APP_VERSION=%%v"
         )
     )
 )
@@ -20,7 +20,7 @@ if not defined APP_VERSION (
     if exist "docs\PATCH_NOTES.md" (
         for /f "tokens=2 delims=[]" %%a in ('findstr /r /c:"\[v[0-9]" docs\PATCH_NOTES.md') do (
             set "RAW_VER=%%a"
-            set "APP_VERSION=4.75.0"
+            set "APP_VERSION=!RAW_VER:v=!"
             goto :FOUND_VER
         )
     )
@@ -272,7 +272,7 @@ echo  [3] Standalone Single-File (.NET Runtime Embedded Self-Contained)
 echo  [4] Standard Framework-Dependent Build (WinPurifyPro.exe)
 echo  [5] Build All Profiles for current framework (!TARGET_FRAMEWORK!)
 echo  [6] Unpacked App Directory Only (Extracted multi-file binaries)
-echo  [8] Toggle Target Framework (.NET 8.0 ^<--^> .NET 10.0)
+echo  [7] Toggle Target Framework (.NET 8.0 ^<--^> .NET 10.0)
 echo  [D] Sequential Dual-TFM Build (.NET 10.0 ^& .NET 8.0 side-by-side)
 echo ---------------------------------------------------------------------
 set /p "TARGET_CHOICE=Enter choice number (Default: 2): "
@@ -286,7 +286,7 @@ if "%TARGET_CHOICE%"=="3" goto :BUILD_STANDALONE
 if "%TARGET_CHOICE%"=="4" goto :BUILD_STANDARD
 if "%TARGET_CHOICE%"=="5" goto :BUILD_ALL
 if "%TARGET_CHOICE%"=="6" goto :BUILD_UNPACKED_ONLY
-if "%TARGET_CHOICE%"=="7" goto :BUILD_UNPACKED_ONLY
+if "%TARGET_CHOICE%"=="7" goto :TOGGLE_TFM
 if "%TARGET_CHOICE%"=="8" goto :TOGGLE_TFM
 goto :BUILD_INSTALLER_ONLY
 
@@ -375,6 +375,7 @@ if exist "!PUBLISH_DIR!\SingleFile\WinPurifyPro.exe" (
 )
 
 if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\SingleFile\PurifyEngineCore.dll" >nul 2>&1
+if exist "modules.manifest.json" copy /y "modules.manifest.json" "!PUBLISH_DIR!\SingleFile\modules.manifest.json" >nul 2>&1
 if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\SingleFile\WinPurify_logo.png" >nul 2>&1
 if exist "WinPurify_icon.png" copy /y "WinPurify_icon.png" "!PUBLISH_DIR!\SingleFile\WinPurify_icon.png" >nul 2>&1
 if exist "WinPurify.ico" copy /y "WinPurify.ico" "!PUBLISH_DIR!\SingleFile\WinPurify.ico" >nul 2>&1
@@ -420,6 +421,7 @@ if exist "!PUBLISH_DIR!\App\WinPurifyPro.exe" (
 )
 
 if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\App\PurifyEngineCore.dll" >nul 2>&1
+if exist "modules.manifest.json" copy /y "modules.manifest.json" "!PUBLISH_DIR!\App\modules.manifest.json" >nul 2>&1
 if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\App\WinPurify_logo.png" >nul 2>&1
 if exist "WinPurify_icon.png" copy /y "WinPurify_icon.png" "!PUBLISH_DIR!\App\WinPurify_icon.png" >nul 2>&1
 if exist "WinPurify.ico" copy /y "WinPurify.ico" "!PUBLISH_DIR!\App\WinPurify.ico" >nul 2>&1
@@ -526,6 +528,7 @@ if exist "!PUBLISH_DIR!\Standalone\WinPurifyPro.exe" (
 )
 
 if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\Standalone\PurifyEngineCore.dll" >nul 2>&1
+if exist "modules.manifest.json" copy /y "modules.manifest.json" "!PUBLISH_DIR!\Standalone\modules.manifest.json" >nul 2>&1
 if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\Standalone\WinPurify_logo.png" >nul 2>&1
 if exist "WinPurify_icon.png" copy /y "WinPurify_icon.png" "!PUBLISH_DIR!\Standalone\WinPurify_icon.png" >nul 2>&1
 if exist "WinPurify.ico" copy /y "WinPurify.ico" "!PUBLISH_DIR!\Standalone\WinPurify.ico" >nul 2>&1
@@ -556,6 +559,7 @@ if exist "!PUBLISH_DIR!\Standard\WinPurifyPro.exe" (
 )
 
 if exist "PurifyEngineCore.dll" copy /y "PurifyEngineCore.dll" "!PUBLISH_DIR!\Standard\PurifyEngineCore.dll" >nul 2>&1
+if exist "modules.manifest.json" copy /y "modules.manifest.json" "!PUBLISH_DIR!\Standard\modules.manifest.json" >nul 2>&1
 if exist "WinPurify_logo.png" copy /y "WinPurify_logo.png" "!PUBLISH_DIR!\Standard\WinPurify_logo.png" >nul 2>&1
 if exist "WinPurify_icon.png" copy /y "WinPurify_icon.png" "!PUBLISH_DIR!\Standard\WinPurify_icon.png" >nul 2>&1
 if exist "WinPurify.ico" copy /y "WinPurify.ico" "!PUBLISH_DIR!\Standard\WinPurify.ico" >nul 2>&1

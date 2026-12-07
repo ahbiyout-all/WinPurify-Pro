@@ -1,7 +1,7 @@
 # 🚀 WinPurify Pro - GitHub 공식 운영 규칙, 배포 파이프라인 및 자동 업데이트 명세서
 # (GitHub Rules, CI/CD Actions, Inno Setup Installer & Auto-Updater Specification)
 
-> **문서 버전**: v4.75.0  
+> **문서 버전**: v4.75.1  
 > **최종 갱신일**: 2026-12-07  
 > **공식 개발자**: AhBiYout  
 > **GitHub 조직/사용자명**: `AhBiYout-all`  
@@ -43,13 +43,13 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
 - **버전 비교 (Semantic Versioning)**:
   - 현재 로컬 버전(`AppEnvironment.AppVersion`)과 GitHub 릴리스 태그(`tag_name`)에서 `-prerelease`·`+build` 접미사를 정규화한 뒤 4파트 SemVer 규칙으로 정밀 비교.
 
-### 2) 사용자 확인 기반 셀프 업데이트 팝업 & Fail-Closed 무결성 검증 (`v4.75.0` 강화)
+### 2) 사용자 확인 기반 셀프 업데이트 팝업 & Fail-Closed 무결성 검증 (`v4.75.0` ~ `v4.75.1` 강화)
 - 신규 버전(`isNewer = true`) 발견 시 업데이트 안내 모달을 표시하며, **사용자의 명시적 확인 절차 없이 자동으로 파일을 덮어쓰거나 앱을 종료하지 않습니다.**
 - **팝업창 핵심 구성 요소 및 실행 절차**:
   1. **패키지 메타데이터 & 설치 바이너리 자산 게이트 (`hasInstallerAsset`)**:
-     - 현재 설치 버전, GitHub 최신 버전(예: `v4.75.0`), 출시 일자, 마크다운 패치노트 요약
+     - 현재 설치 버전, GitHub 최신 버전(예: `v4.75.1`), 출시 일자, 마크다운 패치노트 요약
      - GitHub 릴리스에 실제 `.exe` 인스톨러 자산(`exeAsset`)이 존재할 때만 자동 업데이트 버튼/실행을 허용하며, 자산 누락 시 GitHub HTML 페이지 오다운로드를 원천 차단합니다.
-     - **Fail-Closed SHA-256 Digest 검증 (`v4.75.0`)**: 릴리스 자산 메타데이터에 `sha256:...` 다이제스트가 누락되었거나 다운로드 파일의 해시와 일치하지 않으면 업데이트 적용을 즉시 거부합니다.
+     - **Fail-Closed SHA-256 Digest 검증 (`v4.75.1`)**: 릴리스 자산 메타데이터 또는 다중 라인 `SHA256SUMS`에서 대상 파일명과 일치하는 `sha256:...` 다이제스트가 누락되었거나 다운로드 파일의 해시와 일치하지 않으면 업데이트 적용을 즉시 거부합니다.
   2. **2단계 사용자 확인 & 다운로드 제어**:
      - `🔄 지금 업데이트 설치` 클릭 시 인라인 확인 패널(`⚠️ 셀프 업데이트 실행 확인`)이 열리며, **`업데이트 완료 후 앱 자동 재실행` 체크박스(기본 활성)** 선택 후 `✅ 확인 후 셀프 업데이트 시작`을 눌러야만 다운로드가 진행됩니다.
      - 다운로드 중 실시간 진행률/전송량 표시 및 `🛑 다운로드 취소` 버튼(즉시 스트림 중단 및 `.part` 임시 파일 정리)을 제공합니다.
@@ -66,11 +66,12 @@ WinPurify Pro의 모든 공식 배포 및 소스 코드는 아래 지정된 공�
 - 모든 워크플로 파일(`.github/workflows/*.yml`)에서 `node-version: 22` (LTS)를 채택하여 경고 없이 깨끗한 최신 러너 환경에서 빌드 및 `validate:xaml` 검증을 수행합니다.
 
 ### 2) 단일 통합 Windows PC 빌드 및 인스톨러 배포 파이프라인 (`.github/workflows/build-and-release.yml`)
-1. **순수 Windows 64비트 엔터프라이즈 플랫폼 집중**:
-   - `WinPurifyCommander.csproj`, Electron, PWA 중복 런타임을 제거하고 `WinPurifyPro.csproj` 단일 통합 바이너리(`WinPurifyPro.exe`: 기본 앱 + `--commander` + `--service`) 빌드 파이프라인으로 일원화했습니다.
-2. **Windows PC 공식 인스톨러 빌드**:
+1. **순수 Windows 64비트 엔터프라이즈 플랫폼 집중 (중복 릴리스 경합 제거)**:
+   - `WinPurifyCommander.csproj`, Electron, PWA 중복 런타임을 제거하고 `WinPurifyPro.csproj` 단일 통합 바이너리(`WinPurifyPro.exe`: 기본 앱 + `--commander` + `--service`)로 일원화했습니다.
+   - 자동 릴리스 푸시 트리거는 `build-and-release.yml`로 단일화하고 `release.yml`은 수동 실행(`workflow_dispatch`) 폴백 전용으로 분리해 동일 태그 릴리스 업로드 경합을 원천 차단했습니다.
+2. **Windows PC 공식 인스톨러 빌드 & 사전 검증 게이트**:
    - `.NET 10.0 SDK` & `.NET 8.0 LTS` 멀티 타깃(`net8.0-windows;net10.0-windows`) 및 Inno Setup 6 연동.
-   - `build_dll.bat` (`PurifyEngineCore.dll` 자동 컴파일, CRLF 강제), `build.bat` / `build.ps1` 사전 `validate-xaml.js` 정적 검증 게이트, PowerShell `$LASTEXITCODE`/실행 파일(`WinPurifyPro.exe`) 존재 확인 및 `installer.iss` 필수 실행 파일 컴파일 검증 후 `WinPurifyPro-Setup.exe` 생성.
+   - `node sync-version.js`, `npm ci && npm run validate:xaml && npm run build` 정적·웹 검증 게이트 통과 후 `build_dll.bat` (`PurifyEngineCore.dll` 자동 컴파일, CRLF 강제), `modules.manifest.json` 동반 패키징, PowerShell `$LASTEXITCODE`/실행 파일(`WinPurifyPro.exe`) 존재 확인 및 `installer.iss` 컴파일 검증을 거쳐 `WinPurifyPro-Setup.exe`를 생성합니다.
 3. **GitHub Release 배포 규칙 (인스톨 파일만 첨부)**:
    - **릴리스 자산에는 오직 공식 Windows 인스톨러 파일만 생성 및 첨부**:
      - `WinPurifyPro-Setup.exe` (Windows PC 공식 Inno Setup 정식 인스톨러)
