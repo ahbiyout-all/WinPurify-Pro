@@ -1229,6 +1229,7 @@ namespace WinPurifyPro.ViewModels
 
             LoadTasks();
             InitializeHandoverWorkspace();
+            InitializeResultsReporter();
             StartMetricsTracking();
             CheckScheduleStatus();
 

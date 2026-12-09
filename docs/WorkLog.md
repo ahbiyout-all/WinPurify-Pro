@@ -3,13 +3,49 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.75.4`  
+> **현재 공식 버전**: `v4.76.1`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-09] v4.76.1 심층 자아성찰 감사 · 리포터/모달/헤드리스 오류 수정 · 문서 및 버전 전수 동기화
+1. **React · WPF 통합 리포터 및 모달 결함 수정 (`HandoverFleetModal.tsx`, `ResultsReporterModal.tsx`, `index.tsx`, `ReporterModels.cs`, `MainViewModel.Reporter.cs`, `MainWindow.xaml`)**:
+   - `HandoverFleetModal.tsx`의 `useMemo`를 조건부 반환 상단으로 이동해 Hook 호출 순서 일관성을 확보하고, `ResultsReporterModal.tsx`의 실패 전용 배지·라이트 테마 대비·선택 리셋 가드·재부팅/권고 안내 렌더링을 보완했습니다.
+   - `index.tsx` 최적화 클로저 스냅샷 고정 및 `showTelemetryModal`의 정적 수치를 실제 `executionReports` 기반 실시간 통계·차트로 전환했으며, `ReporterModels.cs`/`reporterData.ts` 복합 상태 판별 우선순위와 WPF 필터 동기화·XAML 동적 배지를 교정했습니다.
+2. **무인 CLI · 예약 실행 결과 리포터 자동 기록 & 전 문서/버전 동기화 (`FreshHandoverService.cs`, `AutoSchedulerService.cs`, `docs/*`, `.github/workflows/*`)**:
+   - `--handover-auto`/`--zero-trace` 및 `--schedule-run` 헤드리스 실행 결과를 `ResultsReporterService`에 영구 기록하도록 연동하고, `docs/` 21종 문서·`README.md`·워크플로 태그를 `v4.76.1`로 일괄 현행화했습니다.
+
+### [2026-12-09] v4.76.0 통합 실행 결과 리포터 (Results Reporter) 구축
+1. **WPF · Web 통합 결과 리포터 아키텍처 구현 (`ReporterModels.cs`, `ResultsReporterService.cs`, `MainViewModel.Reporter.cs`, `reporterData.ts`, `ResultsReporterModal.tsx`)**:
+   - 클린 인수인계, 모듈 최적화, 고속 유지보수, LAN 원격 일괄 실행 결과를 영구 이력(`execution_reports_history.json` / `localStorage`)으로 통합 기록하고, 사전 점검 스냅샷 생성·상태/유형 필터·검색·SHA-256 검증 다이제스트 조회 UI를 추가했습니다.
+2. **4종 오프라인 감사 리포트 내보내기 (`MainWindow.xaml`, `HandoverWorkspace.tsx`, `HandoverFleetModal.tsx`, `index.tsx`)**:
+   - HTML, CSV(UTF-8 BOM + 수식 인젝션 방어), JSON, Markdown 파일 저장 및 Markdown 클립보드 복사를 양 플랫폼에 동기화했습니다.
+
+### [2026-12-09] v4.75.7 프리셋별 제거 항목 재검증 · 보존 옵션 2차 무결성 검증 교정 · 원격 커스텀 타깃 누출 수정
+1. **Wi-Fi·Startup 보존 모드 2차 검증 오탐 및 원격 커스텀 타깃 누출 수정 (`FreshHandoverService.cs`, `MainViewModel.Handover.cs`)**:
+   - `IncludeWlanReset = false` 시 남은 WLAN 프로파일 및 `SkipAutostartWipe = true` 시 남은 Startup/Run 항목으로 인해 2차 검증이 실패(`IsCleanHandoverVerified = false`)로 판정되던 문제를 수정했습니다.
+   - `ApplyRemoteCustomTargets`가 `CustomTargetArtifactIds` 지정 시에도 도메인 전체 항목을 함께 선택하던 문제를 `idSet.Count == 0` 가드로 교정하고, `TeardownBenchRemoteAgentAsync`에서 방화벽 제거 비동기 대기를 보장했습니다.
+2. **개발·AI·원격접속 타깃 보강 및 `DevCredentialFocus` 옵션 정합화 (`FreshHandoverService.cs`, `handoverData.ts`)**:
+   - `DevCredentialFocus`의 `SkipAutostartWipe = true` 기본값 동기화와 함께 FileZilla/Termius, Windsurf/`.codex`/`.gemini`, `.terraform.d` 자격증명 탐지 경로를 추가했습니다.
+
+### [2026-12-09] v4.75.6 상황별 8종 프리셋 정밀 점검·전용 타깃 분리·원격툴/AI 토큰 스캐너 확장·후처리 차별화
+1. **8종 프리셋 전면 차별화 & 8대 안전/후처리 실행 옵션 (`HandoverModels.cs`, `FreshHandoverService.cs`, `handoverData.ts`)**:
+   - `RunQuickMaintenance`(휴지통·DNS·Temp 고속 정리) 및 `SkipAutostartWipe`(공용 Startup/Run 보존) 옵션을 추가해 `CorporateTransfer`(사내 Wi-Fi·원격 관제 보존), `SharedClassroomReset`(계정·Wi-Fi·자격증명 볼트·Startup 보존 + Temp/휴지통 리셋), `RepairShopOutbound`(Temp/휴지통·원격 에이전트 철수), `ResaleFactoryClean`(개인폴더+Temp/휴지통+원격 철수)을 중복 없이 분리했습니다.
+2. **원격접속 도구·AI/CLI 토큰 스캐너 확장 & Jump Lists 분리 (`FreshHandoverService.cs`, `handoverData.ts`)**:
+   - `app-remote-access`(`remote-access-tools`: PuTTY, WinSCP, AnyDesk, TeamViewer, RustDesk, mRemoteNG, Tailscale) 및 `os-jump-lists-mru`(`Recent`, `AutomaticDestinations`, `RunMRU`)를 분리·신설하고, Claude/OpenAI/JetBrains/Ollama/`.kube`/`.npmrc`/`.azure`를 반영해 `DevCredentialFocus`가 디자인·메신저·OS UI 없이 자격증명·원격툴·AI 토큰만 타기팅하도록 보완했습니다.
+3. **WPF/Web 모달·단일 노드 원격·CLI 스위치 정합성 수정 (`MainViewModel.Handover.cs`, `RemoteAgentService.cs`, `CommanderViewModel.cs`, `HandoverWorkspace.tsx`, `HandoverFleetModal.tsx`)**:
+   - `RemoteCommanderManager`/`RemoteAgentService`에서 Nullable `IncludeWlanReset`, `RunQuickMaintenance`, `SkipAutostartWipe`를 지원하고 `CommanderViewModel.SingleNodeFreshHandoverCommand`가 사용자 정의·상황별 프리셋 전체 옵션을 유지하도록 통합했으며, CLI `--quick-maintenance`/`--skip-autostart` 스위치를 추가했습니다.
+
+### [2026-12-09] v4.75.5 클린 환경 인수인계 8종 상황별 프리셋·안전옵션 연동·사용자 정의 프리셋·원격/CLI 통합
+1. **5종 실무 상황별 프리셋 신설 & 대상/안전옵션 동시 전환 (`HandoverModels.cs`, `FreshHandoverService.cs`, `handoverData.ts`, `MainViewModel.Handover.cs`, `index.tsx`)**:
+   - 기존 3종에 더해 `CorporateTransfer`(퇴사·부서이동), `SharedClassroomReset`(공용·교육장), `RepairShopOutbound`(수리점 출고), `DevCredentialFocus`(개발·AI·원격 자격), `ResaleFactoryClean`(중고·매각 완전초기화)를 추가해 총 8종 프리셋 카탈로그를 구축하고, 프리셋 전환 시 대상 체크박스와 6대 안전 실행 옵션(`HandoverExecutionOptions`)이 함께 바뀌도록 연동했습니다.
+2. **사용자 정의 프리셋 영구 저장 & WPF/웹 UI 동기화 (`HandoverPolicyService.cs`, `MainWindow.xaml`, `HandoverWorkspace.tsx`)**:
+   - WPF(`%CommonApplicationData%\WinPurifyPro\handover_custom_presets.json`)와 웹(`localStorage`)에 도메인·항목·프로필·6대 안전 옵션을 함께 저장/재적용/삭제하는 관리 UI를 구현하고, 확인 모달에 `탐색기 안전 재시작` 및 `원격 에이전트 자동 철수` 토글을 직접 노출했습니다.
+3. **Central Commander · Web Fleet · Headless CLI 연동 (`RemoteAgentService.cs`, `RemoteCommanderManager.cs`, `CommanderViewModel.cs`, `CommanderMainWindow.xaml`, `HandoverFleetModal.tsx`)**:
+   - 원격 일괄/단일 인수인계와 CLI(`--preset=`, `--custom-preset=`, `--corporate-transfer`, `--classroom-reset`, `--repair-outbound`, `--dev-focus`, `--resale-clean` 및 안전옵션 오버라이드)까지 8종/사용자 정의 프리셋을 완전 지원합니다.
 
 ### [2026-12-07] v4.75.4 제작자·저작권·소속((주)청운정보시스템)·공식 채널 안내 전수 반영
 1. **WPF·웹 UI·라이선스·메타데이터 공식 채널 동기화 (`MainWindow.xaml`, `CommanderMainWindow.xaml`, `index.tsx`, `LICENSE_*.txt`, `WinPurifyPro.csproj`, `version.rc`, `installer.iss`, `README.md`, `docs/*`)**:

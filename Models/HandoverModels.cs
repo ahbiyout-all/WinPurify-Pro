@@ -9,7 +9,62 @@ namespace WinPurifyPro.Models
     {
         PreviousUsersAndSessions,
         SessionsOnly,
-        FullMachineReset
+        FullMachineReset,
+        CorporateTransfer,
+        SharedClassroomReset,
+        RepairShopOutbound,
+        DevCredentialFocus,
+        ResaleFactoryClean
+    }
+
+    public class HandoverExecutionOptions
+    {
+        public bool TerminateProcesses { get; set; } = true;
+        public bool CreateSafepoint { get; set; } = true;
+        public bool SchedulePendingReboot { get; set; } = true;
+        public bool IncludeWlanReset { get; set; } = true;
+        public bool RestartExplorer { get; set; } = true;
+        public bool TeardownRemoteAgent { get; set; } = false;
+        public bool RunQuickMaintenance { get; set; } = false;
+        public bool SkipAutostartWipe { get; set; } = false;
+
+        public HandoverExecutionOptions Clone() => new()
+        {
+            TerminateProcesses = TerminateProcesses,
+            CreateSafepoint = CreateSafepoint,
+            SchedulePendingReboot = SchedulePendingReboot,
+            IncludeWlanReset = IncludeWlanReset,
+            RestartExplorer = RestartExplorer,
+            TeardownRemoteAgent = TeardownRemoteAgent,
+            RunQuickMaintenance = RunQuickMaintenance,
+            SkipAutostartWipe = SkipAutostartWipe
+        };
+    }
+
+    public class HandoverPresetDescriptor
+    {
+        public HandoverPresetMode Mode { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string ShortLabel { get; set; } = string.Empty;
+        public string Summary { get; set; } = string.Empty;
+        public bool RemovePreviousProfiles { get; set; }
+        public HandoverExecutionOptions DefaultOptions { get; set; } = new();
+    }
+
+    public class CustomHandoverPreset
+    {
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        public string Name { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public bool RemovePreviousProfiles { get; set; }
+        public List<HandoverDomainCategory> SelectedDomains { get; set; } = new();
+        public List<string> SelectedArtifactIds { get; set; } = new();
+        public HandoverExecutionOptions ExecutionOptions { get; set; } = new();
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+        public DateTime UpdatedAt { get; set; } = DateTime.Now;
+
+        public string SummaryMeta =>
+            $"프로필 {(RemovePreviousProfiles ? "제거" : "유지")} · 영역 {SelectedArtifactIds.Count}건 · Wi-Fi {(ExecutionOptions.IncludeWlanReset ? "소거" : "유지")} · Temp·휴지통 {(ExecutionOptions.RunQuickMaintenance ? "정리" : "생략")} · 원격철수 {(ExecutionOptions.TeardownRemoteAgent ? "예" : "유지")}";
     }
 
     public enum HandoverScanPhase

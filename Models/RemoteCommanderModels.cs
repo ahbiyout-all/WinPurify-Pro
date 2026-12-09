@@ -35,7 +35,15 @@ namespace WinPurifyPro.Models
         public bool TerminateProcessesBeforePurge { get; set; } = true;
         public bool SchedulePendingReboot { get; set; } = true;
         public bool DryRunOnly { get; set; }
-        public bool IncludeWlanReset { get; set; } = true;
+        public bool? IncludeWlanReset { get; set; }
+        public bool? RestartExplorerAfterReset { get; set; }
+        public bool? CreateSafepoint { get; set; }
+        public bool? RunQuickMaintenance { get; set; }
+        public bool? SkipAutostartWipe { get; set; }
+        public bool? RemovePreviousProfiles { get; set; }
+        public string? CustomPresetName { get; set; }
+        public List<string>? CustomTargetDomains { get; set; }
+        public List<string>? CustomTargetArtifactIds { get; set; }
         public List<string>? TargetAccountIds { get; set; }
         public string? BrowserTarget { get; set; } = "all";
         public bool BackupExistingDefaultProfile { get; set; } = true;

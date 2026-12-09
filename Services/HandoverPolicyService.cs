@@ -101,6 +101,131 @@ namespace WinPurifyPro.Services
             return list;
         }
 
+        private static string GetCustomPresetsFilePath()
+        {
+            string baseDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "WinPurifyPro");
+            return Path.Combine(baseDir, "handover_custom_presets.json");
+        }
+
+        public static List<CustomHandoverPreset> LoadCustomPresets()
+        {
+            lock (SyncLock)
+            {
+                try
+                {
+                    string file = GetCustomPresetsFilePath();
+                    if (!File.Exists(file)) return new List<CustomHandoverPreset>();
+                    string json = File.ReadAllText(file, Encoding.UTF8);
+                    var items = JsonSerializer.Deserialize<List<CustomHandoverPreset>>(json) ?? new List<CustomHandoverPreset>();
+                    return items
+                        .Where(p => !string.IsNullOrWhiteSpace(p.Name))
+                        .OrderByDescending(p => p.UpdatedAt)
+                        .ToList();
+                }
+                catch
+                {
+                    return new List<CustomHandoverPreset>();
+                }
+            }
+        }
+
+        public static void SaveCustomPresets(IEnumerable<CustomHandoverPreset> presets)
+        {
+            lock (SyncLock)
+            {
+                try
+                {
+                    string file = GetCustomPresetsFilePath();
+                    string? dir = Path.GetDirectoryName(file);
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+                    string json = JsonSerializer.Serialize(presets.ToList(), new JsonSerializerOptions { WriteIndented = true });
+                    File.WriteAllText(file, json, Encoding.UTF8);
+                }
+                catch { }
+            }
+        }
+
+        public static (bool Success, string Message, CustomHandoverPreset? Saved, List<CustomHandoverPreset> All) UpsertCustomPreset(
+            string rawName,
+            string? rawDescription,
+            bool removePreviousProfiles,
+            IEnumerable<HandoverDomainCategory> selectedDomains,
+            IEnumerable<string> selectedArtifactIds,
+            HandoverExecutionOptions executionOptions,
+            string? existingId = null)
+        {
+            string cleanName = string.Concat((rawName ?? string.Empty).Trim().Where(ch => !char.IsControl(ch)));
+            if (cleanName.Length < 2 || cleanName.Length > 40)
+            {
+                return (false, "프리셋 이름은 제어 문자 없이 2~40자여야 합니다.", null, LoadCustomPresets());
+            }
+
+            string cleanDesc = string.Concat((rawDescription ?? string.Empty).Trim().Where(ch => !char.IsControl(ch)));
+            if (cleanDesc.Length > 120) cleanDesc = cleanDesc.Substring(0, 120);
+
+            var list = LoadCustomPresets();
+            var existing = !string.IsNullOrWhiteSpace(existingId)
+                ? list.FirstOrDefault(p => p.Id.Equals(existingId, StringComparison.OrdinalIgnoreCase))
+                : list.FirstOrDefault(p => p.Name.Equals(cleanName, StringComparison.OrdinalIgnoreCase));
+
+            var domainList = selectedDomains.Distinct().ToList();
+            var artifactList = selectedArtifactIds
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            if (existing != null)
+            {
+                existing.Name = cleanName;
+                existing.Description = cleanDesc;
+                existing.RemovePreviousProfiles = removePreviousProfiles;
+                existing.SelectedDomains = domainList;
+                existing.SelectedArtifactIds = artifactList;
+                existing.ExecutionOptions = (executionOptions ?? new HandoverExecutionOptions()).Clone();
+                existing.UpdatedAt = DateTime.Now;
+                SaveCustomPresets(list);
+                return (true, $"사용자 정의 프리셋 '{cleanName}'이(가) 업데이트되었습니다.", existing, LoadCustomPresets());
+            }
+
+            var created = new CustomHandoverPreset
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = cleanName,
+                Description = cleanDesc,
+                RemovePreviousProfiles = removePreviousProfiles,
+                SelectedDomains = domainList,
+                SelectedArtifactIds = artifactList,
+                ExecutionOptions = (executionOptions ?? new HandoverExecutionOptions()).Clone(),
+                CreatedAt = DateTime.Now,
+                UpdatedAt = DateTime.Now
+            };
+            list.Insert(0, created);
+            SaveCustomPresets(list);
+            return (true, $"사용자 정의 프리셋 '{cleanName}'이(가) 저장되었습니다.", created, LoadCustomPresets());
+        }
+
+        public static List<CustomHandoverPreset> DeleteCustomPreset(string presetId)
+        {
+            var list = LoadCustomPresets();
+            list.RemoveAll(p => p.Id.Equals(presetId, StringComparison.OrdinalIgnoreCase));
+            SaveCustomPresets(list);
+            return list;
+        }
+
+        public static CustomHandoverPreset? FindCustomPresetByName(string? nameOrId)
+        {
+            if (string.IsNullOrWhiteSpace(nameOrId)) return null;
+            string q = nameOrId.Trim();
+            return LoadCustomPresets().FirstOrDefault(p =>
+                p.Id.Equals(q, StringComparison.OrdinalIgnoreCase) ||
+                p.Name.Equals(q, StringComparison.OrdinalIgnoreCase));
+        }
+
         public static bool IsArtifactExcluded(DetectedSessionArtifact artifact, IReadOnlyCollection<HandoverExclusionRule> rules, out string reason)
         {
             reason = string.Empty;

@@ -747,23 +747,52 @@ namespace WinPurifyPro.Services
                 else if (path.EndsWith("/fresh-handover") || string.Equals(req.CommandType, "FreshHandover", StringComparison.OrdinalIgnoreCase))
                 {
                     string requestedPreset = req.PresetName ?? req.Preset ?? "PreviousUsersAndSessions";
-                    var preset = HandoverPresetMode.PreviousUsersAndSessions;
-                    if (string.Equals(requestedPreset, "SessionsOnly", StringComparison.OrdinalIgnoreCase))
-                        preset = HandoverPresetMode.SessionsOnly;
-                    else if (string.Equals(requestedPreset, "FullMachineReset", StringComparison.OrdinalIgnoreCase))
-                        preset = HandoverPresetMode.FullMachineReset;
+                    if (!Enum.TryParse<HandoverPresetMode>(requestedPreset, true, out var preset))
+                    {
+                        preset = HandoverPresetMode.PreviousUsersAndSessions;
+                    }
+
+                    var defaultOpts = FreshHandoverService.GetDefaultExecutionOptions(preset);
+                    bool terminateProcs = req.TerminateProcessesBeforePurge;
+                    bool scheduleReboot = req.SchedulePendingReboot;
+                    bool createSafepoint = req.CreateSafepoint ?? defaultOpts.CreateSafepoint;
+                    bool restartExplorer = req.RestartExplorerAfterReset ?? defaultOpts.RestartExplorer;
+                    bool includeWlan = req.IncludeWlanReset ?? defaultOpts.IncludeWlanReset;
+                    bool runQuickMaint = req.RunQuickMaintenance ?? defaultOpts.RunQuickMaintenance;
+                    bool skipAutostart = req.SkipAutostartWipe ?? defaultOpts.SkipAutostartWipe;
+
+                    bool hasCustomTargets =
+                        (req.CustomTargetArtifactIds != null && req.CustomTargetArtifactIds.Count > 0) ||
+                        (req.CustomTargetDomains != null && req.CustomTargetDomains.Count > 0) ||
+                        req.RemovePreviousProfiles.HasValue;
+
+                    string presetLabel = !string.IsNullOrWhiteSpace(req.CustomPresetName)
+                        ? $"Custom:{req.CustomPresetName}"
+                        : preset.ToString();
 
                     var profiles = await FreshHandoverService.ScanUserProfilesAsync(msg => LogOccurred?.Invoke(msg));
                     var artifacts = await FreshHandoverService.ScanSessionArtifactsAsync(profiles, msg => LogOccurred?.Invoke(msg));
-                    FreshHandoverService.ApplyHandoverPreset(profiles, artifacts, preset);
+                    if (hasCustomTargets)
+                    {
+                        FreshHandoverService.ApplyRemoteCustomTargets(
+                            profiles,
+                            artifacts,
+                            req.RemovePreviousProfiles ?? false,
+                            req.CustomTargetDomains,
+                            req.CustomTargetArtifactIds);
+                    }
+                    else
+                    {
+                        FreshHandoverService.ApplyHandoverPreset(profiles, artifacts, preset);
+                    }
 
                     if (req.DryRunOnly)
                     {
-                        var dryReport = FreshHandoverService.BuildDryRunReport(profiles, artifacts, preset.ToString());
+                        var dryReport = FreshHandoverService.BuildDryRunReport(profiles, artifacts, presetLabel);
                         sw.Stop();
                         response.Success = true;
                         response.Message = $"[사전 드라이런] 제거 예정 프로필 {dryReport.ProfilesToRemoveCount}개 · 세션 {dryReport.ArtifactsToPurgeCount}건 · 예외 {dryReport.ExcludedItemsCount}건 (예상 확보 {dryReport.FormattedEstimatedReclaim})";
-                        response.ExecutionDetails = $"Mode: DryRun, Preset: {preset}, DryRunPlanned: {dryReport.PlannedTargets.Count}, ProfilesPlanned: {dryReport.ProfilesToRemoveCount}, ArtifactsPlanned: {dryReport.ArtifactsToPurgeCount}, Excluded: {dryReport.ExcludedItemsCount}, LockedWarnings: {dryReport.LockedWarningCount}, EstimatedReclaim: {dryReport.FormattedEstimatedReclaim}";
+                        response.ExecutionDetails = $"Mode: DryRun, Preset: {presetLabel}, DryRunPlanned: {dryReport.PlannedTargets.Count}, ProfilesPlanned: {dryReport.ProfilesToRemoveCount}, ArtifactsPlanned: {dryReport.ArtifactsToPurgeCount}, Excluded: {dryReport.ExcludedItemsCount}, LockedWarnings: {dryReport.LockedWarningCount}, EstimatedReclaim: {dryReport.FormattedEstimatedReclaim}, WlanReset: {includeWlan}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     }
                     else
@@ -771,19 +800,21 @@ namespace WinPurifyPro.Services
                         var summary = await FreshHandoverService.ExecuteHandoverPurgeAsync(
                             profiles,
                             artifacts,
-                            terminateProcessesBeforePurge: req.TerminateProcessesBeforePurge,
-                            createSafepoint: true,
+                            terminateProcessesBeforePurge: terminateProcs,
+                            createSafepoint: createSafepoint,
                             logger: msg => LogOccurred?.Invoke(msg),
-                            schedulePendingReboot: req.SchedulePendingReboot,
-                            presetUsed: preset.ToString(),
-                            includeWlanReset: req.IncludeWlanReset,
-                            restartExplorerAfterOsReset: true,
-                            teardownRemoteAgent: false);
+                            schedulePendingReboot: scheduleReboot,
+                            presetUsed: presetLabel,
+                            includeWlanReset: includeWlan,
+                            restartExplorerAfterOsReset: restartExplorer,
+                            teardownRemoteAgent: false,
+                            runQuickMaintenance: runQuickMaint,
+                            skipAutostartWipe: skipAutostart);
 
                         sw.Stop();
                         response.Success = summary.IsCleanHandoverVerified || summary.HasPendingReboot;
                         response.Message = summary.SummaryMessage;
-                        response.ExecutionDetails = $"Preset: {preset}, PurgedProfiles: {summary.PurgedProfilesCount}, PurgedSessions: {summary.PurgedSessionsCount}, DryRunPlanned: {summary.DryRunPlannedCount}, PendingReboot: {summary.PendingRebootCount}, RemainingProfiles: {summary.RemainingPreviousProfiles}, RemainingSessions: {summary.RemainingActiveSessions}, Reclaimed: {summary.FormattedReclaimedSize}, WlanReset: {req.IncludeWlanReset}, Verified: {summary.IsCleanHandoverVerified}, Digest: {summary.VerificationDigest}";
+                        response.ExecutionDetails = $"Preset: {presetLabel}, PurgedProfiles: {summary.PurgedProfilesCount}, PurgedSessions: {summary.PurgedSessionsCount}, DryRunPlanned: {summary.DryRunPlannedCount}, PendingReboot: {summary.PendingRebootCount}, RemainingProfiles: {summary.RemainingPreviousProfiles}, RemainingSessions: {summary.RemainingActiveSessions}, Reclaimed: {summary.FormattedReclaimedSize}, WlanReset: {includeWlan}, ExplorerRestart: {restartExplorer}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}, Verified: {summary.IsCleanHandoverVerified}, Digest: {summary.VerificationDigest}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     }
                 }

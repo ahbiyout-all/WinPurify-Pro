@@ -7,7 +7,7 @@
         xmlns:vm="clr-namespace:WinPurifyPro.ViewModels"
         xmlns:conv="clr-namespace:WinPurifyPro.Converters"
         mc:Ignorable="d"
-        Title="WinPurify Pro Central Commander Console v4.75.4 (Fleet Management)"
+        Title="WinPurify Pro Central Commander Console v4.76.1 (Fleet Management)"
         Height="820" Width="1280"
         MinHeight="600" MinWidth="1050"
         WindowStartupLocation="CenterScreen"
@@ -449,7 +449,7 @@
                         <TextBlock Text="Standalone Fleet Console" FontSize="10" FontWeight="Bold" Foreground="#93C5FD" />
                     </Border>
                     <Border Background="#4C1D95" CornerRadius="4" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="v4.75.4" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE" />
+                        <TextBlock Text="v4.76.1" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE" />
                     </Border>
                 </StackPanel>
 
@@ -642,7 +642,11 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button Content="🧹 클린 인수인계 일괄 실행" Style="{StaticResource BatchActionPurgeBtn}" Command="{Binding BatchFreshHandoverCommand}" Margin="0,0,6,0" ToolTip="선택된 작업대 PC에 이전 사용자·세션·OS 환경 클린 인수인계를 원격 일괄 실행합니다." />
+                            <ComboBox ItemsSource="{Binding HandoverPresetList}" SelectedItem="{Binding SelectedHandoverPreset}" DisplayMemberPath="DisplayName"
+                                      Width="165" Height="28" Background="#0F172A" Foreground="#FB7185" BorderBrush="#E11D48" FontWeight="Bold" FontSize="11"
+                                      Style="{StaticResource CommanderComboBoxStyle}" ItemContainerStyle="{StaticResource CommanderComboBoxItemStyle}" Margin="0,0,6,0"
+                                      ToolTip="원격 클린 인수인계에 적용할 상황별/사용자 정의 프리셋 선택" />
+                            <Button Content="🧹 클린 인수인계 일괄 실행" Style="{StaticResource BatchActionPurgeBtn}" Command="{Binding BatchFreshHandoverCommand}" Margin="0,0,6,0" ToolTip="선택된 작업대 PC에 선택한 상황별 클린 인수인계 정책을 원격 일괄 실행합니다." />
                             <Button Content="⚡ 고속 유지보수 (Temp/DNS/휴지통)" Style="{StaticResource BatchActionCleanBtn}" Command="{Binding BatchQuickMaintenanceCommand}" Margin="0,0,6,0" />
                             <Button Content="🛡️ 복원 지점 일괄 생성" Style="{StaticResource BatchActionRestoreBtn}" Command="{Binding BatchRestorePointCommand}" Margin="0,0,6,0" />
                             <Button Content="↩ 세이프포인트 일괄 롤백 (완전 복원)" Style="{StaticResource BatchActionRollbackBtn}" Command="{Binding BatchRollbackCommand}" ToolTip="최적화 이전 세이프포인트로 원격 되돌리기" />

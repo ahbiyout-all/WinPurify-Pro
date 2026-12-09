@@ -312,8 +312,16 @@ namespace WinPurifyPro.Services
             string presetName = "PreviousUsersAndSessions",
             bool terminateProcesses = true,
             bool schedulePendingReboot = true,
-            bool includeWlanReset = false,
-            bool dryRunOnly = false) =>
+            bool? includeWlanReset = null,
+            bool dryRunOnly = false,
+            bool? restartExplorerAfterReset = null,
+            bool? createSafepoint = null,
+            bool? removePreviousProfiles = null,
+            string? customPresetName = null,
+            List<string>? customTargetDomains = null,
+            List<string>? customTargetArtifactIds = null,
+            bool? runQuickMaintenance = null,
+            bool? skipAutostartWipe = null) =>
             ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/fresh-handover", new BatchCommandRequest
             {
                 CommandType = "FreshHandover",
@@ -322,7 +330,15 @@ namespace WinPurifyPro.Services
                 TerminateProcessesBeforePurge = terminateProcesses,
                 SchedulePendingReboot = schedulePendingReboot,
                 IncludeWlanReset = includeWlanReset,
-                DryRunOnly = dryRunOnly
+                DryRunOnly = dryRunOnly,
+                RestartExplorerAfterReset = restartExplorerAfterReset,
+                CreateSafepoint = createSafepoint,
+                RemovePreviousProfiles = removePreviousProfiles,
+                CustomPresetName = customPresetName,
+                CustomTargetDomains = customTargetDomains,
+                CustomTargetArtifactIds = customTargetArtifactIds,
+                RunQuickMaintenance = runQuickMaintenance,
+                SkipAutostartWipe = skipAutostartWipe
             }));
 
         private async Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> ExecuteBatchFanOutAsync(
@@ -349,7 +365,7 @@ namespace WinPurifyPro.Services
             string? accountPreset = "workplace",
             bool terminateProcesses = true,
             string? browserTarget = "all",
-            bool includeWlanReset = false)
+            bool? includeWlanReset = null)
         {
             string safeCmd = (commandType ?? string.Empty).Trim();
             string path = safeCmd.ToLowerInvariant() switch

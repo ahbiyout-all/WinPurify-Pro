@@ -18,15 +18,21 @@ import {
   X
 } from 'lucide-react';
 import {
+  CustomHandoverPreset,
   DetectedSessionArtifact,
   DetectedUserProfile,
+  HANDOVER_PRESET_CATALOG,
   HandoverDryRunReport,
   HandoverExclusionRule,
+  HandoverExecutionOptions,
   HandoverPresetMode,
   HandoverProgressState,
   HandoverScanPhase,
   HandoverVerificationSummary,
-  formatBytesReadable
+  formatBytesReadable,
+  getPresetDefaultExecutionOptions,
+  getPresetMeta,
+  normalizeHandoverExecutionOptions
 } from '../handoverData';
 
 export type ThemeId = 'dark' | 'gray' | 'white' | 'beige';
@@ -36,6 +42,9 @@ interface HandoverWorkspaceProps {
   phase: HandoverScanPhase;
   statusBanner: string;
   preset: HandoverPresetMode;
+  activeCustomPresetId: string | null;
+  customPresets: CustomHandoverPreset[];
+  executionOptions: HandoverExecutionOptions;
   profiles: DetectedUserProfile[];
   artifacts: DetectedSessionArtifact[];
   exclusions: HandoverExclusionRule[];
@@ -46,24 +55,22 @@ interface HandoverWorkspaceProps {
   showDetailTooltips?: boolean;
   onRescan: () => void;
   onApplyPreset: (preset: HandoverPresetMode) => void;
+  onChangeExecutionOptions: (next: HandoverExecutionOptions) => void;
+  onSaveCustomPreset: (name: string, description: string) => { success: boolean; message: string };
+  onApplyCustomPreset: (presetId: string) => void;
+  onDeleteCustomPreset: (presetId: string) => void;
   onToggleProfile: (sid: string) => void;
   onToggleArtifact: (artifactId: string) => void;
   onSelectAllFiltered: (artifactIds: string[]) => void;
   onDeselectAllFiltered: (artifactIds: string[]) => void;
   onSaveExclusions: (rules: HandoverExclusionRule[]) => void;
   onExportReport: (format: 'html' | 'json') => void;
+  onOpenReporter: () => void;
   onTriggerReboot: () => void;
   onOpenAccountWizard: () => void;
   onOpenConfirmModal: () => void;
   onCloseConfirmModal: () => void;
-  onExecutePurge: (opts: {
-    terminateProcesses: boolean;
-    createSafepoint: boolean;
-    schedulePendingReboot: boolean;
-    includeWlanReset: boolean;
-    restartExplorer: boolean;
-    teardownRemoteAgent: boolean;
-  }) => void;
+  onExecutePurge: (opts: HandoverExecutionOptions) => void;
   onDeployToLanFleet: () => void;
 }
 
@@ -72,6 +79,9 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   phase,
   statusBanner,
   preset,
+  activeCustomPresetId,
+  customPresets,
+  executionOptions,
   profiles,
   artifacts,
   exclusions,
@@ -82,12 +92,17 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   showDetailTooltips = false,
   onRescan,
   onApplyPreset,
+  onChangeExecutionOptions,
+  onSaveCustomPreset,
+  onApplyCustomPreset,
+  onDeleteCustomPreset,
   onToggleProfile,
   onToggleArtifact,
   onSelectAllFiltered,
   onDeselectAllFiltered,
   onSaveExclusions,
   onExportReport,
+  onOpenReporter,
   onTriggerReboot,
   onOpenAccountWizard,
   onOpenConfirmModal,
@@ -99,37 +114,21 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   const [domainFilter, setDomainFilter] = useState<
     'all' | 'BrowserSession' | 'AppSession' | 'CredentialAndNetwork' | 'OsEnvironment' | 'PersonalFolder'
   >('all');
-  const [terminateProcesses, setTerminateProcesses] = useState(true);
-  const [createSafepoint, setCreateSafepoint] = useState(true);
-  const [schedulePendingReboot, setSchedulePendingReboot] = useState(true);
-  const [includeWlanReset, setIncludeWlanReset] = useState(true);
-  const [restartExplorer, setRestartExplorer] = useState(true);
-  const [teardownRemoteAgent, setTeardownRemoteAgent] = useState(true);
   const [dryRunTab, setDryRunTab] = useState<'targets' | 'excluded'>('targets');
-  const confirmSnapshotRef = useRef<{
-    terminateProcesses: boolean;
-    createSafepoint: boolean;
-    schedulePendingReboot: boolean;
-    includeWlanReset: boolean;
-    restartExplorer: boolean;
-    teardownRemoteAgent: boolean;
-  } | null>(null);
+  const [isCustomPresetOpen, setIsCustomPresetOpen] = useState(false);
+  const [customPresetName, setCustomPresetName] = useState('');
+  const [customPresetDesc, setCustomPresetDesc] = useState('');
+  const [customPresetFeedback, setCustomPresetFeedback] = useState<string | null>(null);
+  const confirmSnapshotRef = useRef<HandoverExecutionOptions | null>(null);
   const wasConfirmOpenRef = useRef(false);
 
   useEffect(() => {
     if (isConfirmModalOpen && !wasConfirmOpenRef.current) {
-      confirmSnapshotRef.current = {
-        terminateProcesses,
-        createSafepoint,
-        schedulePendingReboot,
-        includeWlanReset,
-        restartExplorer,
-        teardownRemoteAgent
-      };
+      confirmSnapshotRef.current = { ...executionOptions };
       setDryRunTab('targets');
     }
     wasConfirmOpenRef.current = isConfirmModalOpen;
-  }, [isConfirmModalOpen, terminateProcesses, createSafepoint, schedulePendingReboot, includeWlanReset, restartExplorer, teardownRemoteAgent]);
+  }, [isConfirmModalOpen, executionOptions]);
   const [inspectedArtifactId, setInspectedArtifactId] = useState<string | null>(null);
   const [isExclusionModalOpen, setIsExclusionModalOpen] = useState(false);
   const [newExPath, setNewExPath] = useState('');
@@ -496,6 +495,14 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
+                onClick={onOpenReporter}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>결과 리포터</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onExportReport('html')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold whitespace-nowrap cursor-pointer ${tokens.btnSecondary}`}
               >
@@ -622,70 +629,199 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Preset Policy Tabs + Search */}
-      <div className={`border rounded-lg p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${tokens.surface}`}>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              {
-                id: 'PreviousUsersAndSessions',
-                label: '이전 사용자 + 모든 로그인 (권장)',
-                desc: '이전 사용자 계정 전체와 Chrome/Edge/Whale/Firefox/메신저/오피스 로그인 세션 및 자격 증명을 모두 선택합니다.'
-              },
-              {
-                id: 'SessionsOnly',
-                label: '로그인·자격증명만 로그아웃',
-                desc: 'Windows 계정은 보존하고 모든 브라우저·앱 로그인 토큰 및 자격 증명만 일괄 로그아웃합니다.'
-              },
-              {
-                id: 'FullMachineReset',
-                label: '현재 계정 개인폴더 포함 전체',
-                desc: '현재 계정의 바탕화면·문서·다운로드 개인 폴더까지 포함해 새 PC 수준으로 완전 초기화합니다.'
-              }
-            ] as const
-          ).map(item => {
-            const active = preset === item.id;
+      {/* Situational Preset Policy Matrix, Custom Presets & Search */}
+      <div className={`border rounded-lg p-3.5 space-y-3 ${tokens.surface}`}>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="text-xs">
+            <span className="font-semibold">상황별 클린 인수인계 정책</span>
+            <span className={`mx-2 ${tokens.muted}`}>·</span>
+            <span className={tokens.muted}>
+              {activeCustomPresetId
+                ? `활성: 사용자 정의 '${customPresets.find(p => p.id === activeCustomPresetId)?.name ?? ''}'`
+                : `활성: ${getPresetMeta(preset).title}`}
+            </span>
+            <span className={`mx-2 ${tokens.muted}`}>·</span>
+            <span className={`font-mono text-[11px] ${tokens.secondary}`}>
+              Wi-Fi {executionOptions.includeWlanReset ? '소거' : '유지'} · Explorer{' '}
+              {executionOptions.restartExplorer ? '재시작' : '유지'} · Startup{' '}
+              {executionOptions.skipAutostartWipe ? '보존' : '정리'} · Temp/휴지통{' '}
+              {executionOptions.runQuickMaintenance ? '정리' : '생략'} · 원격서비스{' '}
+              {executionOptions.teardownRemoteAgent ? '철수' : '유지'} · 세이프포인트{' '}
+              {executionOptions.createSafepoint ? 'ON' : 'OFF'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setIsCustomPresetOpen(prev => !prev);
+                setCustomPresetFeedback(null);
+              }}
+              className={`px-2.5 py-1.5 rounded-md border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition ${
+                isCustomPresetOpen
+                  ? isLight
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-700 text-white border-slate-600'
+                  : tokens.btnSecondary
+              }`}
+            >
+              사용자 정의 프리셋 ({customPresets.length})
+            </button>
+            <div className="relative w-full sm:w-64">
+              <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${tokens.muted}`} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="브라우저, AI/개발도구, 앱, 경로 검색..."
+                className={`w-full pl-8 pr-3 py-1.5 rounded-md border text-xs focus:outline-none ${tokens.input}`}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 8 Built-in Situational Presets (Single-Level 4-Col Grid) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          {HANDOVER_PRESET_CATALOG.map(item => {
+            const active = !activeCustomPresetId && preset === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
                 disabled={isBusy}
                 onClick={() => onApplyPreset(item.id)}
-                title={showDetailTooltips ? item.desc : undefined}
+                title={showDetailTooltips ? item.summary : undefined}
                 onMouseEnter={e =>
                   showRowTooltip(e, {
-                    title: item.label,
-                    badge: active ? '적용됨' : '인수인계 정책',
-                    description: item.desc,
-                    metaLeft: `모드: ${item.id}`,
-                    metaRight: '클릭하여 일괄 선택'
+                    title: item.title,
+                    badge: active ? '활성 정책' : item.situationTag,
+                    description: item.summary,
+                    metaLeft: `${item.removePreviousProfiles ? '이전 계정 제거' : '계정 유지 · 세션만 정리'} · Startup ${item.defaultOptions.skipAutostartWipe ? '보존' : '초기화'}`,
+                    metaRight: `Wi-Fi ${item.defaultOptions.includeWlanReset ? '소거' : '유지'} · Temp ${item.defaultOptions.runQuickMaintenance ? '정리' : '유지'} · 원격 ${item.defaultOptions.teardownRemoteAgent ? '철수' : '유지'}`
                   })
                 }
                 onMouseLeave={hideRowTooltip}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold border whitespace-nowrap transition cursor-pointer disabled:opacity-50 ${
+                className={`text-left px-3 py-2 rounded-md border transition cursor-pointer disabled:opacity-50 ${
                   active
                     ? isLight
                       ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-sky-600 text-white border-sky-500'
-                    : tokens.btnSecondary
+                      : 'bg-sky-950/60 text-sky-100 border-sky-500'
+                    : `${tokens.surfaceSub} ${tokens.rowHover}`
                 }`}
               >
-                {item.label}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold truncate">{item.shortLabel}</span>
+                  <span className={`text-[10px] font-mono shrink-0 ${active ? 'opacity-90' : tokens.muted}`}>
+                    {item.situationTag}
+                  </span>
+                </div>
+                <div className={`text-[10.5px] mt-0.5 truncate ${active ? 'opacity-85' : tokens.muted}`}>
+                  {item.removePreviousProfiles ? '프로필 제거' : '계정 유지'} ·{' '}
+                  {item.defaultOptions.includeWlanReset ? 'Wi-Fi 소거' : 'Wi-Fi 보존'} ·{' '}
+                  {item.defaultOptions.teardownRemoteAgent
+                    ? '원격 철수'
+                    : item.defaultOptions.runQuickMaintenance
+                      ? 'Temp·휴지통 정리'
+                      : '에이전트 유지'}
+                </div>
               </button>
             );
           })}
         </div>
 
-        <div className="relative w-full md:w-72">
-          <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${tokens.muted}`} />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            placeholder="브라우저, AI/개발도구, 앱, 경로 검색..."
-            className={`w-full pl-8 pr-3 py-1.5 rounded-md border text-xs focus:outline-none ${tokens.input}`}
-          />
-        </div>
+        {/* Collapsible Custom Preset Manager */}
+        {isCustomPresetOpen && (
+          <div className={`border-t pt-3 space-y-2.5 ${tokens.rowBorder}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={customPresetName}
+                onChange={e => setCustomPresetName(e.target.value)}
+                placeholder="새 프리셋 이름 (예: 사내 노트북 반납용)"
+                className={`flex-1 min-w-[180px] px-2.5 py-1.5 rounded-md border text-xs focus:outline-none ${tokens.input}`}
+              />
+              <input
+                type="text"
+                value={customPresetDesc}
+                onChange={e => setCustomPresetDesc(e.target.value)}
+                placeholder="설명 (선택: Wi-Fi 보존, 개발툴 포함 등)"
+                className={`flex-1 min-w-[200px] px-2.5 py-1.5 rounded-md border text-xs focus:outline-none ${tokens.input}`}
+              />
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  const res = onSaveCustomPreset(customPresetName, customPresetDesc);
+                  setCustomPresetFeedback(res.message);
+                  if (res.success) {
+                    setCustomPresetName('');
+                    setCustomPresetDesc('');
+                  }
+                }}
+                className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                현재 선택 + 안전옵션 저장
+              </button>
+              {customPresetFeedback && (
+                <span className={`text-[11px] font-medium ${tokens.accentBlue}`}>{customPresetFeedback}</span>
+              )}
+            </div>
+
+            {customPresets.length === 0 ? (
+              <div className={`text-[11px] ${tokens.muted}`}>
+                저장된 사용자 정의 프리셋이 없습니다. 위 목록에서 대상과 안전 옵션을 조합한 뒤 이름을 입력해 저장하세요.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {customPresets.map(cp => {
+                  const isActiveCustom = activeCustomPresetId === cp.id;
+                  return (
+                    <div
+                      key={cp.id}
+                      className={`px-3 py-2 rounded-md border flex items-center justify-between gap-2 text-xs ${
+                        isActiveCustom
+                          ? isLight
+                            ? 'border-slate-900 bg-slate-100'
+                            : 'border-sky-500 bg-sky-950/35'
+                          : tokens.surfaceSub
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold truncate">{cp.name}</div>
+                        <div className={`text-[10.5px] font-mono truncate ${tokens.muted}`}>
+                          {cp.removePreviousProfiles ? '프로필 제거' : '계정 유지'} · {cp.selectedArtifactIds.length}영역 · Wi-Fi{' '}
+                          {cp.executionOptions.includeWlanReset ? '소거' : '유지'} · Temp{' '}
+                          {cp.executionOptions.runQuickMaintenance ? '정리' : '생략'} · 원격{' '}
+                          {cp.executionOptions.teardownRemoteAgent ? '철수' : '유지'}
+                          {cp.description ? ` · ${cp.description}` : ''}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => onApplyCustomPreset(cp.id)}
+                          className={`px-2 py-1 rounded border text-[11px] font-semibold whitespace-nowrap cursor-pointer ${tokens.btnSecondary}`}
+                        >
+                          적용
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => onDeleteCustomPreset(cp.id)}
+                          className={`px-2 py-1 rounded border text-[11px] font-semibold whitespace-nowrap cursor-pointer ${tokens.accentRed} ${tokens.rowBorder}`}
+                        >
+                          삭제
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Main Discovery Data Grid: 12-Col Bento Split (5 : 7) */}
@@ -1117,8 +1253,8 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={terminateProcesses}
-                  onChange={e => setTerminateProcesses(e.target.checked)}
+                  checked={executionOptions.terminateProcesses}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, terminateProcesses: e.target.checked })}
                   className="w-3.5 h-3.5 rounded accent-rose-600"
                 />
                 <span>잠금 프로세스 선종료 (Chrome, Edge, Cursor, VS Code, 카카오톡, Office 프로세스 종료)</span>
@@ -1126,8 +1262,8 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={createSafepoint}
-                  onChange={e => setCreateSafepoint(e.target.checked)}
+                  checked={executionOptions.createSafepoint}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, createSafepoint: e.target.checked })}
                   className="w-3.5 h-3.5 rounded accent-sky-600"
                 />
                 <span>실행 직전 Live Safepoint 레지스트리 스냅샷 자동 백업 (권장)</span>
@@ -1135,8 +1271,8 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={schedulePendingReboot}
-                  onChange={e => setSchedulePendingReboot(e.target.checked)}
+                  checked={executionOptions.schedulePendingReboot}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, schedulePendingReboot: e.target.checked })}
                   className="w-3.5 h-3.5 rounded accent-amber-600"
                 />
                 <span>사용 중인 잠금 파일이 남으면 재부팅 시 자동 삭제 예약 (PendingFileRenameOperations)</span>
@@ -1144,17 +1280,17 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={includeWlanReset}
-                  onChange={e => setIncludeWlanReset(e.target.checked)}
+                  checked={executionOptions.includeWlanReset}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, includeWlanReset: e.target.checked })}
                   className="w-3.5 h-3.5 rounded accent-sky-600"
                 />
-                <span>저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증까지 함께 소거 (원격 작업 중에는 해제 권장)</span>
+                <span>저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증까지 함께 소거 (공용·교육장/원격 작업 시 해제 권장)</span>
               </label>
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={restartExplorer}
-                  onChange={e => setRestartExplorer(e.target.checked)}
+                  checked={executionOptions.restartExplorer}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, restartExplorer: e.target.checked })}
                   className="w-3.5 h-3.5 rounded accent-sky-600"
                 />
                 <span>OS 환경 초기화 후 explorer.exe 안전 재시작 (작업표시줄·시작메뉴 캐시 즉시 반영)</span>
@@ -1162,11 +1298,29 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
                   type="checkbox"
-                  checked={teardownRemoteAgent}
-                  onChange={e => setTeardownRemoteAgent(e.target.checked)}
+                  checked={executionOptions.teardownRemoteAgent}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, teardownRemoteAgent: e.target.checked })}
                   className="w-3.5 h-3.5 rounded accent-emerald-600"
                 />
                 <span>인수인계 완료 후 벤치 원격 에이전트·서비스(WinPurifyAgentService)·방화벽 포트(9874/9871) 자동 정리</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={executionOptions.runQuickMaintenance}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, runQuickMaintenance: e.target.checked })}
+                  className="w-3.5 h-3.5 rounded accent-sky-600"
+                />
+                <span>초기화 완료 후 휴지통 비우기 · DNS 캐시 플러시 · Temp 임시 파일 고속 정리 (출고·매각·공용 리셋 권장)</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={executionOptions.skipAutostartWipe}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, skipAutostartWipe: e.target.checked })}
+                  className="w-3.5 h-3.5 rounded accent-emerald-600"
+                />
+                <span>공용 Startup/Run 자동실행 프로그램 보존 (키오스크·교육장 고정 프로그램 유지)</span>
               </label>
             </div>
 
@@ -1179,28 +1333,25 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setTerminateProcesses(true);
-                    setCreateSafepoint(true);
-                    setSchedulePendingReboot(true);
-                    setIncludeWlanReset(true);
-                    setRestartExplorer(true);
-                    setTeardownRemoteAgent(true);
+                    const activeCustom = activeCustomPresetId
+                      ? customPresets.find(p => p.id === activeCustomPresetId)
+                      : undefined;
+                    onChangeExecutionOptions(
+                      activeCustom
+                        ? normalizeHandoverExecutionOptions(activeCustom.executionOptions)
+                        : getPresetDefaultExecutionOptions(preset)
+                    );
                   }}
                   className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
                 >
-                  기본값 복원
+                  정책 기본값 복원
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     const snap = confirmSnapshotRef.current;
                     if (snap) {
-                      setTerminateProcesses(snap.terminateProcesses);
-                      setCreateSafepoint(snap.createSafepoint);
-                      setSchedulePendingReboot(snap.schedulePendingReboot);
-                      setIncludeWlanReset(snap.includeWlanReset);
-                      setRestartExplorer(snap.restartExplorer);
-                      setTeardownRemoteAgent(snap.teardownRemoteAgent);
+                      onChangeExecutionOptions(snap);
                     }
                     onCloseConfirmModal();
                   }}
@@ -1210,7 +1361,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onExecutePurge({ terminateProcesses, createSafepoint, schedulePendingReboot, includeWlanReset, restartExplorer, teardownRemoteAgent })}
+                  onClick={() => onExecutePurge(executionOptions)}
                   className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer"
                 >
                   세이프포인트 백업 후 초기화 실행

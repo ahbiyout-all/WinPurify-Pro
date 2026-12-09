@@ -1,17 +1,17 @@
 # 🩺 WinPurify Pro - 50개 정선 모듈 정밀 진단 및 위약 정비 보고서
 # (Curated 50-Module Precision Diagnostics & Audit Report)
 
-> **진단 일자**: 2026-12-07  
-> **진단 버전**: `v4.75.1`  
-> **진단 대상**: WinPurify Pro 코어 엔진, `modules.manifest.json` (`schemaVersion: 3.0`), `CustomModuleService.cs`, `FreshHandoverService.cs`, `src/modulesData.ts`, `PurifyEngineCore.dll`, `index.tsx`, `MainWindow.xaml`  
-> **총 진단 모듈**: **50개 정선 모듈 (기존 144개 중 실효성 없는 위약·중복 트윅 94종 제거) + 사용자 동적 JSON 모듈 + Clean Handover 다중 프로필 엔진**  
+> **진단 일자**: 2026-12-09  
+> **진단 버전**: `v4.76.1`  
+> **진단 대상**: WinPurify Pro 코어 엔진, `modules.manifest.json` (`schemaVersion: 3.0`), `CustomModuleService.cs`, `FreshHandoverService.cs`, `ResultsReporterService.cs`, `src/modulesData.ts`, `PurifyEngineCore.dll`, `index.tsx`, `MainWindow.xaml`  
+> **총 진단 모듈**: **50개 정선 모듈 (기존 144개 중 실효성 없는 위약·중복 트윅 94종 제거) + 사용자 동적 JSON 모듈 + Clean Handover 다중 프로필 엔진 + 통합 결과 리포터**  
 > **개발 및 보안 총괄**: WinPurify Pro (총괄 아키텍트: AhBiYout)  
 
 ---
 
 ## 📌 1. 진단 개요 및 아키텍처 총평 (Executive Summary)
 
-WinPurify Pro(`v4.75.1`)는 소규모 작업실·PC 수리점·다수 PC 인수인계 실무 환경을 대상으로 객관적 실효성 점검을 거쳐, 기존 144개 모듈 중 효과가 없거나 Windows OS 안정성을 해치는 **위약(Placebo) 트윅 94종(RAM 압축·Standby List 강제 비우기·커널 게이밍 부스트·레지스트리 조각모음 등)을 과감히 폐기**하고 **총 8대 카테고리, 50개 정선 모듈**로 슬림화했습니다.
+WinPurify Pro(`v4.76.1`)는 소규모 작업실·PC 수리점·다수 PC 인수인계 실무 환경을 대상으로 객관적 실효성 점검을 거쳐, 기존 144개 모듈 중 효과가 없거나 Windows OS 안정성을 해치는 **위약(Placebo) 트윅 94종(RAM 압축·Standby List 강제 비우기·커널 게이밍 부스트·레지스트리 조각모음 등)을 과감히 폐기**하고 **총 8대 카테고리, 50개 정선 모듈**로 슬림화했습니다.
 
 본 정밀 진단은 각 모듈의 **고유 식별자(ID) 정합성, 카테고리 분류 타당성, 위험도(Safe / Deep / Risky) 지정의 안전성, 4계층(Native C++ / Fast CLI / PowerShell Sandbox / Fallback) 실행 파이프라인의 안전장치, C# WPF 백엔드와 웹 대시보드 간의 100% 동기화 상태**를 종합 검증하였습니다.
 
@@ -55,12 +55,12 @@ WinPurify Pro(`v4.75.1`)는 소규모 작업실·PC 수리점·다수 PC 인수�
 
 ---
 
-## 🛠️ 4. Clean Handover 통합 정합성 검증 내역 (`v4.71.4` ~ `v4.75.1`)
+## 🛠️ 4. Clean Handover 통합 정합성 검증 내역 (`v4.71.4` ~ `v4.76.1`)
 
 1. **단일 진실 원천(`modules.manifest.json` v3.0) & 기본 전체 해제**:
    - C# 백엔드(`CustomModuleService.cs`), TypeScript 프론트엔드(`src/modulesData.ts`) 및 `dev-server.js`/`build.bat`/`build.ps1`가 모두 `modules.manifest.json` 50개 정선 카탈로그를 일관 참조하며, 앱 기동 시 전 모듈(`isSelected: false`)·인수인계·계정정화·원격 노드 기본 해제 정책을 유지합니다.
-2. **Clean Handover 안전 가드 강화 (`FreshHandoverService.cs`)**:
-   - Chrome/Edge/Whale/Brave/Firefox 다중 프로필, `os-shortcuts-cleanup`(`SHChangeNotify`), `OsEnvironment` 및 `IncludeWlanReset`에 더해 **`v4.75.0`에서 OneDrive KFM 리디렉션 보호, NTFS ReparsePoint 차단, OEM 유틸리티 자동실행 화이트리스트 보존, `RestartExplorerSafely` 무한루프 차단, `TeardownBenchRemoteAgent` 자동 철수**를 추가했습니다.
+2. **Clean Handover 안전 가드 강화 & 통합 결과 리포터 (`FreshHandoverService.cs`, `ResultsReporterService.cs`)**:
+   - Chrome/Edge/Whale/Brave/Firefox 다중 프로필, `os-shortcuts-cleanup`(`SHChangeNotify`), `OsEnvironment`, 8종 상황별 프리셋, 8대 안전/후처리 실행 옵션 및 `ResultsReporterService`(GUI·CLI·원격 실행 자동 기록 및 HTML/CSV/JSON/Markdown 내보내기)에 더해 **`v4.75.0`에서 OneDrive KFM 리디렉션 보호, NTFS ReparsePoint 차단, OEM 유틸리티 자동실행 화이트리스트 보존, `RestartExplorerSafely` 무한루프 차단, `TeardownBenchRemoteAgent` 자동 철수**를 완비했습니다.
 3. **조건부 상세 툴팁, 모달 스냅샷 복원 & Fail-Closed 검증**:
    - 전역 `IsDetailTooltipEnabled` / `showDetailTooltips`(기본값 `false`), 전 모달 스냅샷 복원 및 `기본값 복원`, 비동기 `try/catch/finally` 복구 가드, `LiveSafepointService` 35초 타임아웃 보호 및 `GitHubUpdateService` Fail-closed SHA-256 검증을 완비했습니다.
 
@@ -68,4 +68,4 @@ WinPurify Pro(`v4.75.1`)는 소규모 작업실·PC 수리점·다수 PC 인수�
 
 ## 🏁 5. 종합 결론
 
-WinPurify Pro(`v4.75.1`)의 **8개 카테고리 50개 정선 모듈** 및 **Clean Handover 다중 사용자·다중 브라우저·OS 환경 초기화 엔진**은 통합 WPF (`WinPurifyPro.exe`), Native C++ DLL (`PurifyEngineCore.dll`), `dev-server.js` 및 React 대시보드 전반에서 위약 트윅 없이 100% 일관된 실효성과 안전 가드를 갖추고 동작합니다.
+WinPurify Pro(`v4.76.1`)의 **8개 카테고리 50개 정선 모듈** 및 **Clean Handover 다중 사용자·다중 브라우저·OS 환경 초기화 · 통합 결과 리포터 엔진**은 통합 WPF (`WinPurifyPro.exe`), Native C++ DLL (`PurifyEngineCore.dll`), `dev-server.js` 및 React 대시보드 전반에서 위약 트윅 없이 100% 일관된 실효성과 안전 가드를 갖추고 동작합니다.

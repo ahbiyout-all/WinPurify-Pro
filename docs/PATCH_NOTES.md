@@ -2,6 +2,126 @@
 
 ---
 
+## 📌 [v4.76.1] - 2026-12-09 (🔍 심층 자아성찰 감사 · 리포터/모달/헤드리스 오류 수정 · docs/버전 전수 동기화)
+
+### 🐛 1. React 웹 대시보드 & 통합 리포터 UI/로직 결함 수정
+- **`HandoverFleetModal.tsx` Hook 호출 순서 교정**:
+  - 조건부 조기 반환(`if (!isOpen) return null;`) 아래에 위치해 있던 `resolvedPolicyLabel = useMemo(...)`를 조건문 이전으로 끌어올려 모달 열기/닫기 전환 시 Hook 순서 불일치 크래시 위험을 해소했습니다.
+- **`ResultsReporterModal.tsx` 상태 판정·라이트 테마 가독성·부가 정보 렌더링 보강**:
+  - 경고/예약 없이 실패 항목만 존재하는 경우 상태 배지가 정상 판정되던 문제를 `일부 실패 (N건)` 붉은 배지로 교정했습니다.
+  - `white` / `beige` 라이트 테마 전용 고대비 배지·패널 색상 토큰(`isLight`)을 적용하고, `lastAppliedInitialIdRef` / `wasOpenRef` 기반 선택 동기화로 모달 오픈 시 의도한 리포트가 안정적으로 선택되도록 보완했습니다.
+  - 우측 상세 패널에 `pendingRebootPaths`(재부팅 예약 경로 목록)와 `actionableNotes`(후속 권고 안내) 섹션을 추가했습니다.
+- **`index.tsx` 비동기 클로저 스냅샷 고정 & 실데이터 기반 실행 통계 모달 (`showTelemetryModal`)**:
+  - `handleOptimize` 실행 중 선택 상태 변경에 따른 데이터 불일치를 막기 위해 시작 시점 스냅샷(`capturedMods`, `capturedReclaimableBytes`, `capturedScope`)을 캡처하도록 수정했습니다.
+  - `showTelemetryModal`의 정적 플레이스홀더 수치를 제거하고, 실제 `executionReports` 누적 이력에서 실시간 집계한 실행 횟수·총 회수 용량·평균 완료율과 Recharts 최근 실행 추이 차트(미실행 시 `0` 및 빈 상태 안내 표시)로 대체했습니다.
+
+### ⚙️ 2. 복합 상태 분류 · WPF 리포터 필터 동기화 · 무인 CLI 자동 기록
+- **복합 상태 판별 우선순위 정규화 (`Models/ReporterModels.cs`, `src/reporterData.ts`)**:
+  - `"연결 파일 소거 완료 (Wi-Fi 보존)"`, `"OS 활동기록·알림 초기화 (Startup 보존)"`처럼 성공과 보존 키워드가 혼재된 문자열이 보존/제외로 오분류되지 않도록 **주의·실패 → 성공·완료 → 보존·제외** 순의 엄격한 우선순위 판별식을 적용했습니다.
+- **WPF 리포터 필터 동기화 및 동적 배지 (`ViewModels/MainViewModel.Reporter.cs`, `MainWindow.xaml`)**:
+  - 유형 필터(`ReporterCategoryFilter`) 전환 시 선택된 리포트가 필터에서 제외되면 목록 첫 항목이 자동 선택되도록 보완하고, XAML 필터 버튼 활성 하이라이트(`DataTrigger`) 및 우측 상세 상태 배지 색상(`IsFullyVerified` / `IsSnapshotOnly` / 경고) 동적 바인딩을 적용했습니다.
+- **무인 CLI & 예약 실행 결과 리포터 영구 기록 (`Services/FreshHandoverService.cs`, `Services/AutoSchedulerService.cs`)**:
+  - `--handover-auto` / `--zero-trace`(`ExecuteHeadlessHandoverAsync`) 및 `--schedule-run` / `--silent`(`ExecuteHeadlessMaintenanceAsync`) 실행 시에도 소요 시간(`Stopwatch`)과 처리 항목·SHA-256 검증 다이제스트를 `ResultsReporterService.AddAndSaveReport`로 자동 저장합니다.
+
+### 📚 3. `docs/` 전수 현행화 & 전 프로젝트 버전 완전 동기화
+- `PATCH_NOTES.md`, `WorkLog.md`, `README.md`, `DOCUMENTATION_INDEX.md`, `CLI_AUTOMATION_GUIDE.md`, `WPF_MVVM_ARCHITECTURE_GUIDE.md`, `REMOTE_COMMANDER_SPEC.md`, `SECURITY_AUDIT_REPORT.md` 및 기술 명세·블로그 홍보·GitHub Actions 워크플로 기본 태그까지 `v4.76.1`로 일괄 동기화하고 `node sync-version.js`로 전 바이너리/매니페스트 정합성을 검증했습니다.
+
+---
+
+## 📌 [v4.76.0] - 2026-12-09 (📊 통합 실행 결과 리포터 · 이력 관리 · 다중 포맷 감사 내보내기)
+
+### 📊 1. 통합 실행 결과 리포터 (Results Reporter) 서비스 및 영구 이력 구축
+- **C# WPF 백엔드 (`Models/ReporterModels.cs`, `Services/ResultsReporterService.cs`, `ViewModels/MainViewModel.Reporter.cs`)**:
+  - **클린 인수인계(`Handover`)**, **50개 정선 모듈 최적화(`Optimization`)**, **고속 유지보수(`QuickMaintenance`)**, **LAN 원격 일괄 실행(`FleetHandover`)** 완료 시 실제 처리 건수·소요 시간(`ms`)·회수 용량·3단계 엔진 추적(`Native C++ → Fast CLI → PS Sandbox`)·Safepoint ID·SHA-256 검증 다이제스트·실패 진단·재부팅 예약 목록을 `execution_reports_history.json`(최대 50건)에 자동 누적 저장합니다.
+  - 실행 전에도 현재 선택된 인수인계 대상 또는 정화 모듈 현황을 즉시 점검 문서로 남길 수 있는 **현재 상태 스냅샷 생성(`CreateCurrentSnapshotReportCommand`)**을 추가했습니다.
+- **React + Tailwind 웹 대시보드 (`src/reporterData.ts`, `src/components/ResultsReporterModal.tsx`, `index.tsx`, `HandoverWorkspace.tsx`, `HandoverFleetModal.tsx`)**:
+  - 기존 정적 건강 리포트 모달을 `localStorage`(`winpurify_execution_reports_v1`) 기반의 실시간 실행 이력 리포터로 전면 교체하고, 선택된 리포트의 실제 항목 데이터 기반 Recharts 분류별 크기·건수 차트와 다크/회색/화이트/베이지 4종 테마를 완벽 지원합니다.
+
+### 📄 2. HTML · CSV · JSON · Markdown 4종 오프라인 내보내기 & 항목 정밀 필터 (`MainWindow.xaml`, `ResultsReporterModal.tsx`)
+- **4종 감사 리포트 포맷 & 원클릭 클립보드 복사**:
+  - 오프라인 인쇄용 **HTML 감사 리포트(`.html`)**, 수식 인젝션 방어(`=+-@\t\r`) 및 UTF-8 BOM이 적용된 **CSV 스프레드시트(`.csv`)**, 구조화 **JSON 감사 데이터(`.json`)**, 이슈 트래커/인수인계 노트용 **Markdown(`.md` & 클립보드 복사)**을 WPF와 웹 모두에서 동일하게 제공합니다.
+- **사이드바 · 인수인계 배너 · 모듈 상단 통합 진입점 & 세부 필터**:
+  - 유형 필터(`전체`/`인수인계`/`최적화`/`유지보수`/`원격 일괄`), 항목 상태 필터(`전체`/`성공·완료`/`주의·실패`/`보존·제외`), 키워드 실시간 검색 및 단건/전체 이력 정리를 지원합니다.
+
+---
+
+## 📌 [v4.75.7] - 2026-12-09 (✅ 프리셋별 제거 항목 재검증 · 보존 옵션 2차 무결성 검증 교정 · 원격 커스텀 타깃 누출 수정)
+
+### 🔍 1. 프리셋별 제거 항목 재점검 & 2차 무결성 검증(Post-Purge Verification) 오탐 해결 (`Services/FreshHandoverService.cs`)
+- **Wi-Fi / Startup 보존 옵션 적용 시 2차 검증 오탐 수정 (`ExecuteHandoverPurgeAsync`)**:
+  - `CorporateTransfer` 등 **Wi-Fi 보존(`IncludeWlanReset = false`)** 실행 시 `os-network-wifi-profiles`의 잔여 WLAN 프로파일 개수가 2차 검증에서 잔여 세션으로 오인되던 문제를 해결해, 실제 `.rdp`/`.pbk` 연결 파일 잔여분만 검증하도록 교정했습니다.
+  - `SharedClassroomReset` 등 **공용 자동실행 보존(`SkipAutostartWipe = true`)** 실행 시 `os-environment-reset`의 `Startup` 폴더·`HKCU Run` 항목이 잔여 흔적으로 오인되던 문제를 해결해, 활동기록·알림·검색/클립보드 등 비-자동실행 OS 흔적만 재검증하도록 보완했습니다.
+- **원격 사용자 정의 프리셋 도메인 누출 수정 (`ApplyRemoteCustomTargets`)**:
+  - 원격 일괄 배포에서 `CustomTargetArtifactIds`에 특정 항목만 지정되어 있어도 `CustomTargetDomains` 일치로 같은 도메인 전체 항목이 함께 선택되던 버그를 로컬 `ApplyCustomHandoverPreset`과 동일하게 **`idSet.Count == 0`일 때만 도메인 폴백 적용**하도록 수정했습니다.
+- **출고·매각 원격 에이전트/방화벽 비동기 정리 보장 (`TeardownBenchRemoteAgentAsync`)**:
+  - `FirewallService.RemoveRemotePortsFirewallRulesAsync`를 `await` 처리하여 GUI 및 무인 CLI(`--repair-outbound`, `--resale-clean`) 종료 전 방화벽 포트 규칙 정리가 누락되지 않도록 개선했습니다.
+
+### 🛠️ 2. 개발·AI·원격접속 자격증명 타깃 정교화 & 정책 상태 동기화 (`FreshHandoverService.cs`, `handoverData.ts`, `MainViewModel.Handover.cs`)
+- **`DevCredentialFocus` 프리셋 기본 옵션 정합성 교정 (`SkipAutostartWipe = true`)**:
+  - OS 환경·자동실행을 건드리지 않는 `DevCredentialFocus` 프리셋의 기본 안전 옵션에 `SkipAutostartWipe = true`를 명시해 WPF/웹 정책 요약 배너가 `Startup 보존`으로 정확히 표시되도록 맞췄습니다.
+- **원격툴·AI/개발 토큰 스캐너 보강**:
+  - `app-remote-access`(`remote-access-tools`)에 **FileZilla**(`AppData\Roaming\FileZilla`), **Termius**(`AppData\Roaming\Termius`)를 추가하고, `app-ai-dev-workstation`에 **Windsurf**, **`.codex`**, **`.gemini`**, `app-clouddrive-dev`에 **`.terraform.d`**를 추가했습니다.
+- **WPF Dry-Run 모달 활성 사용자 정의 프리셋 라벨 동기화 (`MainViewModel.Handover.cs`)**:
+  - 사용자 정의 프리셋 적용 상태에서 `BuildDryRunReport` 호출 시에도 웹과 동일하게 `Custom:<이름>` 정책명이 기록되도록 일치시켰습니다.
+
+---
+
+## 📌 [v4.75.6] - 2026-12-09 (🔍 상황별 8종 프리셋 정밀 점검·전용 타깃 분리·원격툴/AI 토큰 스캐너 확장·후처리 차별화)
+
+### 🎯 1. 8종 상황별 프리셋 전면 차별화 & 8대 안전·후처리 실행 옵션 (`Models/HandoverModels.cs`, `Services/FreshHandoverService.cs`, `src/handoverData.ts`)
+- **동일 동작 중복 해소 & 전용 정책 분리 (`HandoverExecutionOptions`)**:
+  - 기존 `HandoverExecutionOptions` 6종에 **`RunQuickMaintenance` (인수인계 후 휴지통·DNS 캐시·User/Windows Temp 고속 정리)** 및 **`SkipAutostartWipe` (공용 Startup/HKCU Run 자동실행 프로그램 보존)** 2개 옵션을 추가해 총 **8대 실행 안전·후처리 옵션** 체계로 고도화했습니다.
+  - **`CorporateTransfer` (퇴사자·부서이동 사내 PC 인수인계)**: 전임자 프로필·Office/WAM·메신저·개발/원격툴·자격증명·OS 흔적은 정리하되 **사내 Wi-Fi(`IncludeWlanReset = false`)와 원격 관제 에이전트(`TeardownRemoteAgent = false`)는 보존**하도록 차별화했습니다.
+  - **`SharedClassroomReset` (공용·교육장·키오스크 세션 리셋)**: 계정·Wi-Fi·자격증명 볼트(`os-cred-rdp-mru`)·원격 관제를 유지하고 **`SkipAutostartWipe = true`로 공용 자동실행 프로그램을 보존**하며 **`RunQuickMaintenance = true`로 Temp/휴지통/DNS 고속 리셋**을 수행합니다.
+  - **`RepairShopOutbound` (수리점·작업실 출고 전 점검 초기화)**: 테스트 계정·작업실 Wi-Fi·점검 브라우저·원격지원 툴 소거에 더해 **`RunQuickMaintenance = true` + `TeardownRemoteAgent = true`**로 Temp/휴지통/DNS 및 방화벽 포트(`9874`/`9871`)·서비스를 출고 전 완전 정리합니다.
+  - **`ResaleFactoryClean` (중고 매각·반납 전 완전 초기화)** vs **`FullMachineReset` (사내 재배포 전체 초기화)**: `ResaleFactoryClean`은 Temp/휴지통/DNS 정리 및 원격 에이전트 철수(`TeardownRemoteAgent = true`, `RunQuickMaintenance = true`)까지 수행해 외부 매각용으로 분리하고, `PreviousUsersAndSessions`·`FullMachineReset`은 사내 원격 관제 유지(`TeardownRemoteAgent = false`)를 기본값으로 구분했습니다.
+
+### 🛠️ 2. Windows 탐지 스캐너 확장 & Jump Lists 분리 (`FreshHandoverService.cs`, `handoverData.ts`, `HandoverWorkspace.tsx`)
+- **원격 접속 도구 전용 스캐너 신설 (`app-remote-access` / `remote-access-tools`)**:
+  - **PuTTY**(`HKCU\...\SimonTatham\PuTTY\Sessions`, `SshHostKeys`), **WinSCP**(`WinSCP.ini`, `WinSCP 2\Sessions`), **AnyDesk**, **TeamViewer**, **RustDesk**(`config`), **mRemoteNG**, **Tailscale** 저장 호스트·세션·토큰 탐지 및 소거를 추가했습니다.
+- **AI & 개발/CLI 자격증명 스캐너 확장 (`app-ai-dev-workstation`, `app-clouddrive-dev` / `cloud-dev-keys`)**:
+  - **Claude Desktop**(`AppData\Roaming\Claude`, `.claude`), **OpenAI**, **JetBrains**, **Ollama**(`.ollama`) 및 **`.kube`**, **`.azure`**, **`.npmrc`**, **`.pypirc`**, **`.git-credentials`**, **`.gitconfig`**을 탐지 대상에 편입하고, `DevCredentialFocus` 프리셋이 **브라우저·개발/클라우드 키·AI 도구·원격접속 도구·Office WAM·자격증명 볼트·네트워크/Wi-Fi만 정밀 타기팅**(Adobe/Autodesk·메신저·바로가기·점프리스트·OS UI·개인폴더 제외)하도록 교정했습니다.
+- **점프리스트·RunMRU 분리 (`os-jump-lists-mru`)**:
+  - 기존 `os-cred-rdp-mru`에 묶여 있던 `Recent`, `AutomaticDestinations`, `CustomDestinations`, `RunMRU` 흔적을 별도 항목으로 분리해 `SharedClassroomReset` 실행 시 공유 RDP/자격증명 금고를 지우지 않고 사용자 최근 활동 이력만 안전하게 비울 수 있습니다.
+
+### 🌐 3. WPF · Web · Central Commander · 무인 CLI 완전 동기화 (`MainViewModel.Handover.cs`, `RemoteAgentService.cs`, `CommanderViewModel.cs`)
+- **UI/모달 스냅샷 및 정책 기본값 복원 정합성 보강**:
+  - `MainWindow.xaml`, `HandoverWorkspace.tsx`, `HandoverFleetModal.tsx` 확인 모달 및 상태 스트립에 `Startup 보존`, `Temp·휴지통 정리` 옵션을 반영하고, `정책 기본값 복원` 클릭 시 활성화된 기본/사용자 정의 프리셋의 정규화된 안전 옵션으로 복원되도록 개선했습니다.
+- **원격 API & 단일 노드 핸드오버 버그 수정 (`RemoteCommanderManager.cs`, `RemoteAgentService.cs`, `CommanderViewModel.cs`)**:
+  - `BatchCommandRequest.IncludeWlanReset`을 Nullable(`bool?`)로 전환하고 `RunQuickMaintenance`, `SkipAutostartWipe` 필드를 추가해 원격 요청 시 프리셋 기본값(예: `CorporateTransfer`의 `Wi-Fi 보존`)이 누락되지 않도록 보강했습니다.
+  - `CommanderViewModel.SingleNodeFreshHandoverCommand`가 사용자 정의 프리셋 및 안전 옵션을 누락하던 문제를 `ExecuteFreshHandoverForNodesAsync` 공용 디스패처 통합으로 해결했습니다.
+- **무인 CLI 후처리/자동실행 스위치 추가**:
+  - `--quick-maintenance` / `--no-quick-maintenance`, `--skip-autostart` / `--wipe-autostart` 스위치를 `FreshHandoverService.ExecuteHeadlessHandoverAsync`에 추가했습니다.
+
+---
+
+## 📌 [v4.75.5] - 2026-12-09 (🎯 클린 환경 인수인계 8종 상황별 프리셋·안전옵션 연동·사용자 정의 프리셋·원격/CLI 통합)
+
+### 🧭 1. 새 사용자 클린 환경 인수인계 5종 업무 상황별 프리셋 신설 (`총 8종 프리셋`)
+- **실무 시나리오 맞춤 프리셋 5종 추가 (`Models/HandoverModels.cs`, `Services/FreshHandoverService.cs`, `src/handoverData.ts`)**:
+  - **`CorporateTransfer` (퇴사자·부서이동 사내 PC 인수인계)**: 이전 사내 사용자 프로필을 정리하고 브라우저·Office/WAM·메신저·클라우드/개발/AI 도구·인증서·OS 환경·자격증명/Wi-Fi를 소거하되 현재 개인 폴더는 보존하며 6대 안전 실행 옵션을 모두 활성화합니다.
+  - **`SharedClassroomReset` (공용·교육장·키오스크 일회성 세션 리셋)**: Windows 로컬 계정과 사내 공용 Wi-Fi·RDP/자격증명 금고·원격 에이전트 연결은 그대로 유지한 채 브라우저·메신저·인증서·작업표시줄/활동기록·바로가기만 빠르게 초기화합니다(`includeWlanReset = false`, `teardownRemoteAgent = false`).
+  - **`RepairShopOutbound` (수리점·작업실 출고 전 점검 초기화)**: 수리 테스트용 임시 사용자 계정과 작업실 벤치 Wi-Fi·원격 에이전트(`TCP 9874` / `UDP 9871` 방화벽·서비스) 흔적까지 모두 철수하고 6대 안전 옵션을 전면 적용해 고객 출고 상태로 되돌립니다.
+  - **`DevCredentialFocus` (개발자·AI·원격접속 자격증명 집중 소거)**: Windows 계정·메신저·OS 레이아웃·개인 폴더는 유지하고 Git/Docker/SSH/VS Code/Cursor/GitHub CLI/Office/AI 워크스테이션 토큰·RDP/자격증명 금고·Wi-Fi·브라우저 세션만 정밀 소거합니다(`restartExplorer = false`, `teardownRemoteAgent = false`).
+  - **`ResaleFactoryClean` (중고 매각·반납 전 완전 환경 초기화)**: 이전 사용자 계정·전 앱/OS/네트워크 자격증명과 함께 현재 사용자의 개인 폴더(OneDrive KFM/ReparsePoint 보호 준수)까지 일괄 초기화하고 6대 안전 옵션을 모두 활성화합니다.
+  - 기존 3종 프리셋(`PreviousUsersAndSessions`, `SessionsOnly`, `FullMachineReset`)과 합쳐 총 8종의 일관된 상황별 프리셋 카탈로그를 제공합니다.
+
+### 🛡️ 2. 대상 항목 + 하단 6대 안전 실행 옵션 동시 전환 및 사용자 정의 프리셋 (`MainWindow.xaml`, `HandoverWorkspace.tsx`, `index.tsx`)
+- **프리셋-안전 실행 옵션 커플링 (`HandoverExecutionOptions`)**:
+  - 어떤 기본/사용자 정의 프리셋을 선택해도 대상 체크박스(`DetectedUserProfiles`, `DetectedSessionArtifacts`)뿐 아니라 하단 6대 안전 실행 옵션(**프로세스 선종료**, **Live Safepoint 백업**, **재부팅 예약**, **Wi-Fi 프로파일 삭제**, **탐색기 안전 재시작**, **벤치 원격 에이전트 자동 철수**)이 상황 기본값으로 자동 전환되며, 실행 직전 확인 모달에서 사용자가 직접 개별 재조정할 수 있습니다.
+- **사용자 정의 프리셋 저장·재적용·삭제 (`HandoverPolicyService.cs`, `MainViewModel.Handover.cs`, `index.tsx`)**:
+  - WPF 데스크톱은 `%CommonApplicationData%\WinPurifyPro\handover_custom_presets.json`, 웹 대시보드는 `localStorage`(`winpurify_handover_custom_presets_v1`)를 통해 현재 선택된 도메인·개별 항목 ID·이전 프로필 제거 여부 및 6대 안전 실행 옵션을 이름/설명과 함께 영구 저장하고 1-Click 재적용/덮어쓰기/삭제를 지원합니다.
+  - WPF(`MainWindow.xaml`)와 웹(`HandoverWorkspace.tsx`) 확인 모달에서 `탐색기 안전 재시작` 및 `작업실 원격 에이전트 자동 철수` 토글을 직접 제어하고, 재스캔/드라이런/예외 저장 후에도 선택된 사용자 정의 프리셋 맥락을 유지합니다.
+
+### 🌐 3. 원격 플릿(Central Commander · Web Fleet) & 무인 CLI 자동화 연동 (`RemoteAgentService.cs`, `CommanderViewModel.cs`, `HandoverFleetModal.tsx`)
+- **원격 일괄·단일 노드 인수인계 확장 (`BatchCommandRequest`, `RemoteCommanderManager.cs`)**:
+  - `CommanderMainWindow.xaml`의 `클린 인수인계 일괄 실행` 버튼 옆에 8종 기본 프리셋 + 저장된 사용자 정의 프리셋을 선택할 수 있는 드롭다운을 추가하고, `HandoverFleetModal.tsx`에서도 8종 상황별 프리셋과 사용자 정의 프리셋을 선택해 안전 옵션과 함께 일괄 배포할 수 있습니다.
+  - `RemoteAgentService.cs` `/api/v1/batch/fresh-handover` 엔드포인트가 8종 프리셋, `CustomPresetName`/`CustomTargetDomains`/`CustomTargetArtifactIds`, `RemovePreviousProfiles`, `CreateSafepoint`, `RestartExplorerAfterReset`, `IncludeWlanReset` 오버라이드를 완전 처리합니다.
+- **무인 Headless CLI 스위치 추가 (`FreshHandoverService.ExecuteHeadlessHandoverAsync`)**:
+  - `--preset=<Mode>`, `--custom-preset="<Name>"`, `--corporate-transfer`, `--classroom-reset`, `--repair-outbound`, `--dev-focus`, `--resale-clean` 및 `--include-wlan`/`--keep-wlan`, `--no-safepoint`, `--restart-explorer`/`--no-restart-explorer`, `--teardown-remote`/`--keep-remote` 오버라이드 스위치를 추가했습니다.
+
+---
+
 ## 📌 [v4.75.4] - 2026-12-07 (👤 제작자·저작권·소속회사 `(주)청운정보시스템` 및 공식 채널 안내 현행화)
 
 - **제작자 및 공식 채널 안내 일괄 반영**: 개발자(`AhBiYout`), 저작권(`AhBiYout`), GitHub 저장소(`https://github.com/AhBiYout-all`), 공식 구글 블로그(`https://ahbiyoutvibe.blogspot.com/`), 소속(`https://www.cisnet.co.kr`), 소속회사(`(주)청운정보시스템`) 정보를 WPF 메인·커맨더 UI(`MainWindow.xaml`, `CommanderMainWindow.xaml`), 웹 대시보드 헤더·라이선스·업데이트 안내(`index.tsx`), EULA(`LICENSE_KO.txt`, `LICENSE_EN.txt`), 프로젝트·리소스·인스톨러 메타데이터(`WinPurifyPro.csproj`, `version.rc`, `installer.iss`) 및 문서 허브(`README.md`, `docs/README.md`, `docs/WorkLog.md`)에 일관되게 적용했습니다.

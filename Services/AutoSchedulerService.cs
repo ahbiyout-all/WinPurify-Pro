@@ -583,6 +583,11 @@ namespace WinPurifyPro.Services
 
                 int successCount = 0;
                 int failureCount = 0;
+                long plannedBytes = targetTasks.Sum(t => t.EstimatedBytes);
+                long reclaimedBytes = 0;
+                var schedSw = Stopwatch.StartNew();
+                var reportEntries = new List<Models.ExecutionReportItemEntry>();
+                string? safepointIdUsed = safepoint ? LiveSafepointService.GetLatestSafepoint()?.Id : null;
 
                 // 4. 모듈 순차 실행
                 using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(15));
@@ -591,9 +596,14 @@ namespace WinPurifyPro.Services
                     try
                     {
                         var res = await MultiEngineDispatcher.ExecuteTaskAsync(task, cts.Token);
+                        string traceTrail = res.Traces.Count > 0
+                            ? string.Join(" → ", res.Traces.Select(tr => $"{tr.EngineName}({(tr.Succeeded ? "OK" : $"E:{tr.ExitCode}")},{tr.DurationMs}ms)"))
+                            : res.UsedMode.ToString();
+
                         if (res.Success)
                         {
                             successCount++;
+                            reclaimedBytes += task.EstimatedBytes;
                             sb.AppendLine($"  [OK] {task.Id} - {task.Name} ({res.UsedMode}, {res.ExecutionTimeMs}ms)");
                         }
                         else
@@ -601,13 +611,52 @@ namespace WinPurifyPro.Services
                             failureCount++;
                             sb.AppendLine($"  [FAIL] {task.Id} - {task.Name}: {res.OutputMessage}");
                         }
+
+                        reportEntries.Add(new Models.ExecutionReportItemEntry
+                        {
+                            Title = task.Name,
+                            Category = task.Category.ToString(),
+                            Status = res.Success ? "성공" : "실패",
+                            EngineOrScope = traceTrail,
+                            DurationMs = res.ExecutionTimeMs,
+                            EstimatedBytes = task.EstimatedBytes,
+                            DetailNote = res.Success
+                                ? (string.IsNullOrWhiteSpace(task.ScanTargetFolder) ? "스케줄 무인 실행 완료" : task.ScanTargetFolder)
+                                : (string.IsNullOrWhiteSpace(res.FailureDiagnosis) ? res.OutputMessage : res.FailureDiagnosis)
+                        });
                     }
                     catch (Exception ex)
                     {
                         failureCount++;
                         sb.AppendLine($"  [ERR] {task.Id} - {task.Name}: {ex.Message}");
+                        reportEntries.Add(new Models.ExecutionReportItemEntry
+                        {
+                            Title = task.Name,
+                            Category = task.Category.ToString(),
+                            Status = "실패",
+                            EngineOrScope = "Scheduler",
+                            DurationMs = 0,
+                            EstimatedBytes = task.EstimatedBytes,
+                            DetailNote = ex.Message
+                        });
                     }
                 }
+                schedSw.Stop();
+
+                try
+                {
+                    string schedLabel = customModuleIds.Count > 0
+                        ? $"자동 스케줄 (Custom {targetTasks.Count}개)"
+                        : $"자동 스케줄 ({profile.ToUpperInvariant()})";
+                    ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromOptimizationRun(
+                        reportEntries,
+                        plannedBytes,
+                        reclaimedBytes,
+                        schedSw.ElapsedMilliseconds,
+                        safepointIdUsed,
+                        schedLabel));
+                }
+                catch { }
 
                 sb.AppendLine($"[Summary] Completed: {successCount} succeeded, {failureCount} failed of {targetTasks.Count} total.");
                 sb.AppendLine($"[WinPurify Pro AutoScheduler] Execution Finished at {DateTime.Now:yyyy-MM-dd HH:mm:ss}");

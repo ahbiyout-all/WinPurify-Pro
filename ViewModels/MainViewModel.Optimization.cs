@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using WinPurifyPro.Models;
@@ -281,6 +282,11 @@ namespace WinPurifyPro.ViewModels
             TotalProgressMax = targets.Count;
             StatusText = "하이브리드 다중화 엔진 최적화 진행 중...";
 
+            var optSw = Stopwatch.StartNew();
+            long plannedBytes = targets.Sum(t => t.EstimatedBytes);
+            long reclaimedBytes = 0;
+            var reportItems = new List<ExecutionReportItemEntry>();
+
             try
             {
                 SystemTrayService.Instance.ResetProgressMilestone();
@@ -308,6 +314,7 @@ namespace WinPurifyPro.ViewModels
                         task.Status = Models.TaskStatus.Completed;
                         task.StatusMessage = $"{res.UsedMode} ({res.ExecutionTimeMs}ms)";
                         successCount++;
+                        reclaimedBytes += task.EstimatedBytes;
                         AddLog($"[성공] {task.Name} -> [{traceTrail}] ({res.ExecutionTimeMs}ms)");
                     }
                     else
@@ -320,10 +327,33 @@ namespace WinPurifyPro.ViewModels
                         AddLog($"[오류] {task.Name} -> [{traceTrail}] | 진단: {res.OutputMessage}");
                     }
 
+                    reportItems.Add(new ExecutionReportItemEntry
+                    {
+                        Title = task.Name,
+                        Category = task.Category.ToString(),
+                        Status = res.Success ? "성공" : "실패",
+                        EngineOrScope = traceTrail,
+                        DurationMs = res.ExecutionTimeMs,
+                        EstimatedBytes = task.EstimatedBytes,
+                        DetailNote = res.Success
+                            ? (string.IsNullOrWhiteSpace(task.ScanTargetFolder) ? "설정/명령 적용 완료" : task.ScanTargetFolder)
+                            : (string.IsNullOrWhiteSpace(res.FailureDiagnosis) ? res.OutputMessage : res.FailureDiagnosis)
+                    });
+
                     completed++;
                     ProgressValue = completed;
                     SystemTrayService.Instance.UpdateProgress(completed, targets.Count, task.Name);
                 }
+
+                optSw.Stop();
+                string scopeDesc = SelectedCategory.HasValue ? SelectedCategory.Value.ToString() : "선택 모듈 일괄 정화";
+                RecordExecutionReport(ResultsReporterService.CreateFromOptimizationRun(
+                    reportItems,
+                    plannedBytes,
+                    reclaimedBytes,
+                    optSw.ElapsedMilliseconds,
+                    LastSafepoint?.Id,
+                    scopeDesc));
 
                 StatusText = $"최적화 완료 ({successCount}/{targets.Count} 모듈 성공)";
                 AddLog($"[작업 완료] {successCount}개 모듈 최적화 성공. (실패/건너뜀: {targets.Count - successCount}개)");
@@ -388,6 +418,7 @@ namespace WinPurifyPro.ViewModels
             StatusText = "고속 유지보수 실행 중 (임시 파일 · DNS 캐시 · 휴지통)...";
             AddLog("[고속 유지보수] Temp 임시 파일, DNS 리졸버 캐시 및 휴지통 일괄 정리 개시");
 
+            var qmSw = Stopwatch.StartNew();
             try
             {
                 var (tempRes, dnsRes, binRes) = await Task.Run(() =>
@@ -397,6 +428,9 @@ namespace WinPurifyPro.ViewModels
                     int r1 = NativeEngineService.TryExecuteQuickMaintenance(1); // Recycle Bin
                     return (r3, r2, r1);
                 });
+                qmSw.Stop();
+
+                RecordExecutionReport(ResultsReporterService.CreateFromQuickMaintenance(tempRes, dnsRes, binRes, qmSw.ElapsedMilliseconds));
 
                 StatusText = "고속 유지보수 완료 (임시 파일 · DNS · 휴지통)";
                 AddLog($"[고속 유지보수 완료] Temp: {(tempRes > 0 ? "정리됨" : "스킵")} | DNS 플러시: {(dnsRes > 0 ? "완료" : "스킵")} | 휴지통 비우기: {(binRes > 0 ? "완료" : "스킵")}");

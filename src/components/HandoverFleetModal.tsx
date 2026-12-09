@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Download, FileSearch, Play, Radio, RotateCcw, ShieldAlert, ShieldCheck, X } from 'lucide-react';
 import {
+  CustomHandoverPreset,
   FleetHandoverNodeResult,
+  HANDOVER_PRESET_CATALOG,
   HandoverPresetMode,
   buildFleetBatchReportCsv,
-  buildFleetBatchReportHtml
+  buildFleetBatchReportHtml,
+  getPresetDefaultExecutionOptions,
+  normalizeHandoverExecutionOptions
 } from '../handoverData';
 import { APP_VERSION } from '../version';
 import type { ThemeId } from './HandoverWorkspace';
@@ -25,9 +29,11 @@ interface HandoverFleetModalProps {
   onClose: () => void;
   nodes: FleetTargetNode[];
   defaultPreset: HandoverPresetMode;
+  customPresets?: CustomHandoverPreset[];
   clusterKey: string;
   onOpenFullCommander: () => void;
   onLogAction: (msg: string) => void;
+  onFleetCompleted?: (results: FleetHandoverNodeResult[], policyLabel: string, dryRunOnly: boolean, durationMs: number) => void;
 }
 
 export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
@@ -36,25 +42,49 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
   onClose,
   nodes,
   defaultPreset,
+  customPresets = [],
   clusterKey,
   onOpenFullCommander,
-  onLogAction
+  onLogAction,
+  onFleetCompleted
 }) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [preset, setPreset] = useState<HandoverPresetMode>(defaultPreset);
+  const [selectedPolicyKey, setSelectedPolicyKey] = useState<string>(defaultPreset);
   const [terminateProcesses, setTerminateProcesses] = useState(true);
   const [schedulePendingReboot, setSchedulePendingReboot] = useState(true);
   const [dryRunOnly, setDryRunOnly] = useState(false);
   const [includeWlanReset, setIncludeWlanReset] = useState(false);
+  const [runQuickMaintenance, setRunQuickMaintenance] = useState(false);
+  const [skipAutostartWipe, setSkipAutostartWipe] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<FleetHandoverNodeResult[]>([]);
 
+  const applyPolicySelection = (nextKey: string, initialLanSafeDefault = false) => {
+    setSelectedPolicyKey(nextKey);
+    if (nextKey.startsWith('custom:')) {
+      const cp = customPresets.find(p => `custom:${p.id}` === nextKey);
+      if (cp) {
+        const norm = normalizeHandoverExecutionOptions(cp.executionOptions);
+        setTerminateProcesses(norm.terminateProcesses);
+        setSchedulePendingReboot(norm.schedulePendingReboot);
+        setIncludeWlanReset(initialLanSafeDefault ? false : norm.includeWlanReset);
+        setRunQuickMaintenance(norm.runQuickMaintenance);
+        setSkipAutostartWipe(norm.skipAutostartWipe);
+        return;
+      }
+    }
+    const mode = nextKey as HandoverPresetMode;
+    const opts = getPresetDefaultExecutionOptions(mode);
+    setTerminateProcesses(opts.terminateProcesses);
+    setSchedulePendingReboot(opts.schedulePendingReboot);
+    setIncludeWlanReset(initialLanSafeDefault ? false : opts.includeWlanReset);
+    setRunQuickMaintenance(opts.runQuickMaintenance);
+    setSkipAutostartWipe(opts.skipAutostartWipe);
+  };
+
   const handleResetDefaults = () => {
-    setPreset('PreviousUsersAndSessions');
-    setTerminateProcesses(true);
-    setSchedulePendingReboot(true);
+    applyPolicySelection('PreviousUsersAndSessions', true);
     setDryRunOnly(false);
-    setIncludeWlanReset(false);
     setSelectedIds(new Set());
     setResults([]);
   };
@@ -63,11 +93,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      setPreset(defaultPreset);
-      setTerminateProcesses(true);
-      setSchedulePendingReboot(true);
+      applyPolicySelection(defaultPreset, true);
       setDryRunOnly(false);
-      setIncludeWlanReset(false);
       setSelectedIds(new Set(nodes.filter(n => n.online && n.selected).map(n => n.id)));
       setResults([]);
     }
@@ -129,6 +156,14 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     };
   }, [theme]);
 
+  const resolvedPolicyLabel = useMemo(() => {
+    if (selectedPolicyKey.startsWith('custom:')) {
+      const cp = customPresets.find(p => `custom:${p.id}` === selectedPolicyKey);
+      return cp ? `Custom:${cp.name}` : 'PreviousUsersAndSessions';
+    }
+    return selectedPolicyKey;
+  }, [selectedPolicyKey, customPresets]);
+
   if (!isOpen) return null;
 
   const targetNodes = nodes.filter(n => selectedIds.has(n.id));
@@ -147,9 +182,10 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     setIsRunning(true);
     setResults([]);
     onLogAction(
-      `[Fleet Handover] ${targetNodes.length}대 LAN PC에 '${preset}' ${dryRunOnly ? '사전 드라이런 점검' : '클린 초기화'} 원격 배포 시작`
+      `[Fleet Handover] ${targetNodes.length}대 LAN PC에 '${resolvedPolicyLabel}' ${dryRunOnly ? '사전 드라이런 점검' : '클린 초기화'} 원격 배포 시작`
     );
 
+    const startedAt = Date.now();
     const nextResults: FleetHandoverNodeResult[] = [];
 
     for (const node of targetNodes) {
@@ -168,8 +204,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
         reclaimedText: dryRunOnly ? '2.4 GB 예상' : '2.4 GB',
         executionTimeMs: 410 + Math.floor(Math.random() * 240),
         message: dryRunOnly
-          ? `드라이런 점검 완료 (${preset}, WLAN=${includeWlanReset ? '소거' : '보존'})`
-          : `TLS:${tlsPort} 시뮬레이션 검증 완료 (${preset})`,
+          ? `드라이런 점검 완료 (${resolvedPolicyLabel}, WLAN=${includeWlanReset ? '소거' : '보존'}, Temp=${runQuickMaintenance ? '정리' : '생략'})`
+          : `TLS:${tlsPort} 시뮬레이션 검증 완료 (${resolvedPolicyLabel}, Temp=${runQuickMaintenance ? '정리' : '생략'}${skipAutostartWipe ? ', Startup보존' : ''})`,
         verificationDigest: digestHex,
         mode: dryRunOnly ? 'DryRun' : 'Execute'
       });
@@ -180,6 +216,7 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     onLogAction(
       `[Fleet Handover 완료] ${okCount}/${nextResults.length}대 PC ${dryRunOnly ? '드라이런 점검' : '인수인계 검증'} 완료`
     );
+    onFleetCompleted?.(nextResults, resolvedPolicyLabel, dryRunOnly, Math.max(120, Date.now() - startedAt));
     setIsRunning(false);
   };
 
@@ -190,7 +227,7 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     const content =
       format === 'csv'
         ? buildFleetBatchReportCsv(results)
-        : buildFleetBatchReportHtml(results, preset, APP_VERSION);
+        : buildFleetBatchReportHtml(results, resolvedPolicyLabel, APP_VERSION);
     try {
       const mimeType = format === 'csv' ? 'text/csv;charset=utf-8' : 'text/html;charset=utf-8';
       const blob = new Blob([content], { type: mimeType });
@@ -237,16 +274,29 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
           <div className={`border rounded-lg p-4 space-y-3 ${tokens.surfaceSub}`}>
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="space-y-1">
-                <div className="text-xs font-semibold">원격 배포 정책 (Handover Preset)</div>
+                <div className="text-xs font-semibold">원격 배포 정책 (상황별 / 사용자 정의 프리셋)</div>
                 <select
-                  value={preset}
+                  value={selectedPolicyKey}
                   disabled={isRunning}
-                  onChange={e => setPreset(e.target.value as HandoverPresetMode)}
+                  onChange={e => applyPolicySelection(e.target.value, false)}
                   className={`px-3 py-1.5 rounded-md border text-xs font-semibold focus:outline-none ${tokens.input}`}
                 >
-                  <option value="PreviousUsersAndSessions">이전 사용자 프로필 + 모든 로그인 세션 초기화 (권장)</option>
-                  <option value="SessionsOnly">앱·브라우저 로그인 및 OS 자격증명만 로그아웃</option>
-                  <option value="FullMachineReset">현재 계정 개인폴더 포함 공장 수준 클린 초기화</option>
+                  <optgroup label="상황별 기본 프리셋 (8종)">
+                    {HANDOVER_PRESET_CATALOG.map(item => (
+                      <option key={item.id} value={item.id}>
+                        {item.title} ({item.situationTag})
+                      </option>
+                    ))}
+                  </optgroup>
+                  {customPresets.length > 0 && (
+                    <optgroup label="저장된 사용자 정의 프리셋">
+                      {customPresets.map(cp => (
+                        <option key={cp.id} value={`custom:${cp.id}`}>
+                          ⭐ {cp.name} ({cp.selectedArtifactIds.length}영역)
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
               </div>
 
@@ -290,6 +340,26 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
                     className="w-3.5 h-3.5 rounded accent-sky-600"
                   />
                   <span>원격 Wi-Fi(WLAN) 프로파일 포함 소거 (유선 LAN 권장)</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={runQuickMaintenance}
+                    disabled={isRunning}
+                    onChange={e => setRunQuickMaintenance(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded accent-emerald-600"
+                  />
+                  <span>휴지통·DNS·Temp 고속 정리</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={skipAutostartWipe}
+                    disabled={isRunning}
+                    onChange={e => setSkipAutostartWipe(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded accent-emerald-600"
+                  />
+                  <span>Startup 자동실행 보존</span>
                 </label>
               </div>
             </div>

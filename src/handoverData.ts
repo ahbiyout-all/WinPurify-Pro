@@ -1,4 +1,12 @@
-export type HandoverPresetMode = 'PreviousUsersAndSessions' | 'SessionsOnly' | 'FullMachineReset';
+export type HandoverPresetMode =
+  | 'PreviousUsersAndSessions'
+  | 'SessionsOnly'
+  | 'FullMachineReset'
+  | 'CorporateTransfer'
+  | 'SharedClassroomReset'
+  | 'RepairShopOutbound'
+  | 'DevCredentialFocus'
+  | 'ResaleFactoryClean';
 
 export type HandoverScanPhase = 'idle' | 'scanning' | 'ready' | 'purging' | 'verified';
 
@@ -8,6 +16,219 @@ export type HandoverDomainCategory =
   | 'CredentialAndNetwork'
   | 'OsEnvironment'
   | 'PersonalFolder';
+
+export interface HandoverExecutionOptions {
+  terminateProcesses: boolean;
+  createSafepoint: boolean;
+  schedulePendingReboot: boolean;
+  includeWlanReset: boolean;
+  restartExplorer: boolean;
+  teardownRemoteAgent: boolean;
+  runQuickMaintenance: boolean;
+  skipAutostartWipe: boolean;
+}
+
+export interface HandoverPresetMeta {
+  id: HandoverPresetMode;
+  title: string;
+  shortLabel: string;
+  situationTag: string;
+  summary: string;
+  removePreviousProfiles: boolean;
+  defaultOptions: HandoverExecutionOptions;
+  accentTone: 'sky' | 'purple' | 'rose' | 'emerald' | 'amber' | 'indigo' | 'teal' | 'slate';
+}
+
+export interface CustomHandoverPreset {
+  id: string;
+  name: string;
+  description: string;
+  removePreviousProfiles: boolean;
+  selectedDomains: HandoverDomainCategory[];
+  selectedArtifactIds: string[];
+  executionOptions: HandoverExecutionOptions;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
+  {
+    id: 'PreviousUsersAndSessions',
+    title: '이전 사용자 + 모든 로그인 (권장)',
+    shortLabel: '이전 사용자+세션',
+    situationTag: '표준 권장',
+    summary: '이전 사용자 프로필 + 모든 브라우저·앱·원격툴·자격증명·OS 환경 초기화 (현재 개인폴더·원격 에이전트 보존)',
+    removePreviousProfiles: true,
+    accentTone: 'sky',
+    defaultOptions: {
+      terminateProcesses: true,
+      createSafepoint: true,
+      schedulePendingReboot: true,
+      includeWlanReset: true,
+      restartExplorer: true,
+      teardownRemoteAgent: false,
+      runQuickMaintenance: false,
+      skipAutostartWipe: false
+    }
+  },
+  {
+    id: 'CorporateTransfer',
+    title: '퇴사자·부서이동 사내 PC 인수인계',
+    shortLabel: '퇴사·부서이동',
+    situationTag: '사내 IT',
+    summary: '전임자 계정·Office/WAM·메신저·개발·원격툴·개인 RDP/자격증명 소거 (사내 Wi-Fi·원격 관제·공용 개인폴더 보존)',
+    removePreviousProfiles: true,
+    accentTone: 'indigo',
+    defaultOptions: {
+      terminateProcesses: true,
+      createSafepoint: true,
+      schedulePendingReboot: true,
+      includeWlanReset: false,
+      restartExplorer: true,
+      teardownRemoteAgent: false,
+      runQuickMaintenance: false,
+      skipAutostartWipe: false
+    }
+  },
+  {
+    id: 'SharedClassroomReset',
+    title: '공용·교육장·키오스크 일회성 세션 리셋',
+    shortLabel: '공용·교육장 리셋',
+    situationTag: '공용PC',
+    summary: '계정·Wi-Fi·자격증명 금고·Startup 앱·원격 관제는 보존하고 브라우저·메신저·점프리스트·활동기록·Temp/휴지통만 고속 리셋합니다.',
+    removePreviousProfiles: false,
+    accentTone: 'emerald',
+    defaultOptions: {
+      terminateProcesses: true,
+      createSafepoint: true,
+      schedulePendingReboot: true,
+      includeWlanReset: false,
+      restartExplorer: true,
+      teardownRemoteAgent: false,
+      runQuickMaintenance: true,
+      skipAutostartWipe: true
+    }
+  },
+  {
+    id: 'RepairShopOutbound',
+    title: '수리점·작업실 출고 전 점검 초기화',
+    shortLabel: '수리점 출고 초기화',
+    situationTag: '작업실 출고',
+    summary: '테스트 계정·작업실 Wi-Fi·점검 브라우저·원격지원 툴 + Temp/휴지통/DNS·벤치 원격 서비스/방화벽 포트(9874/9871)까지 출고 전 정리합니다.',
+    removePreviousProfiles: true,
+    accentTone: 'amber',
+    defaultOptions: {
+      terminateProcesses: true,
+      createSafepoint: true,
+      schedulePendingReboot: true,
+      includeWlanReset: true,
+      restartExplorer: true,
+      teardownRemoteAgent: true,
+      runQuickMaintenance: true,
+      skipAutostartWipe: false
+    }
+  },
+  {
+    id: 'DevCredentialFocus',
+    title: '개발자·AI·원격접속 자격증명 집중 소거',
+    shortLabel: '개발·AI·원격 자격',
+    situationTag: '보안·개발',
+    summary: '계정·OS UI·메신저·바로가기·개인폴더는 유지하고 Git/SSH/AWS/kube/npm·AI·PuTTY/WinSCP/AnyDesk·RDP·Wi-Fi·브라우저 토큰만 소거합니다.',
+    removePreviousProfiles: false,
+    accentTone: 'teal',
+    defaultOptions: {
+      terminateProcesses: true,
+      createSafepoint: true,
+      schedulePendingReboot: true,
+      includeWlanReset: true,
+      restartExplorer: false,
+      teardownRemoteAgent: false,
+      runQuickMaintenance: false,
+      skipAutostartWipe: true
+    }
+  },
+  {
+    id: 'SessionsOnly',
+    title: '로그인·자격증명만 일괄 로그아웃',
+    shortLabel: '로그인만 소거',
+    situationTag: '계정 유지',
+    summary: 'Windows 계정은 그대로 유지하고 브라우저·앱 로그인·원격툴·자격증명·OS 흔적만 일괄 소거합니다.',
+    removePreviousProfiles: false,
+    accentTone: 'purple',
+    defaultOptions: {
+      terminateProcesses: true,
+      createSafepoint: true,
+      schedulePendingReboot: true,
+      includeWlanReset: true,
+      restartExplorer: true,
+      teardownRemoteAgent: false,
+      runQuickMaintenance: false,
+      skipAutostartWipe: false
+    }
+  },
+  {
+    id: 'ResaleFactoryClean',
+    title: '중고 매각·반납 전 완전 환경 초기화',
+    shortLabel: '중고·매각 완전초기화',
+    situationTag: '매각·반납',
+    summary: '이전 계정 + 개인폴더(바탕화면·문서·다운로드) + 모든 자격증명·원격툴·Wi-Fi·Temp/휴지통·원격 서비스 흔적을 전면 소거합니다.',
+    removePreviousProfiles: true,
+    accentTone: 'rose',
+    defaultOptions: {
+      terminateProcesses: true,
+      createSafepoint: true,
+      schedulePendingReboot: true,
+      includeWlanReset: true,
+      restartExplorer: true,
+      teardownRemoteAgent: true,
+      runQuickMaintenance: true,
+      skipAutostartWipe: false
+    }
+  },
+  {
+    id: 'FullMachineReset',
+    title: '현재 계정 개인폴더 포함 전체 초기화',
+    shortLabel: '개인폴더 포함 전체',
+    situationTag: '전체 초기화',
+    summary: '사내 재배포용: 이전 사용자 + 모든 세션 + 현재 로그인 계정의 바탕화면·문서·다운로드 개인폴더까지 비웁니다 (원격 관제 보존).',
+    removePreviousProfiles: true,
+    accentTone: 'slate',
+    defaultOptions: {
+      terminateProcesses: true,
+      createSafepoint: true,
+      schedulePendingReboot: true,
+      includeWlanReset: true,
+      restartExplorer: true,
+      teardownRemoteAgent: false,
+      runQuickMaintenance: false,
+      skipAutostartWipe: false
+    }
+  }
+];
+
+export function getPresetMeta(preset: HandoverPresetMode): HandoverPresetMeta {
+  return HANDOVER_PRESET_CATALOG.find(p => p.id === preset) || HANDOVER_PRESET_CATALOG[0];
+}
+
+export function getPresetDefaultExecutionOptions(preset: HandoverPresetMode): HandoverExecutionOptions {
+  return { ...getPresetMeta(preset).defaultOptions };
+}
+
+export function normalizeHandoverExecutionOptions(
+  opts?: Partial<HandoverExecutionOptions> | null,
+  fallback: HandoverExecutionOptions = getPresetDefaultExecutionOptions('PreviousUsersAndSessions')
+): HandoverExecutionOptions {
+  return {
+    terminateProcesses: opts?.terminateProcesses ?? fallback.terminateProcesses,
+    createSafepoint: opts?.createSafepoint ?? fallback.createSafepoint,
+    schedulePendingReboot: opts?.schedulePendingReboot ?? fallback.schedulePendingReboot,
+    includeWlanReset: opts?.includeWlanReset ?? fallback.includeWlanReset,
+    restartExplorer: opts?.restartExplorer ?? fallback.restartExplorer,
+    teardownRemoteAgent: opts?.teardownRemoteAgent ?? fallback.teardownRemoteAgent,
+    runQuickMaintenance: opts?.runQuickMaintenance ?? fallback.runQuickMaintenance,
+    skipAutostartWipe: opts?.skipAutostartWipe ?? fallback.skipAutostartWipe
+  };
+}
 
 export interface HandoverExclusionRule {
   id: string;
@@ -516,50 +737,97 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
   },
   {
     artifactId: 'ai-dev-workstation',
-    title: 'AI · 개발 도구 세션 (Cursor · VS Code Copilot · GitHub CLI · Docker · Postman · Figma)',
+    title: 'AI · 개발 도구 세션 (Cursor · VS Code · Windsurf · Claude · Codex/Gemini · JetBrains · Docker)',
     domainCategory: 'AppSession',
     categoryLabel: 'AI & 개발 도구',
     userScope: '전체 사용자',
     targetPaths: [
       'AppData\\Roaming\\Cursor\\User\\globalStorage',
       'AppData\\Roaming\\Code\\User\\globalStorage',
+      'AppData\\Roaming\\Windsurf\\User\\globalStorage',
+      'AppData\\Roaming\\Claude / .claude / .codex / .gemini',
+      'AppData\\Roaming\\OpenAI / AppData\\Roaming\\JetBrains',
       'AppData\\Roaming\\GitHub CLI\\hosts.yml',
-      '.docker\\config.json'
+      '.docker / .ollama / Postman / Figma'
     ],
-    targetPathsSummary: 'Cursor · VS Code Auth · GitHub CLI · Docker · Postman · Figma',
-    description: '개발용 PC 양도 시 남기 쉬운 AI 에디터, Copilot, GitHub CLI 및 컨테이너 레지스트리 토큰을 소거합니다.',
-    associatedProcesses: ['Cursor', 'Code', 'Docker Desktop', 'Postman', 'Figma'],
-    detectedCount: 4,
-    estimatedBytes: 218_000_000,
+    targetPathsSummary: 'Cursor · VS Code · Windsurf · Claude · Codex · Gemini · JetBrains · GitHub CLI · Docker · Figma',
+    description: 'Cursor/VS Code/Windsurf, Claude/Codex/Gemini/OpenAI, JetBrains, GitHub CLI, Docker, Ollama, Postman, Figma 로그인 토큰을 소거합니다.',
+    associatedProcesses: ['Cursor', 'Code', 'Windsurf', 'Claude', 'ChatGPT', 'Docker Desktop', 'Postman', 'Figma', 'idea64', 'rider64'],
+    detectedCount: 6,
+    estimatedBytes: 248_000_000,
     isProtected: false,
     selected: false,
-    statusText: '개발·AI 도구 인증 캐시 4건 탐지'
+    statusText: 'AI · IDE 개발 도구 인증 캐시 6건 탐지'
+  },
+  {
+    artifactId: 'cloud-dev-keys',
+    title: '클라우드 드라이브 & 개발자 키 (OneDrive · GoogleDrive · .ssh · .aws · .kube · .terraform.d · .npmrc · Git)',
+    domainCategory: 'AppSession',
+    categoryLabel: '클라우드 & 개발 키',
+    userScope: '전체 사용자',
+    targetPaths: [
+      'AppData\\Local\\Microsoft\\OneDrive\\settings',
+      'AppData\\Local\\Google\\DriveFS',
+      '.ssh / .aws / .kube / .azure / .terraform.d',
+      '.npmrc / .pypirc / .git-credentials / .gitconfig'
+    ],
+    targetPathsSummary: 'OneDrive · GoogleDrive · Dropbox · Notion · .ssh · .aws · .kube · .terraform.d · .npmrc · Git',
+    description: '클라우드 드라이브 연동 세션 및 Git/SSH/AWS/GCloud/Azure/Kubernetes/Terraform/npm/PyPI 자격 증명 토큰 파일을 소거합니다.',
+    associatedProcesses: ['OneDrive', 'GoogleDriveFS', 'Dropbox', 'Notion', 'GitHubDesktop'],
+    detectedCount: 5,
+    estimatedBytes: 118_000_000,
+    isProtected: false,
+    selected: false,
+    statusText: '클라우드·개발자 CLI 자격 파일 5건 탐지'
+  },
+  {
+    artifactId: 'remote-access-tools',
+    title: '원격 접속 도구 세션 · 키 (PuTTY · WinSCP · FileZilla · Termius · AnyDesk · TeamViewer · RustDesk · Tailscale)',
+    domainCategory: 'AppSession',
+    categoryLabel: '원격 접속 도구',
+    userScope: '전체 사용자',
+    targetPaths: [
+      'HKCU\\Software\\SimonTatham\\PuTTY\\Sessions',
+      'AppData\\Roaming\\WinSCP.ini / FileZilla / Termius',
+      'AppData\\Roaming\\AnyDesk',
+      'AppData\\Roaming\\TeamViewer',
+      'AppData\\Roaming\\RustDesk\\config',
+      'AppData\\Local\\Tailscale'
+    ],
+    targetPathsSummary: 'PuTTY\\Sessions · WinSCP.ini · FileZilla · Termius · AnyDesk · TeamViewer · RustDesk · Tailscale',
+    description: '원격 지원 및 SSH/SFTP 접속 도구(PuTTY, WinSCP, FileZilla, Termius, AnyDesk, TeamViewer, RustDesk, mRemoteNG, Tailscale)의 저장 호스트·비밀번호·토큰을 소거합니다.',
+    associatedProcesses: ['putty', 'winscp', 'filezilla', 'Termius', 'AnyDesk', 'TeamViewer', 'rustdesk', 'mRemoteNG', 'tailscale-ipn'],
+    detectedCount: 4,
+    estimatedBytes: 42_000_000,
+    isProtected: false,
+    selected: false,
+    statusText: '원격 접속 세션·키 4건 탐지'
   },
   {
     artifactId: 'creative-cloud-dev',
-    title: 'Adobe Creative Cloud · Autodesk · OneDrive · .ssh / Git',
+    title: 'Adobe Creative Cloud · Autodesk (AutoCAD) 라이선스 세션',
     domainCategory: 'AppSession',
-    categoryLabel: '앱 로그인 세션',
+    categoryLabel: '디자인 & CAD',
     userScope: '전체 사용자',
     targetPaths: [
       'AppData\\Local\\Adobe\\OOBE',
-      'AppData\\Local\\Microsoft\\OneDrive\\settings',
-      '.ssh / .gitconfig'
+      'AppData\\Local\\Autodesk\\Web Services\\LoginState.xml',
+      'AppData\\Roaming\\Autodesk\\AdskIdentityManager'
     ],
-    targetPathsSummary: 'Adobe OOBE · Autodesk WebServices · OneDrive · .ssh · .git-credentials',
-    description: '창작/개발 도구 라이선스 세션 및 SSH/Git 자격 증명 파일 소거.',
-    associatedProcesses: ['Creative Cloud', 'OneDrive', 'GoogleDriveFS'],
-    detectedCount: 3,
-    estimatedBytes: 142_000_000,
+    targetPathsSummary: 'Adobe OOBE · Autodesk WebServices · AdskIdentityManager',
+    description: 'Adobe OOBE 인증 캐시와 Autodesk LoginState.xml 및 AdskIdentityManager 세션을 로그아웃 상태로 초기화합니다.',
+    associatedProcesses: ['Creative Cloud', 'Adobe Desktop Service', 'Photoshop', 'Acrobat', 'acad', 'AdskIdentityManager'],
+    detectedCount: 2,
+    estimatedBytes: 86_000_000,
     isProtected: false,
     selected: false,
-    statusText: '작업·개발 자격 파일 3건 탐지'
+    statusText: '창작·CAD 라이선스 세션 2건 탐지'
   },
   {
     artifactId: 'npki-launchers',
     title: 'NPKI / GPKI 공동인증서 · Steam · Riot · Epic 런처',
     domainCategory: 'AppSession',
-    categoryLabel: '앱 로그인 세션',
+    categoryLabel: '인증서 & 게임',
     userScope: '전체 사용자',
     targetPaths: ['AppData\\LocalLow\\NPKI', 'C:\\Program Files (x86)\\Steam\\config\\loginusers.vdf'],
     targetPathsSummary: 'NPKI/GPKI 공동인증서 · Steam loginusers.vdf · Riot/Epic',
@@ -703,18 +971,55 @@ export function isArtifactExcludedByRules(artifact: DetectedSessionArtifact, rul
   });
 }
 
+function shouldSelectArtifactForPreset(
+  a: DetectedSessionArtifact,
+  preset: HandoverPresetMode
+): boolean {
+  if (preset === 'FullMachineReset' || preset === 'ResaleFactoryClean') {
+    return true;
+  }
+  if (
+    preset === 'PreviousUsersAndSessions' ||
+    preset === 'SessionsOnly' ||
+    preset === 'CorporateTransfer' ||
+    preset === 'RepairShopOutbound'
+  ) {
+    return a.domainCategory !== 'PersonalFolder';
+  }
+  if (preset === 'SharedClassroomReset') {
+    return (
+      a.domainCategory === 'BrowserSession' ||
+      a.domainCategory === 'OsEnvironment' ||
+      a.artifactId === 'messengers-korea' ||
+      a.artifactId === 'npki-launchers' ||
+      a.artifactId === 'shell-mru-jumplists' ||
+      a.artifactId === 'os-shortcuts-cleanup'
+    );
+  }
+  if (preset === 'DevCredentialFocus') {
+    return (
+      a.domainCategory === 'BrowserSession' ||
+      a.artifactId === 'cloud-dev-keys' ||
+      a.artifactId === 'ai-dev-workstation' ||
+      a.artifactId === 'remote-access-tools' ||
+      a.artifactId === 'ms-office-wam' ||
+      a.artifactId === 'os-cred-vault' ||
+      a.artifactId === 'os-network-wifi-profiles'
+    );
+  }
+  return a.domainCategory !== 'PersonalFolder';
+}
+
 export function applyPresetToHandoverItems(
   profiles: DetectedUserProfile[],
   artifacts: DetectedSessionArtifact[],
   preset: HandoverPresetMode,
   exclusions: HandoverExclusionRule[] = []
 ): { profiles: DetectedUserProfile[]; artifacts: DetectedSessionArtifact[] } {
+  const meta = getPresetMeta(preset);
   const nextProfiles = profiles.map(p => ({
     ...p,
-    selected:
-      preset === 'SessionsOnly'
-        ? false
-        : !p.isSystemProtected && !p.isCurrentSession
+    selected: meta.removePreviousProfiles ? !p.isSystemProtected && !p.isCurrentSession : false
   }));
 
   const nextArtifacts = artifacts.map(a => {
@@ -731,18 +1036,43 @@ export function applyPresetToHandoverItems(
       };
     }
 
-    let selected = false;
-    if (preset === 'PreviousUsersAndSessions') {
-      selected = a.domainCategory !== 'PersonalFolder';
-    } else if (preset === 'SessionsOnly') {
-      selected =
-        a.domainCategory === 'BrowserSession' ||
-        a.domainCategory === 'AppSession' ||
-        a.domainCategory === 'CredentialAndNetwork' ||
-        a.domainCategory === 'OsEnvironment';
-    } else if (preset === 'FullMachineReset') {
-      selected = true;
+    const selected = shouldSelectArtifactForPreset(a, preset);
+    return { ...a, isExcluded: false, exclusionReason: '', selected };
+  });
+
+  return { profiles: nextProfiles, artifacts: nextArtifacts };
+}
+
+export function applyCustomPresetToHandoverItems(
+  profiles: DetectedUserProfile[],
+  artifacts: DetectedSessionArtifact[],
+  customPreset: CustomHandoverPreset,
+  exclusions: HandoverExclusionRule[] = []
+): { profiles: DetectedUserProfile[]; artifacts: DetectedSessionArtifact[] } {
+  const nextProfiles = profiles.map(p => ({
+    ...p,
+    selected: customPreset.removePreviousProfiles ? !p.isSystemProtected && !p.isCurrentSession : false
+  }));
+
+  const idSet = new Set(customPreset.selectedArtifactIds || []);
+  const domainSet = new Set(customPreset.selectedDomains || []);
+
+  const nextArtifacts = artifacts.map(a => {
+    const matchedEx = isArtifactExcludedByRules(a, exclusions);
+    const isExcluded = Boolean(a.isExcluded || matchedEx);
+    const exclusionReason = a.exclusionReason || (matchedEx ? `보존 예외: ${matchedEx.label}` : '');
+    if (a.isProtected || isExcluded) {
+      return {
+        ...a,
+        isExcluded,
+        exclusionReason,
+        selected: false,
+        statusText: exclusionReason || a.statusText
+      };
     }
+
+    const selected =
+      idSet.has(a.artifactId) || (idSet.size === 0 && domainSet.has(a.domainCategory));
     return { ...a, isExcluded: false, exclusionReason: '', selected };
   });
 

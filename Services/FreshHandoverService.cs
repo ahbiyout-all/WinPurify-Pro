@@ -549,10 +549,10 @@ namespace WinPurifyPro.Services
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "app-clouddrive-dev",
-                    title: "클라우드 드라이브 & 개발자 키 (OneDrive/GoogleDrive/Notion/.ssh/Git)",
+                    title: "클라우드 드라이브 & 개발자 키 (OneDrive/GoogleDrive/.ssh/.kube/.npmrc/.terraform.d/Git)",
                     category: HandoverDomainCategory.AppSession,
                     categoryLabel: "클라우드 & 개발",
-                    description: "OneDrive/Google Drive/Dropbox/Notion 세션 및 Git 자격 증명, SSH 개인키(.ssh), AWS/GCloud CLI 토큰을 제거합니다.",
+                    description: "OneDrive/Google Drive/Dropbox/Notion 세션 및 Git/SSH/AWS/GCloud/Azure/Kubernetes/Terraform/npm/PyPI 자격 증명 토큰을 제거합니다.",
                     processNames: new[] { "GoogleDriveFS", "OneDrive", "Dropbox", "Notion", "GitHubDesktop" },
                     userRoots: scanProfileRoots,
                     relativePaths: new[]
@@ -564,9 +564,16 @@ namespace WinPurifyPro.Services
                         Path.Combine("AppData", "Roaming", "GitHub Desktop"),
                         ".ssh",
                         ".aws",
+                        ".kube",
+                        ".azure",
+                        ".terraform.d",
+                        ".npmrc",
+                        ".pypirc",
+                        ".git-credentials",
+                        ".gitconfig",
                         Path.Combine("AppData", "Roaming", "gcloud")
                     },
-                    credKeywords: new[] { "git", "github", "gitlab", "bitbucket", "azure", "aws" },
+                    credKeywords: new[] { "git", "github", "gitlab", "bitbucket", "azure", "aws", "npm", "nuget", "kubernetes", "terraform" },
                     credNames: credNames
                 ));
 
@@ -595,27 +602,42 @@ namespace WinPurifyPro.Services
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "app-ai-dev-workstation",
-                    title: "AI · 개발 도구 세션 (Cursor · VS Code · GitHub CLI · Docker · Postman · Figma)",
+                    title: "AI · 개발 도구 세션 (Cursor · VS Code · Windsurf · Claude · Codex/Gemini · JetBrains · Docker)",
                     category: HandoverDomainCategory.AppSession,
                     categoryLabel: "AI & 개발 도구",
-                    description: "Cursor/VS Code Copilot 인증 상태, GitHub CLI hosts.yml, Docker config, Postman/Figma 로그인 토큰을 소거합니다.",
-                    processNames: new[] { "Cursor", "Code", "Docker Desktop", "Postman", "Figma" },
+                    description: "Cursor/VS Code/Windsurf, Claude/Codex/Gemini/OpenAI, JetBrains, GitHub CLI, Docker, Ollama, Postman, Figma 로그인 토큰을 소거합니다.",
+                    processNames: new[] { "Cursor", "Code", "Windsurf", "Claude", "ChatGPT", "Docker Desktop", "Postman", "Figma", "idea64", "rider64", "pycharm64" },
                     userRoots: scanProfileRoots,
                     relativePaths: new[]
                     {
                         Path.Combine("AppData", "Roaming", "Cursor", "User", "globalStorage"),
                         Path.Combine("AppData", "Roaming", "Code", "User", "globalStorage"),
+                        Path.Combine("AppData", "Roaming", "Windsurf", "User", "globalStorage"),
+                        Path.Combine("AppData", "Roaming", "Claude"),
+                        ".claude",
+                        ".codex",
+                        ".gemini",
+                        Path.Combine("AppData", "Roaming", "OpenAI"),
+                        Path.Combine("AppData", "Local", "OpenAI"),
+                        Path.Combine("AppData", "Roaming", "JetBrains"),
                         Path.Combine("AppData", "Roaming", "GitHub CLI"),
                         ".docker",
+                        ".ollama",
                         Path.Combine("AppData", "Roaming", "Postman"),
                         Path.Combine("AppData", "Roaming", "Figma")
                     },
-                    credKeywords: new[] { "vscode", "cursor", "github", "docker", "figma", "postman" },
+                    credKeywords: new[] { "vscode", "cursor", "windsurf", "github", "docker", "figma", "postman", "claude", "anthropic", "openai", "codex", "gemini", "jetbrains" },
                     credNames: credNames
                 ));
 
-                // 3. Windows OS 자격 증명, RDP/SMB 공유 및 셸 실행 이력
+                // 2-1. 원격 접속 도구 세션 & 키 (PuTTY, WinSCP, AnyDesk, TeamViewer, RustDesk, Tailscale, mRemoteNG)
+                artifacts.Add(await ScanRemoteAccessToolsAsync(scanProfileRoots, credNames));
+
+                // 3. Windows OS 자격 증명, RDP/SMB 공유 (점프리스트 분리됨)
                 artifacts.Add(await ScanSystemCredentialAndHistoryAsync(scanProfileRoots, credNames));
+
+                // 3-00. 최근 실행 파일(Quick Access) · Jump Lists · RunMRU (공용/교육장 전용 분리)
+                artifacts.Add(await ScanJumpListsAndRunMruAsync(scanProfileRoots));
 
                 // 3-0. 저장된 Wi-Fi(WLAN) 프로파일 · 네트워크 공유 인증 · .rdp/.pbk 연결 파일
                 artifacts.Add(await ScanNetworkAndWifiProfilesAsync(scanProfileRoots));
@@ -1186,9 +1208,146 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             };
         }
 
-        private static async Task<DetectedSessionArtifact> ScanSystemCredentialAndHistoryAsync(
+        private static async Task<DetectedSessionArtifact> ScanRemoteAccessToolsAsync(
             List<string> userRoots,
             List<string> credNames)
+        {
+            var matchedPaths = new List<string>();
+            long totalBytes = 0;
+
+            string[] relTargets =
+            {
+                Path.Combine("AppData", "Roaming", "WinSCP.ini"),
+                Path.Combine("AppData", "Roaming", "FileZilla"),
+                Path.Combine("AppData", "Roaming", "Termius"),
+                Path.Combine("AppData", "Roaming", "AnyDesk"),
+                Path.Combine("AppData", "Roaming", "TeamViewer"),
+                Path.Combine("AppData", "Roaming", "RustDesk", "config"),
+                Path.Combine("AppData", "Roaming", "mRemoteNG"),
+                Path.Combine("AppData", "Local", "Tailscale")
+            };
+
+            foreach (var root in userRoots)
+            {
+                foreach (var rel in relTargets)
+                {
+                    string candidate = Path.Combine(root, rel);
+                    if (IsPathProtected(candidate) || IsReparsePointPath(candidate)) continue;
+                    if (File.Exists(candidate))
+                    {
+                        matchedPaths.Add(candidate);
+                        try { totalBytes += new FileInfo(candidate).Length; } catch { }
+                    }
+                    else if (Directory.Exists(candidate))
+                    {
+                        matchedPaths.Add(candidate);
+                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(candidate);
+                    }
+                }
+            }
+
+            int regSessions = 0;
+            foreach (var regSub in new[]
+            {
+                @"Software\SimonTatham\PuTTY\Sessions",
+                @"Software\Martin Prikryl\WinSCP 2\Sessions",
+                @"Software\TeamViewer"
+            })
+            {
+                try
+                {
+                    using var k = Registry.CurrentUser.OpenSubKey(regSub);
+                    if (k != null)
+                    {
+                        regSessions += k.SubKeyCount > 0 ? k.SubKeyCount : (k.ValueCount > 0 ? 1 : 0);
+                    }
+                }
+                catch { }
+            }
+
+            string[] keywords = { "anydesk", "teamviewer", "winscp", "putty", "rustdesk", "tailscale", "filezilla", "termius" };
+            int credMatches = credNames.Count(c => keywords.Any(k => c.Contains(k, StringComparison.OrdinalIgnoreCase)));
+            matchedPaths = matchedPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            int totalDetected = matchedPaths.Count + regSessions + credMatches;
+
+            return new DetectedSessionArtifact
+            {
+                ArtifactId = "app-remote-access",
+                Title = "원격 접속 도구 세션 · 키 (PuTTY · WinSCP · FileZilla · Termius · AnyDesk · TeamViewer · RustDesk · Tailscale)",
+                DomainCategory = HandoverDomainCategory.AppSession,
+                CategoryLabel = "원격 접속 도구",
+                UserScope = $"전체 사용자 ({userRoots.Count}개 계정)",
+                TargetPathsSummary = @"PuTTY\Sessions, WinSCP.ini, FileZilla, Termius, AnyDesk, TeamViewer, RustDesk, Tailscale",
+                Description = "원격 지원 및 SSH/SFTP 접속 도구(PuTTY, WinSCP, FileZilla, Termius, AnyDesk, TeamViewer, RustDesk, mRemoteNG, Tailscale)의 저장 호스트·비밀번호·토큰을 소거합니다.",
+                AssociatedProcessNames = new[] { "putty", "winscp", "filezilla", "Termius", "AnyDesk", "TeamViewer", "rustdesk", "mRemoteNG", "tailscale-ipn" },
+                MatchedPaths = matchedPaths,
+                CredentialKeywords = keywords.ToList(),
+                RegistryDeleteCommands = new List<string>
+                {
+                    @"reg delete ""HKCU\Software\SimonTatham\PuTTY\Sessions"" /f",
+                    @"reg delete ""HKCU\Software\SimonTatham\PuTTY\SshHostKeys"" /f",
+                    @"reg delete ""HKCU\Software\Martin Prikryl\WinSCP 2\Sessions"" /f",
+                    @"reg delete ""HKCU\Software\TeamViewer"" /f"
+                },
+                DetectedCount = totalDetected,
+                EstimatedBytes = totalBytes,
+                IsSelected = false,
+                StatusText = totalDetected > 0
+                    ? $"경로 {matchedPaths.Count}건 / 레지스트리 {regSessions}건{(credMatches > 0 ? $" / 자격증명 {credMatches}건" : "")}"
+                    : "감지된 원격 접속 도구 세션 없음"
+            };
+        }
+
+        private static Task<DetectedSessionArtifact> ScanSystemCredentialAndHistoryAsync(
+            List<string> userRoots,
+            List<string> credNames)
+        {
+            int rdpEntryCount = 0;
+            try
+            {
+                using var rdpKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Terminal Server Client\Servers");
+                if (rdpKey != null) rdpEntryCount = rdpKey.GetSubKeyNames().Length;
+            }
+            catch { }
+
+            int rdpMruCount = 0;
+            try
+            {
+                using var mruKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Terminal Server Client\Default");
+                if (mruKey != null) rdpMruCount = mruKey.GetValueNames().Length;
+            }
+            catch { }
+
+            int totalDetected = credNames.Count + rdpEntryCount + rdpMruCount;
+
+            return Task.FromResult(new DetectedSessionArtifact
+            {
+                ArtifactId = "os-cred-rdp-mru",
+                Title = "Windows 자격 증명 볼트 · RDP 접속 서버 · SMB 공유 인증",
+                DomainCategory = HandoverDomainCategory.CredentialAndNetwork,
+                CategoryLabel = "자격 증명 & RDP",
+                UserScope = "시스템 전역 & 전 사용자",
+                TargetPathsSummary = @"Credential Vault (Generic/Domain), RDP Servers & MRU, net use *",
+                Description = "Windows 자격 증명 관리자의 저장 암호, 원격 데스크톱(RDP) 접속 서버 및 MRU 이력, 네트워크 드라이브(SMB) 인증을 소거합니다.",
+                AssociatedProcessNames = new[] { "mstsc" },
+                MatchedPaths = new List<string>(),
+                CredentialKeywords = new List<string> { "*" },
+                RegistryDeleteCommands = new List<string>
+                {
+                    @"reg delete ""HKCU\Software\Microsoft\Terminal Server Client\Servers"" /f",
+                    @"reg delete ""HKCU\Software\Microsoft\Terminal Server Client\Default"" /f",
+                    @"net use * /delete /y"
+                },
+                DetectedCount = totalDetected,
+                EstimatedBytes = 0,
+                IsSelected = false,
+                StatusText = totalDetected > 0
+                    ? $"자격증명 {credNames.Count}건 / RDP {rdpEntryCount + rdpMruCount}건"
+                    : "저장된 자격 증명 및 RDP 이력 없음"
+            });
+        }
+
+        private static async Task<DetectedSessionArtifact> ScanJumpListsAndRunMruAsync(List<string> userRoots)
         {
             var matchedPaths = new List<string>();
             long totalBytes = 0;
@@ -1218,47 +1377,39 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 }
             }
 
-            int rdpEntryCount = 0;
+            int runMruCount = 0;
             try
             {
-                using var rdpKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Terminal Server Client\Servers");
-                if (rdpKey != null) rdpEntryCount = rdpKey.GetSubKeyNames().Length;
+                using var runMru = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU");
+                if (runMru != null) runMruCount = runMru.ValueCount;
             }
             catch { }
 
-            int rdpMruCount = 0;
-            try
-            {
-                using var mruKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Terminal Server Client\Default");
-                if (mruKey != null) rdpMruCount = mruKey.GetValueNames().Length;
-            }
-            catch { }
-
-            int totalDetected = credNames.Count + matchedPaths.Count + rdpEntryCount + rdpMruCount;
+            matchedPaths = matchedPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            int totalDetected = matchedPaths.Count + runMruCount;
 
             return new DetectedSessionArtifact
             {
-                ArtifactId = "os-cred-rdp-mru",
-                Title = "Windows 자격 증명 볼트 · RDP 접속 기록 · SMB 공유 · 점프리스트",
+                ArtifactId = "os-jump-lists-mru",
+                Title = "최근 실행 파일(Quick Access) · Jump Lists · 실행(RunMRU) 이력",
                 DomainCategory = HandoverDomainCategory.CredentialAndNetwork,
-                CategoryLabel = "자격 증명 & 이력",
-                UserScope = "시스템 전역 & 전 사용자",
-                TargetPathsSummary = @"Credential Vault (Generic/Domain), RDP Servers & MRU, net use *, AutomaticDestinations",
-                Description = "Windows 자격 증명 관리자의 저장 암호, 원격 데스크톱(RDP) 접속 서버 및 MRU 이력, 네트워크 드라이브(SMB) 인증, 최근 사용 점프리스트를 소거합니다.",
+                CategoryLabel = "점프리스트 & 이력",
+                UserScope = $"전체 사용자 ({userRoots.Count}개 계정)",
+                TargetPathsSummary = @"Recent\AutomaticDestinations, CustomDestinations, Explorer\RunMRU",
+                Description = "탐색기 최근 열어본 파일, 작업표시줄 점프리스트 고정 기록, 실행(Win+R) 대화상자 명령 이력을 공용 자격증명 보존과 무관하게 정리합니다.",
                 AssociatedProcessNames = Array.Empty<string>(),
                 MatchedPaths = matchedPaths,
-                CredentialKeywords = new List<string> { "*" },
+                CredentialKeywords = new List<string>(),
                 RegistryDeleteCommands = new List<string>
                 {
-                    @"reg delete ""HKCU\Software\Microsoft\Terminal Server Client\Servers"" /f",
-                    @"reg delete ""HKCU\Software\Microsoft\Terminal Server Client\Default"" /f",
-                    @"reg delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU"" /f",
-                    @"net use * /delete /y"
+                    @"reg delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU"" /f"
                 },
                 DetectedCount = totalDetected,
                 EstimatedBytes = totalBytes,
                 IsSelected = false,
-                StatusText = $"자격증명 {credNames.Count}건 / RDP {rdpEntryCount + rdpMruCount}건 / 이력 {matchedPaths.Count}건"
+                StatusText = totalDetected > 0
+                    ? $"점프리스트 {matchedPaths.Count}건 / RunMRU {runMruCount}건"
+                    : "남아 있는 점프리스트·실행 이력 없음"
             };
         }
 
@@ -1487,6 +1638,199 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             };
         }
 
+        public static HandoverPresetDescriptor GetPresetDescriptor(HandoverPresetMode preset) => preset switch
+        {
+            HandoverPresetMode.PreviousUsersAndSessions => new HandoverPresetDescriptor
+            {
+                Mode = HandoverPresetMode.PreviousUsersAndSessions,
+                Title = "이전 사용자 + 모든 로그인 (권장)",
+                ShortLabel = "이전 사용자+세션",
+                Summary = "이전 사용자 프로필 + 모든 브라우저·앱·원격툴·자격증명·OS 환경 초기화 (현재 개인폴더·원격 에이전트 보존)",
+                RemovePreviousProfiles = true,
+                DefaultOptions = new HandoverExecutionOptions
+                {
+                    TerminateProcesses = true,
+                    CreateSafepoint = true,
+                    SchedulePendingReboot = true,
+                    IncludeWlanReset = true,
+                    RestartExplorer = true,
+                    TeardownRemoteAgent = false,
+                    RunQuickMaintenance = false,
+                    SkipAutostartWipe = false
+                }
+            },
+            HandoverPresetMode.SessionsOnly => new HandoverPresetDescriptor
+            {
+                Mode = HandoverPresetMode.SessionsOnly,
+                Title = "로그인·자격증명만 로그아웃",
+                ShortLabel = "세션만 소거",
+                Summary = "Windows 계정은 그대로 유지하고 브라우저·앱 로그인·원격툴·자격증명·OS 흔적만 일괄 소거",
+                RemovePreviousProfiles = false,
+                DefaultOptions = new HandoverExecutionOptions
+                {
+                    TerminateProcesses = true,
+                    CreateSafepoint = true,
+                    SchedulePendingReboot = true,
+                    IncludeWlanReset = true,
+                    RestartExplorer = true,
+                    TeardownRemoteAgent = false,
+                    RunQuickMaintenance = false,
+                    SkipAutostartWipe = false
+                }
+            },
+            HandoverPresetMode.FullMachineReset => new HandoverPresetDescriptor
+            {
+                Mode = HandoverPresetMode.FullMachineReset,
+                Title = "현재 계정 개인폴더 포함 전체",
+                ShortLabel = "개인폴더 포함 전체",
+                Summary = "사내 재배포용: 이전 사용자 + 모든 세션 + 현재 계정 개인 폴더 초기화 (원격 관리·세이프포인트 보존)",
+                RemovePreviousProfiles = true,
+                DefaultOptions = new HandoverExecutionOptions
+                {
+                    TerminateProcesses = true,
+                    CreateSafepoint = true,
+                    SchedulePendingReboot = true,
+                    IncludeWlanReset = true,
+                    RestartExplorer = true,
+                    TeardownRemoteAgent = false,
+                    RunQuickMaintenance = false,
+                    SkipAutostartWipe = false
+                }
+            },
+            HandoverPresetMode.CorporateTransfer => new HandoverPresetDescriptor
+            {
+                Mode = HandoverPresetMode.CorporateTransfer,
+                Title = "퇴사자·부서이동 사내 PC 인수인계",
+                ShortLabel = "퇴사·부서이동",
+                Summary = "전임자 계정·Office/WAM·메신저·개발·원격툴·개인 RDP/자격증명 소거 (사내 Wi-Fi · 원격 관제 · 공용 개인폴더 보존)",
+                RemovePreviousProfiles = true,
+                DefaultOptions = new HandoverExecutionOptions
+                {
+                    TerminateProcesses = true,
+                    CreateSafepoint = true,
+                    SchedulePendingReboot = true,
+                    IncludeWlanReset = false,
+                    RestartExplorer = true,
+                    TeardownRemoteAgent = false,
+                    RunQuickMaintenance = false,
+                    SkipAutostartWipe = false
+                }
+            },
+            HandoverPresetMode.SharedClassroomReset => new HandoverPresetDescriptor
+            {
+                Mode = HandoverPresetMode.SharedClassroomReset,
+                Title = "공용·교육장·키오스크 일회성 세션 리셋",
+                ShortLabel = "공용·교육장 리셋",
+                Summary = "계정·Wi-Fi·자격증명 금고·Startup 앱·원격 관제는 보존하고 브라우저·메신저·점프리스트·활동기록·Temp/휴지통만 고속 리셋",
+                RemovePreviousProfiles = false,
+                DefaultOptions = new HandoverExecutionOptions
+                {
+                    TerminateProcesses = true,
+                    CreateSafepoint = true,
+                    SchedulePendingReboot = true,
+                    IncludeWlanReset = false,
+                    RestartExplorer = true,
+                    TeardownRemoteAgent = false,
+                    RunQuickMaintenance = true,
+                    SkipAutostartWipe = true
+                }
+            },
+            HandoverPresetMode.RepairShopOutbound => new HandoverPresetDescriptor
+            {
+                Mode = HandoverPresetMode.RepairShopOutbound,
+                Title = "수리점·작업실 출고 전 점검 초기화",
+                ShortLabel = "수리점 출고 초기화",
+                Summary = "테스트 계정·작업실 Wi-Fi·점검 브라우저·원격지원 툴 + Temp/휴지통/DNS·벤치 원격 서비스/방화벽까지 출고 전 완전 정리",
+                RemovePreviousProfiles = true,
+                DefaultOptions = new HandoverExecutionOptions
+                {
+                    TerminateProcesses = true,
+                    CreateSafepoint = true,
+                    SchedulePendingReboot = true,
+                    IncludeWlanReset = true,
+                    RestartExplorer = true,
+                    TeardownRemoteAgent = true,
+                    RunQuickMaintenance = true,
+                    SkipAutostartWipe = false
+                }
+            },
+            HandoverPresetMode.DevCredentialFocus => new HandoverPresetDescriptor
+            {
+                Mode = HandoverPresetMode.DevCredentialFocus,
+                Title = "개발자·AI·원격접속 자격증명 집중 소거",
+                ShortLabel = "개발·AI·원격 자격증명",
+                Summary = "계정·OS UI·메신저·바로가기·개인폴더는 유지하고 Git/SSH/AWS/kube/npm·AI·PuTTY/WinSCP/AnyDesk·RDP·Wi-Fi·브라우저 토큰만 소거",
+                RemovePreviousProfiles = false,
+                DefaultOptions = new HandoverExecutionOptions
+                {
+                    TerminateProcesses = true,
+                    CreateSafepoint = true,
+                    SchedulePendingReboot = true,
+                    IncludeWlanReset = true,
+                    RestartExplorer = false,
+                    TeardownRemoteAgent = false,
+                    RunQuickMaintenance = false,
+                    SkipAutostartWipe = true
+                }
+            },
+            HandoverPresetMode.ResaleFactoryClean => new HandoverPresetDescriptor
+            {
+                Mode = HandoverPresetMode.ResaleFactoryClean,
+                Title = "중고 매각·반납 전 완전 환경 초기화",
+                ShortLabel = "중고·매각 완전초기화",
+                Summary = "이전 계정 + 개인폴더(바탕화면·문서·다운로드) + 모든 자격증명·원격툴·Wi-Fi·Temp/휴지통·원격 서비스 흔적 전면 초기화",
+                RemovePreviousProfiles = true,
+                DefaultOptions = new HandoverExecutionOptions
+                {
+                    TerminateProcesses = true,
+                    CreateSafepoint = true,
+                    SchedulePendingReboot = true,
+                    IncludeWlanReset = true,
+                    RestartExplorer = true,
+                    TeardownRemoteAgent = true,
+                    RunQuickMaintenance = true,
+                    SkipAutostartWipe = false
+                }
+            },
+            _ => GetPresetDescriptor(HandoverPresetMode.PreviousUsersAndSessions)
+        };
+
+        public static HandoverExecutionOptions GetDefaultExecutionOptions(HandoverPresetMode preset) =>
+            GetPresetDescriptor(preset).DefaultOptions.Clone();
+
+        private static bool ShouldArtifactBeSelectedForPreset(DetectedSessionArtifact artifact, HandoverPresetMode preset)
+        {
+            return preset switch
+            {
+                HandoverPresetMode.FullMachineReset or HandoverPresetMode.ResaleFactoryClean => true,
+
+                HandoverPresetMode.PreviousUsersAndSessions
+                    or HandoverPresetMode.SessionsOnly
+                    or HandoverPresetMode.CorporateTransfer
+                    or HandoverPresetMode.RepairShopOutbound =>
+                    artifact.DomainCategory != HandoverDomainCategory.PersonalFolder,
+
+                HandoverPresetMode.SharedClassroomReset =>
+                    artifact.DomainCategory == HandoverDomainCategory.BrowserSession
+                    || artifact.DomainCategory == HandoverDomainCategory.OsEnvironment
+                    || artifact.ArtifactId.Equals("app-messengers", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("app-certs-gaming", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("os-jump-lists-mru", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("os-shortcuts-cleanup", StringComparison.OrdinalIgnoreCase),
+
+                HandoverPresetMode.DevCredentialFocus =>
+                    artifact.DomainCategory == HandoverDomainCategory.BrowserSession
+                    || artifact.ArtifactId.Equals("app-clouddrive-dev", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("app-ai-dev-workstation", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("app-remote-access", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("app-microsoft-office", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("os-cred-rdp-mru", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("os-network-wifi-profiles", StringComparison.OrdinalIgnoreCase),
+
+                _ => artifact.DomainCategory != HandoverDomainCategory.PersonalFolder
+            };
+        }
+
         /// <summary>
         /// 시나리오 프리셋 일괄 적용
         /// </summary>
@@ -1495,6 +1839,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             IEnumerable<DetectedSessionArtifact> artifacts,
             HandoverPresetMode preset)
         {
+            var desc = GetPresetDescriptor(preset);
             foreach (var p in profiles)
             {
                 if (p.IsSystemProtected || p.IsCurrentSession)
@@ -1503,7 +1848,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     continue;
                 }
 
-                p.IsSelected = preset != HandoverPresetMode.SessionsOnly;
+                p.IsSelected = desc.RemovePreviousProfiles;
             }
 
             foreach (var a in artifacts)
@@ -1515,14 +1860,92 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 }
 
                 bool hasFindings = a.DetectedCount > 0 || a.EstimatedBytes > 0 || a.MatchedPaths.Count > 0;
-                if (a.DomainCategory == HandoverDomainCategory.PersonalFolder)
+                a.IsSelected = hasFindings && ShouldArtifactBeSelectedForPreset(a, preset);
+            }
+        }
+
+        /// <summary>
+        /// 사용자 정의 프리셋 일괄 적용
+        /// </summary>
+        public static void ApplyCustomHandoverPreset(
+            IEnumerable<DetectedUserProfile> profiles,
+            IEnumerable<DetectedSessionArtifact> artifacts,
+            CustomHandoverPreset customPreset)
+        {
+            if (customPreset == null) return;
+
+            foreach (var p in profiles)
+            {
+                p.IsSelected = customPreset.RemovePreviousProfiles && !p.IsSystemProtected && !p.IsCurrentSession;
+            }
+
+            var idSet = new HashSet<string>(customPreset.SelectedArtifactIds ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
+            var domainSet = new HashSet<HandoverDomainCategory>(customPreset.SelectedDomains ?? new List<HandoverDomainCategory>());
+
+            foreach (var a in artifacts)
+            {
+                if (a.IsProtected || a.IsExcludedByWhitelist)
                 {
-                    a.IsSelected = (preset == HandoverPresetMode.FullMachineReset) && hasFindings;
+                    a.IsSelected = false;
+                    continue;
                 }
-                else
+
+                bool hasFindings = a.DetectedCount > 0 || a.EstimatedBytes > 0 || a.MatchedPaths.Count > 0;
+                if (!hasFindings)
                 {
-                    a.IsSelected = hasFindings;
+                    a.IsSelected = false;
+                    continue;
                 }
+
+                bool matchById = idSet.Contains(a.ArtifactId);
+                bool matchByDomain = idSet.Count == 0 && domainSet.Contains(a.DomainCategory);
+                a.IsSelected = matchById || matchByDomain;
+            }
+        }
+
+        public static void ApplyRemoteCustomTargets(
+            IEnumerable<DetectedUserProfile> profiles,
+            IEnumerable<DetectedSessionArtifact> artifacts,
+            bool removePreviousProfiles,
+            IEnumerable<string>? targetDomains,
+            IEnumerable<string>? targetArtifactIds)
+        {
+            foreach (var p in profiles)
+            {
+                p.IsSelected = removePreviousProfiles && !p.IsSystemProtected && !p.IsCurrentSession;
+            }
+
+            var idSet = new HashSet<string>(targetArtifactIds ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            var domainSet = new HashSet<HandoverDomainCategory>();
+            if (targetDomains != null)
+            {
+                foreach (var d in targetDomains)
+                {
+                    if (Enum.TryParse<HandoverDomainCategory>(d, true, out var cat))
+                    {
+                        domainSet.Add(cat);
+                    }
+                }
+            }
+
+            foreach (var a in artifacts)
+            {
+                if (a.IsProtected || a.IsExcludedByWhitelist)
+                {
+                    a.IsSelected = false;
+                    continue;
+                }
+
+                bool hasFindings = a.DetectedCount > 0 || a.EstimatedBytes > 0 || a.MatchedPaths.Count > 0;
+                if (!hasFindings)
+                {
+                    a.IsSelected = false;
+                    continue;
+                }
+
+                bool matchById = idSet.Contains(a.ArtifactId);
+                bool matchByDomain = idSet.Count == 0 && domainSet.Contains(a.DomainCategory);
+                a.IsSelected = matchById || matchByDomain;
             }
         }
 
@@ -1813,7 +2236,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             bool includeWlanReset = true,
             string? provisionedAccountName = null,
             bool restartExplorerAfterOsReset = true,
-            bool teardownRemoteAgent = true)
+            bool teardownRemoteAgent = false,
+            bool runQuickMaintenance = false,
+            bool skipAutostartWipe = false)
         {
             return await Task.Run(async () =>
             {
@@ -1937,9 +2362,15 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                         }
                         else
                         {
+                            bool isOsEnvArtifact = artifact.ArtifactId.Equals("os-environment-reset", StringComparison.OrdinalIgnoreCase);
                             foreach (var targetPath in artifact.MatchedPaths)
                             {
                                 if (IsPathProtected(targetPath) || HandoverPolicyService.IsPathExcluded(targetPath, exclusions, out _)) continue;
+                                if (isOsEnvArtifact && skipAutostartWipe &&
+                                    targetPath.IndexOf(@"\Start Menu\Programs\Startup", StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    continue;
+                                }
                                 if (File.Exists(targetPath))
                                 {
                                     if (!NativeEngineService.TryUnlockAndDelete(targetPath, terminateProcessesBeforePurge) && File.Exists(targetPath))
@@ -1978,7 +2409,14 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
                         if (artifact.ArtifactId.Equals("os-environment-reset", StringComparison.OrdinalIgnoreCase))
                         {
-                            ClearNonProtectedAutostartRegistryValues(logger);
+                            if (!skipAutostartWipe)
+                            {
+                                ClearNonProtectedAutostartRegistryValues(logger);
+                            }
+                            else
+                            {
+                                logger?.Invoke("[Handover 공용 보호] 공용·교육장/키오스크 유지를 위해 HKCU Run 및 Startup 자동실행 항목은 보존합니다.");
+                            }
                             ClearClipboardNative();
                             RefreshShellIcons();
                             osEnvResetPurged = true;
@@ -1992,7 +2430,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                             }
                             else
                             {
-                                logger?.Invoke("[Handover 네트워크 보호] 원격 통신 유지를 위해 저장된 Wi-Fi 프로파일은 삭제하지 않았습니다.");
+                                logger?.Invoke("[Handover 네트워크 보호] 사내·공용 Wi-Fi 유지를 위해 저장된 WLAN 프로파일은 보존했습니다.");
                             }
                         }
 
@@ -2217,6 +2655,38 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RestartExplorerSafely(logger);
                 }
 
+                // 3-3. 출고·공용·매각 프리셋 옵션 활성화 시 휴지통·DNS 캐시·Temp 임시 파일 고속 정리 연계
+                if (runQuickMaintenance)
+                {
+                    EmitProgress(3, "Temp·휴지통·DNS 고속 정리", 90, "임시 파일 · 휴지통 · DNS", "[Handover Step 3-3] 휴지통 비우기 · DNS 캐시 플러시 · Temp 임시 파일 고속 정리 실행 중...");
+                    try
+                    {
+                        NativeEngineService.TryExecuteQuickMaintenance(1);
+                        NativeEngineService.TryExecuteQuickMaintenance(2);
+                        NativeEngineService.TryExecuteQuickMaintenance(3);
+
+                        string winTemp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
+                        if (Directory.Exists(winTemp) && !IsPathProtected(winTemp) && !IsReparsePointPath(winTemp))
+                        {
+                            foreach (var wf in Directory.EnumerateFiles(winTemp))
+                            {
+                                if (IsPathProtected(wf)) continue;
+                                try { File.SetAttributes(wf, FileAttributes.Normal); File.Delete(wf); } catch { }
+                            }
+                            foreach (var wd in Directory.EnumerateDirectories(winTemp))
+                            {
+                                if (IsPathProtected(wd) || IsReparsePointPath(wd)) continue;
+                                try { Directory.Delete(wd, true); } catch { }
+                            }
+                        }
+                        logger?.Invoke("[Handover 고속 유지보수] 휴지통 비우기 · DNS 캐시 플러시 · 사용자/시스템 Temp 정리를 완료했습니다.");
+                    }
+                    catch (Exception ex)
+                    {
+                        logger?.Invoke($"[Handover 고속 유지보수 경고] 일부 Temp 정리 건너뜀: {ex.Message}");
+                    }
+                }
+
                 // 4. 2차 무결성 검증 재스캔 (디스크 및 자격 증명 실제 재확인)
                 EmitProgress(4, "2차 무결성 검증 재스캔", 92, "잔여 흔적 교차 확인", "[Handover Step 4/4] 2차 무결성 검증 재스캔 실행 중...");
                 var postProfiles = await ScanUserProfilesAsync(null);
@@ -2232,7 +2702,61 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 foreach (var art in selectedArtifacts)
                 {
                     if (art.DomainCategory == HandoverDomainCategory.PersonalFolder) continue;
-                    if (postArtifactMap.TryGetValue(art.ArtifactId, out var rescanned) && !rescanned.IsExcludedByWhitelist && rescanned.DetectedCount > 0)
+                    if (!postArtifactMap.TryGetValue(art.ArtifactId, out var rescanned) || rescanned.IsExcludedByWhitelist) continue;
+
+                    // Wi-Fi 보존 모드(!includeWlanReset)에서는 WLAN 프로파일 개수가 남는 것이 정상이므로 연결 파일(.rdp/.pbk) 잔여분만 검증
+                    if (!includeWlanReset && art.ArtifactId.Equals("os-network-wifi-profiles", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (rescanned.MatchedPaths.Count > 0)
+                        {
+                            remainingSessions++;
+                            art.DetectedCount = rescanned.MatchedPaths.Count;
+                            art.EstimatedBytes = rescanned.EstimatedBytes;
+                            art.MatchedPaths = rescanned.MatchedPaths;
+                            if (art.PendingRebootPaths.Count == 0)
+                            {
+                                art.StatusText = $"연결 파일 잔여 {rescanned.MatchedPaths.Count}건 확인";
+                            }
+                        }
+                        else
+                        {
+                            art.DetectedCount = 0;
+                            art.EstimatedBytes = 0;
+                            art.MatchedPaths.Clear();
+                            art.StatusText = "연결 파일 소거 완료 (Wi-Fi 보존)";
+                        }
+                        continue;
+                    }
+
+                    // 공용 Startup 보존 모드(skipAutostartWipe)에서는 Startup 폴더 및 HKCU Run 항목 잔여를 정상 보존으로 처리
+                    if (skipAutostartWipe && art.ArtifactId.Equals("os-environment-reset", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var remainingNonStartupPaths = rescanned.MatchedPaths
+                            .Where(p => p.IndexOf(@"\Start Menu\Programs\Startup", StringComparison.OrdinalIgnoreCase) < 0)
+                            .ToList();
+                        int remainingEnvKeys = CountExistingEnvironmentRegKeys();
+                        int effectiveRemaining = remainingNonStartupPaths.Count + remainingEnvKeys;
+                        if (effectiveRemaining > 0)
+                        {
+                            remainingSessions++;
+                            art.DetectedCount = effectiveRemaining;
+                            art.MatchedPaths = remainingNonStartupPaths;
+                            if (art.PendingRebootPaths.Count == 0)
+                            {
+                                art.StatusText = $"잔여 OS 흔적 {effectiveRemaining}건 확인";
+                            }
+                        }
+                        else
+                        {
+                            art.DetectedCount = 0;
+                            art.EstimatedBytes = 0;
+                            art.MatchedPaths.Clear();
+                            art.StatusText = "OS 활동기록·알림 초기화 (Startup 보존)";
+                        }
+                        continue;
+                    }
+
+                    if (rescanned.DetectedCount > 0)
                     {
                         remainingSessions++;
                         art.DetectedCount = rescanned.DetectedCount;
@@ -2269,7 +2793,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
                 if (teardownRemoteAgent)
                 {
-                    TeardownBenchRemoteAgent(logger);
+                    await TeardownBenchRemoteAgentAsync(logger);
                 }
 
                 EmitProgress(4, "검증 완료", 100, "완료", $"[Handover 검증] {summaryMsg}");
@@ -2306,6 +2830,14 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
         public static async Task<int> ExecuteHeadlessHandoverAsync(string[] args)
         {
             var preset = HandoverPresetMode.PreviousUsersAndSessions;
+            string? customPresetName = null;
+            bool? overrideWlan = null;
+            bool? overrideSafepoint = null;
+            bool? overrideRestartExplorer = null;
+            bool? overrideTeardown = null;
+            bool? overrideQuickMaintenance = null;
+            bool? overrideSkipAutostart = null;
+
             foreach (string arg in args)
             {
                 if (arg.Equals("--sessions-only", StringComparison.OrdinalIgnoreCase))
@@ -2316,23 +2848,119 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 {
                     preset = HandoverPresetMode.FullMachineReset;
                 }
+                else if (arg.Equals("--corporate-transfer", StringComparison.OrdinalIgnoreCase))
+                {
+                    preset = HandoverPresetMode.CorporateTransfer;
+                }
+                else if (arg.Equals("--classroom-reset", StringComparison.OrdinalIgnoreCase))
+                {
+                    preset = HandoverPresetMode.SharedClassroomReset;
+                }
+                else if (arg.Equals("--repair-outbound", StringComparison.OrdinalIgnoreCase))
+                {
+                    preset = HandoverPresetMode.RepairShopOutbound;
+                }
+                else if (arg.Equals("--dev-focus", StringComparison.OrdinalIgnoreCase))
+                {
+                    preset = HandoverPresetMode.DevCredentialFocus;
+                }
+                else if (arg.Equals("--resale-clean", StringComparison.OrdinalIgnoreCase))
+                {
+                    preset = HandoverPresetMode.ResaleFactoryClean;
+                }
+                else if (arg.StartsWith("--preset=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string val = arg.Substring("--preset=".Length).Trim().Trim('"');
+                    if (Enum.TryParse<HandoverPresetMode>(val, true, out var parsed))
+                    {
+                        preset = parsed;
+                    }
+                    else
+                    {
+                        customPresetName = val;
+                    }
+                }
+                else if (arg.StartsWith("--custom-preset=", StringComparison.OrdinalIgnoreCase))
+                {
+                    customPresetName = arg.Substring("--custom-preset=".Length).Trim().Trim('"');
+                }
+                else if (arg.Equals("--include-wlan", StringComparison.OrdinalIgnoreCase)) overrideWlan = true;
+                else if (arg.Equals("--keep-wlan", StringComparison.OrdinalIgnoreCase)) overrideWlan = false;
+                else if (arg.Equals("--no-safepoint", StringComparison.OrdinalIgnoreCase)) overrideSafepoint = false;
+                else if (arg.Equals("--restart-explorer", StringComparison.OrdinalIgnoreCase)) overrideRestartExplorer = true;
+                else if (arg.Equals("--no-restart-explorer", StringComparison.OrdinalIgnoreCase)) overrideRestartExplorer = false;
+                else if (arg.Equals("--teardown-remote", StringComparison.OrdinalIgnoreCase)) overrideTeardown = true;
+                else if (arg.Equals("--keep-remote", StringComparison.OrdinalIgnoreCase)) overrideTeardown = false;
+                else if (arg.Equals("--quick-maintenance", StringComparison.OrdinalIgnoreCase)) overrideQuickMaintenance = true;
+                else if (arg.Equals("--no-quick-maintenance", StringComparison.OrdinalIgnoreCase)) overrideQuickMaintenance = false;
+                else if (arg.Equals("--skip-autostart", StringComparison.OrdinalIgnoreCase)) overrideSkipAutostart = true;
+                else if (arg.Equals("--wipe-autostart", StringComparison.OrdinalIgnoreCase)) overrideSkipAutostart = false;
             }
 
-            LoggerService.Instance.LogMain($"[Headless Handover] 자동 클린 인수인계 시작 (Preset: {preset})");
+            var customPreset = !string.IsNullOrWhiteSpace(customPresetName)
+                ? HandoverPolicyService.FindCustomPresetByName(customPresetName)
+                : null;
+
+            if (!string.IsNullOrWhiteSpace(customPresetName) && customPreset == null)
+            {
+                LoggerService.Instance.LogMain($"[Headless Handover 경고] 사용자 정의 프리셋 '{customPresetName}'을(를) 찾을 수 없어 기본 프리셋({preset})으로 대체합니다.");
+            }
+
+            var execOpts = customPreset != null
+                ? customPreset.ExecutionOptions.Clone()
+                : GetDefaultExecutionOptions(preset);
+
+            if (overrideWlan.HasValue) execOpts.IncludeWlanReset = overrideWlan.Value;
+            if (overrideSafepoint.HasValue) execOpts.CreateSafepoint = overrideSafepoint.Value;
+            if (overrideRestartExplorer.HasValue) execOpts.RestartExplorer = overrideRestartExplorer.Value;
+            if (overrideTeardown.HasValue) execOpts.TeardownRemoteAgent = overrideTeardown.Value;
+            if (overrideQuickMaintenance.HasValue) execOpts.RunQuickMaintenance = overrideQuickMaintenance.Value;
+            if (overrideSkipAutostart.HasValue) execOpts.SkipAutostartWipe = overrideSkipAutostart.Value;
+
+            string presetLabel = customPreset != null ? $"Custom:{customPreset.Name}" : preset.ToString();
+            LoggerService.Instance.LogMain($"[Headless Handover] 자동 클린 인수인계 시작 (Preset: {presetLabel}, WLAN: {execOpts.IncludeWlanReset}, QuickMaint: {execOpts.RunQuickMaintenance}, SkipAutostart: {execOpts.SkipAutostartWipe}, ExplorerRestart: {execOpts.RestartExplorer}, TeardownRemote: {execOpts.TeardownRemoteAgent})");
+
             var profiles = await ScanUserProfilesAsync(m => LoggerService.Instance.LogMain(m));
             var artifacts = await ScanSessionArtifactsAsync(profiles, m => LoggerService.Instance.LogMain(m));
-            ApplyHandoverPreset(profiles, artifacts, preset);
+            if (customPreset != null)
+            {
+                ApplyCustomHandoverPreset(profiles, artifacts, customPreset);
+            }
+            else
+            {
+                ApplyHandoverPreset(profiles, artifacts, preset);
+            }
 
+            var headlessSw = Stopwatch.StartNew();
             var summary = await ExecuteHandoverPurgeAsync(
                 profiles,
                 artifacts,
-                terminateProcessesBeforePurge: true,
-                createSafepoint: true,
-                logger: m => LoggerService.Instance.LogMain(m)
+                terminateProcessesBeforePurge: execOpts.TerminateProcesses,
+                createSafepoint: execOpts.CreateSafepoint,
+                logger: m => LoggerService.Instance.LogMain(m),
+                schedulePendingReboot: execOpts.SchedulePendingReboot,
+                presetUsed: presetLabel,
+                includeWlanReset: execOpts.IncludeWlanReset,
+                restartExplorerAfterOsReset: execOpts.RestartExplorer,
+                teardownRemoteAgent: execOpts.TeardownRemoteAgent,
+                runQuickMaintenance: execOpts.RunQuickMaintenance,
+                skipAutostartWipe: execOpts.SkipAutostartWipe
             );
+            headlessSw.Stop();
+
+            try
+            {
+                string optsDesc = $"CLI 무인 실행 · Wi-Fi {(execOpts.IncludeWlanReset ? "소거" : "유지")} · Startup {(execOpts.SkipAutostartWipe ? "보존" : "정리")} · Temp {(execOpts.RunQuickMaintenance ? "정리" : "생략")}";
+                ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromHandoverSummary(
+                    summary,
+                    headlessSw.ElapsedMilliseconds,
+                    optsDesc,
+                    execOpts.CreateSafepoint ? LiveSafepointService.GetLatestSafepoint()?.Id : null));
+            }
+            catch { }
 
             LoggerService.Instance.LogMain($"[Headless Handover 완료] {summary.SummaryMessage}");
-            return summary.IsCleanHandoverVerified ? 0 : 2;
+            return summary.IsCleanHandoverVerified || summary.HasPendingReboot ? 0 : 2;
         }
 
         // ====================================================================
@@ -2779,12 +3407,12 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             }
         }
 
-        private static void TeardownBenchRemoteAgent(Action<string>? logger)
+        private static async Task TeardownBenchRemoteAgentAsync(Action<string>? logger)
         {
             try
             {
                 RemoteAgentService.Instance.StopAgent();
-                FirewallService.RemoveRemotePortsFirewallRulesAsync(
+                await FirewallService.RemoveRemotePortsFirewallRulesAsync(
                     RemoteAgentService.DefaultDiscoveryPort,
                     RemoteAgentService.DefaultTlsPort);
 

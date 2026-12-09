@@ -564,6 +564,15 @@
                         <Button Style="{StaticResource SidebarQuickButton}" Content="✅ 무결성 셀프 진단" Command="{Binding RunDiagnosticsCommand}" Background="#0D9488"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="관리자 권한, C++ Native 코어 로드 상태, Robocopy I/O 엔진 등 시스템 정합성을 진단합니다." />
+                        <Button Style="{StaticResource SidebarQuickButton}" Command="{Binding OpenResultsReporterModalCommand}" Background="#0369A1"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                ToolTip="클린 인수인계, 모듈 최적화, 고속 유지보수, 원격 일괄 실행 결과를 조회하고 HTML/CSV/JSON/Markdown으로 내보냅니다.">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <TextBlock Text="📊 실행 결과 리포터 (" />
+                                <TextBlock Text="{Binding TotalSavedReportsCount}" FontWeight="Bold" />
+                                <TextBlock Text=")" />
+                            </StackPanel>
+                        </Button>
                         <Button Style="{StaticResource SidebarQuickButton}" Content="↩️ 세이프포인트 롤백" Command="{Binding RollbackSafepointCommand}" IsEnabled="{Binding HasSafepoint}" Background="#7C3AED" Margin="0"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="정화 직전에 자동으로 백업된 레지스트리 스냅샷을 1-Click으로 이전 상태로 안전하게 복구합니다." />
@@ -742,46 +751,103 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Handover Preset Policy & Filter Bar -->
-                <Grid Grid.Row="1" Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="240" />
-                        <ColumnDefinition Width="10" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid Grid.Column="0">
-                        <TextBox x:Name="HandoverSearchBox" Text="{Binding HandoverSearchQuery, UpdateSourceTrigger=PropertyChanged}"
-                                 Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
-                                 BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" Padding="10,6" VerticalContentAlignment="Center" FontSize="12"
-                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
-                                 ToolTip="탐지된 앱, 브라우저, 자격 증명 또는 경로를 검색합니다." />
-                        <TextBlock Text="🔍 앱·브라우저·경로 검색..." IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,10,0"
-                                   FontSize="11.5" Foreground="{DynamicResource TextSecondary}" Opacity="0.7">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding Text, ElementName=HandoverSearchBox}" Value="">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                <!-- Handover Preset Policy, Custom Preset Manager & Filter Bar -->
+                <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="240" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0" VerticalAlignment="Top">
+                            <TextBox x:Name="HandoverSearchBox" Text="{Binding HandoverSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="{DynamicResource BgCard}" Foreground="{DynamicResource TextPrimary}"
+                                     BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" Padding="10,6" VerticalContentAlignment="Center" FontSize="12"
+                                     ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                     ToolTip="탐지된 앱, 브라우저, 자격 증명 또는 경로를 검색합니다." />
+                            <TextBlock Text="🔍 앱·브라우저·경로 검색..." IsHitTestVisible="False" VerticalAlignment="Center" Margin="11,0,10,0"
+                                       FontSize="11.5" Foreground="{DynamicResource TextSecondary}" Opacity="0.7">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=HandoverSearchBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                        <WrapPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="상황별 정책: " Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,2,6,2" FontSize="11.5" />
+                            <Button Style="{StaticResource PresetButton}" Content="이전 사용자+세션(권장)" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="PreviousUsersAndSessions" Foreground="#38BDF8" Margin="0,2,4,2"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                    ToolTip="이전 사용자 계정 전체와 브라우저·메신저·원격툴·오피스 로그인 세션 및 자격 증명을 초기화합니다. (현재 개인폴더·원격 에이전트 보존)" />
+                            <Button Style="{StaticResource PresetButton}" Content="퇴사·부서이동 인수인계" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="CorporateTransfer" Foreground="#818CF8" Margin="0,2,4,2"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                    ToolTip="사내 PC 퇴사자/부서이동 인수인계: 전임자 프로필·Office/WAM·메신저·개발·원격툴·자격증명·OS 흔적을 초기화하며 사내 Wi-Fi와 원격 관제는 보존합니다." />
+                            <Button Style="{StaticResource PresetButton}" Content="공용·교육장 세션리셋" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="SharedClassroomReset" Foreground="#34D399" Margin="0,2,4,2"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                    ToolTip="계정·Wi-Fi·자격증명 볼트·Startup 자동실행·원격 에이전트는 보존하고 브라우저·메신저·점프리스트·활동기록·Temp/휴지통만 빠르게 리셋합니다." />
+                            <Button Style="{StaticResource PresetButton}" Content="수리점·출고 점검" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="RepairShopOutbound" Foreground="#FBBF24" Margin="0,2,4,2"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                    ToolTip="수리·작업실 출고 전: 테스트 계정·작업실 Wi-Fi·원격지원 툴·자격증명 + Temp/휴지통/DNS·방화벽 원격 에이전트까지 고객 인도 전 완전 정리합니다." />
+                            <Button Style="{StaticResource PresetButton}" Content="개발·AI·원격 자격" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="DevCredentialFocus" Foreground="#2DD4BF" Margin="0,2,4,2"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                    ToolTip="계정·OS UI·메신저·바로가기·개인폴더는 건드리지 않고 Git/SSH/AWS/kube/npm·AI·PuTTY/WinSCP/AnyDesk·RDP·Wi-Fi·브라우저 토큰만 소거합니다." />
+                            <Button Style="{StaticResource PresetButton}" Content="로그인만 로그아웃" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="SessionsOnly" Foreground="#A855F7" Margin="0,2,4,2"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                    ToolTip="Windows 계정은 보존하고 모든 브라우저·앱·원격툴 로그인 토큰 및 자격 증명만 일괄 로그아웃합니다." />
+                            <Button Style="{StaticResource PresetButton}" Content="중고·매각 완전초기화" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="ResaleFactoryClean" Foreground="#FB7185" Margin="0,2,4,2"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                    ToolTip="중고 매각/반납용: 이전 계정 + 현재 계정 개인폴더 + 모든 자격증명·원격툴·Wi-Fi + Temp/휴지통·원격 에이전트를 전면 소거합니다." />
+                            <Button Style="{StaticResource PresetButton}" Content="개인폴더 포함 전체" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="FullMachineReset" Foreground="#F43F5E" Margin="0,2,6,2"
+                                    ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                    ToolTip="사내 재배포용: 현재 계정의 바탕화면·문서·다운로드 개인 폴더까지 포함해 새 PC 수준으로 초기화합니다. (원격 관제 보존)" />
+                            <Button Style="{StaticResource PresetButton}" Content="⭐ 사용자 정의 프리셋" Command="{Binding ToggleCustomPresetBarCommand}" Foreground="#E2E8F0" Margin="0,2,0,2"
+                                    ToolTip="현재 선택한 대상과 하단 8가지 안전·후처리 실행 옵션을 함께 사용자 정의 프리셋으로 저장·적용·삭제합니다." />
+                        </WrapPanel>
                     </Grid>
-                    <WrapPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock Text="인수인계 정책: " Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" FontSize="11.5" />
-                        <Button Style="{StaticResource PresetButton}" Content="이전 사용자 + 모든 로그인 (권장)" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="PreviousUsersAndSessions" Foreground="#38BDF8"
-                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
-                                ToolTip="이전 사용자 계정 전체와 Chrome/Edge/Whale/Firefox/메신저/오피스 로그인 세션 및 자격 증명을 모두 선택합니다." />
-                        <Button Style="{StaticResource PresetButton}" Content="로그인·자격증명만 로그아웃" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="SessionsOnly" Foreground="#A855F7"
-                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
-                                ToolTip="Windows 계정은 보존하고 모든 브라우저·앱 로그인 토큰 및 자격 증명만 일괄 로그아웃합니다." />
-                        <Button Style="{StaticResource PresetButton}" Content="현재 계정 개인폴더 포함 전체" Command="{Binding ApplyHandoverPresetCommand}" CommandParameter="FullMachineReset" Foreground="#F43F5E" Margin="0"
-                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
-                                ToolTip="현재 계정의 바탕화면·문서·다운로드 개인 폴더까지 포함해 새 PC 수준으로 완전 초기화합니다." />
-                    </WrapPanel>
-                </Grid>
+
+                    <!-- Active Policy & Coupled Safety Indicator -->
+                    <TextBlock Text="{Binding ActiveHandoverPolicySummary}" FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="2,0,0,4" TextTrimming="CharacterEllipsis" />
+
+                    <!-- Collapsible Custom Preset Save/Apply/Delete Strip -->
+                    <Border Visibility="{Binding IsCustomPresetBarOpen, Converter={StaticResource BoolToVis}}"
+                            Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,2,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="170" />
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="사용자 정의 저장:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBox Grid.Column="1" Text="{Binding CustomPresetNameInput, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="{DynamicResource BgDark}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1"
+                                     Padding="7,4" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,6,0"
+                                     ToolTip="프리셋 이름 (2~40자, 동일 이름 입력 시 덮어쓰기 업데이트)" />
+                            <TextBox Grid.Column="2" Text="{Binding CustomPresetDescInput, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="{DynamicResource BgDark}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1"
+                                     Padding="7,4" FontSize="11" VerticalContentAlignment="Center" Margin="0,0,6,0"
+                                     ToolTip="프리셋 설명 (선택 사항)" />
+                            <Button Grid.Column="3" Style="{StaticResource PresetButton}" Content="현재 선택+안전옵션 저장" Command="{Binding SaveCustomHandoverPresetCommand}" Foreground="#38BDF8" Margin="0,0,12,0" />
+
+                            <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="저장됨:" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <ComboBox ItemsSource="{Binding CustomHandoverPresets}" SelectedItem="{Binding SelectedCustomPreset}"
+                                          DisplayMemberPath="Name" Width="170" Height="26"
+                                          Style="{StaticResource ThemeComboBoxStyle}" ItemContainerStyle="{StaticResource ThemeComboBoxItemStyle}"
+                                          Margin="0,0,6,0" ToolTip="저장된 사용자 정의 프리셋 목록" />
+                                <Button Style="{StaticResource PresetButton}" Content="불러와 적용" Command="{Binding ApplyCustomHandoverPresetCommand}" IsEnabled="{Binding HasSelectedCustomPreset}" Foreground="#4ADE80" Margin="0,0,4,0" />
+                                <Button Style="{StaticResource PresetButton}" Content="삭제" Command="{Binding DeleteCustomHandoverPresetCommand}" IsEnabled="{Binding HasSelectedCustomPreset}" Foreground="#F87171" Margin="0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
 
                 <!-- Live 4-Step Purging Progress & Verification Banner -->
                 <StackPanel Grid.Row="2" Margin="0,0,0,10">
@@ -850,6 +916,11 @@
                                            FontFamily="Consolas" FontSize="10" Foreground="#94A3B8" Margin="0,3,0,0" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <Button Content="📊 결과 리포터" Command="{Binding OpenResultsReporterModalCommand}"
+                                        Background="#0369A1" Foreground="#F8FAFC" BorderBrush="#0284C7" BorderThickness="1"
+                                        Padding="10,5" FontSize="11" FontWeight="Bold" Margin="0,0,6,0" Cursor="Hand">
+                                    <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="5"/></Style></Button.Resources>
+                                </Button>
                                 <Button Content="📄 인증서 저장" Command="{Binding ExportHandoverCertificateCommand}"
                                         Background="#0F172A" Foreground="#E2E8F0" BorderBrush="#475569" BorderThickness="1"
                                         Padding="10,5" FontSize="11" FontWeight="SemiBold" Margin="0,0,6,0" Cursor="Hand">
@@ -1132,6 +1203,9 @@
                         <Button Style="{StaticResource ScanWhiteButton}" Content="🔍 초고속 스캔 (Robocopy)" Command="{Binding ScanAllCommand}" Margin="0,0,8,0"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="Windows Robocopy 가상 메타데이터 I/O 스트림(/L /BYTES)을 사용하여 시스템 부하 없이 전체 모듈의 점유 용량을 초고속 스캔합니다." />
+                        <Button Style="{StaticResource ScanWhiteButton}" Content="📊 결과 리포터" Command="{Binding OpenResultsReporterModalCommand}" Margin="0,0,8,0"
+                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                ToolTip="모듈 최적화 및 인수인계 실행 결과 이력을 조회하고 HTML/CSV/JSON/Markdown 리포트로 내보냅니다." />
                         <Button Style="{StaticResource ScanWhiteButton}" Content="🔐 계정 로그아웃" Command="{Binding OpenCredentialPurgeModalCommand}" Margin="0,0,8,0" Background="#3B0764" Foreground="#E9D5FF" BorderBrush="#9333EA"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="Microsoft, Adobe, AutoCAD, Edge, Chrome 및 Windows 자격 증명 관리자의 세션을 원클릭으로 일괄 로그아웃/소거합니다." />
@@ -2594,7 +2668,7 @@
         <!-- ================================================================= -->
         <Grid Grid.Column="0" Grid.ColumnSpan="2" Visibility="{Binding IsHandoverConfirmModalOpen, Converter={StaticResource BoolToVis}}"
               Panel.ZIndex="1400" Background="#CC020617">
-            <Border Width="680" MaxHeight="720" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#0F172A" BorderBrush="#E11D48" BorderThickness="1.5" CornerRadius="12" Padding="22" Effect="{DynamicResource WindowDropShadow}">
+            <Border Width="680" MaxHeight="840" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#0F172A" BorderBrush="#E11D48" BorderThickness="1.5" CornerRadius="12" Padding="22" Effect="{DynamicResource WindowDropShadow}">
                 <StackPanel>
                     <TextBlock Text="🛡️ 사전 드라이런 시뮬레이션 및 세이프포인트 실행 확인" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC" />
                     <TextBlock Text="실제 소거 전에 변경될 대상과 보호·예외 항목, 실행 중 잠금 프로세스 충돌 여부를 검증했습니다. 현재 로그인 계정과 WinPurify Pro 시스템 경로는 자동 보존됩니다."
@@ -2655,7 +2729,7 @@
                                 Padding="10,4" FontSize="11" />
                     </StackPanel>
 
-                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Height="180" Margin="0,0,0,12">
+                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Height="145" Margin="0,0,0,10">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding FilteredDryRunItems}" Margin="6">
                                 <ItemsControl.ItemTemplate>
@@ -2685,13 +2759,17 @@
                         </ScrollViewer>
                     </Border>
 
-                    <CheckBox IsChecked="{Binding HandoverTerminateProcesses, Mode=TwoWay}" Content="파일 잠금 해제(브라우저·메신저·개발도구 백그라운드 프로세스 선종료 후 삭제)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,5" />
-                    <CheckBox IsChecked="{Binding HandoverCreateSafepoint, Mode=TwoWay}" Content="실행 직전 Live Safepoint 레지스트리 스냅샷 자동 백업 (권장)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,5" />
-                    <CheckBox IsChecked="{Binding HandoverSchedulePendingReboot, Mode=TwoWay}" Content="잠금 파일 잔존 시 다음 재부팅 자동 삭제 예약 (PendingFileRenameOperations)" Foreground="#FBBF24" FontSize="11.5" Margin="0,0,0,5" />
-                    <CheckBox IsChecked="{Binding HandoverIncludeWlanReset, Mode=TwoWay}" Content="저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증까지 함께 소거" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,14" />
+                    <CheckBox IsChecked="{Binding HandoverTerminateProcesses, Mode=TwoWay}" Content="파일 잠금 해제(브라우저·메신저·개발/원격도구 백그라운드 프로세스 선종료)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,4" />
+                    <CheckBox IsChecked="{Binding HandoverCreateSafepoint, Mode=TwoWay}" Content="실행 직전 Live Safepoint 레지스트리 스냅샷 자동 백업 (권장)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,4" />
+                    <CheckBox IsChecked="{Binding HandoverSchedulePendingReboot, Mode=TwoWay}" Content="잠금 파일 잔존 시 다음 재부팅 자동 삭제 예약 (PendingFileRenameOperations)" Foreground="#FBBF24" FontSize="11.5" Margin="0,0,0,4" />
+                    <CheckBox IsChecked="{Binding HandoverIncludeWlanReset, Mode=TwoWay}" Content="저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증까지 함께 소거" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,4" />
+                    <CheckBox IsChecked="{Binding HandoverRestartExplorer, Mode=TwoWay}" Content="OS 환경 초기화 후 explorer.exe 안전 재시작 (작업표시줄·시작메뉴 캐시 즉시 반영)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,4" />
+                    <CheckBox IsChecked="{Binding HandoverTeardownRemoteAgent, Mode=TwoWay}" Content="인수인계 완료 후 벤치 원격 에이전트·서비스(WinPurifyAgentService)·방화벽 포트 자동 철수" Foreground="#4ADE80" FontSize="11.5" Margin="0,0,0,4" />
+                    <CheckBox IsChecked="{Binding HandoverRunQuickMaintenance, Mode=TwoWay}" Content="초기화 완료 후 휴지통 비우기 · DNS 캐시 플러시 · Temp 임시 파일 고속 정리 (출고·매각·공용 권장)" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,4" />
+                    <CheckBox IsChecked="{Binding HandoverSkipAutostartWipe, Mode=TwoWay}" Content="공용 Startup/Run 자동실행 프로그램 보존 (키오스크·교육장 고정 앱 유지)" Foreground="#34D399" FontSize="11.5" Margin="0,0,0,10" />
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="🔄 기본값 복원" Command="{Binding ResetHandoverConfirmDefaultsCommand}"
+                        <Button Content="🔄 정책 기본값 복원" Command="{Binding ResetHandoverConfirmDefaultsCommand}"
                                 Padding="12,0" Height="34" Background="#1E293B" Foreground="#CBD5E1" BorderBrush="#475569" BorderThickness="1" FontWeight="SemiBold" FontSize="11" Margin="0,0,8,0" Cursor="Hand">
                             <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
                         </Button>
@@ -2880,6 +2958,476 @@
                         </Button>
                     </StackPanel>
                 </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ================================================================= -->
+        <!-- MODAL: UNIFIED EXECUTION RESULTS REPORTER                         -->
+        <!-- ================================================================= -->
+        <Grid Grid.Column="0" Grid.ColumnSpan="2" Visibility="{Binding IsResultsReporterModalOpen, Converter={StaticResource BoolToVis}}"
+              Panel.ZIndex="1500" Background="#CC020617">
+            <Border Width="1100" MaxHeight="760" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="#0F172A" BorderBrush="#0284C7" BorderThickness="1.5" CornerRadius="14" Padding="20"
+                    Effect="{DynamicResource WindowDropShadow}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Header -->
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="📊 통합 실행 결과 리포터 (Results Reporter)" FontSize="17" FontWeight="Bold" Foreground="#F8FAFC" />
+                                <Border Background="#0C4A6E" BorderBrush="#0284C7" BorderThickness="1" CornerRadius="5" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock FontSize="10.5" FontWeight="Bold" Foreground="#7DD3FC">
+                                        <Run Text="저장된 이력 " />
+                                        <Run Text="{Binding TotalSavedReportsCount, Mode=OneWay}" />
+                                        <Run Text="건" />
+                                    </TextBlock>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="클린 인수인계·50개 정선 모듈 최적화·고속 유지보수·LAN 원격 일괄 실행 결과를 추적하고 감사 리포트(HTML/CSV/JSON/Markdown)로 내보냅니다."
+                                       FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="📸 현재 상태 스냅샷 생성" Command="{Binding CreateCurrentSnapshotReportCommand}"
+                                    Background="#0369A1" Foreground="#FFFFFF" BorderThickness="0" Padding="12,7" FontSize="11.5" FontWeight="Bold" Margin="0,0,8,0" Cursor="Hand">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                            <Button Content="✕ 닫기" Command="{Binding CloseResultsReporterModalCommand}"
+                                    Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" BorderThickness="1" Padding="12,7" FontSize="11.5" FontWeight="SemiBold" Cursor="Hand">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Body: Left History List + Right Selected Report Detail -->
+                    <Grid Grid.Row="1" Margin="0,0,0,14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="320" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left Pane: History & Filter -->
+                        <Border Grid.Column="0" Background="#111827" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="10" Padding="10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <WrapPanel Grid.Row="0" Margin="0,0,0,8">
+                                    <Button Content="전체" Command="{Binding SetReporterCategoryFilterCommand}" CommandParameter="All"
+                                            Padding="8,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,4" Cursor="Hand" BorderThickness="1">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Background" Value="#1E293B" />
+                                                <Setter Property="Foreground" Value="#E2E8F0" />
+                                                <Setter Property="BorderBrush" Value="#334155" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ReporterCategoryFilter}" Value="All">
+                                                        <Setter Property="Background" Value="#0284C7" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                        <Setter Property="BorderBrush" Value="#38BDF8" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="인수인계" Command="{Binding SetReporterCategoryFilterCommand}" CommandParameter="Handover"
+                                            Padding="8,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,4" Cursor="Hand" BorderThickness="1">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Background" Value="#1E293B" />
+                                                <Setter Property="Foreground" Value="#7DD3FC" />
+                                                <Setter Property="BorderBrush" Value="#334155" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ReporterCategoryFilter}" Value="Handover">
+                                                        <Setter Property="Background" Value="#0284C7" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                        <Setter Property="BorderBrush" Value="#38BDF8" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="최적화" Command="{Binding SetReporterCategoryFilterCommand}" CommandParameter="Optimization"
+                                            Padding="8,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,4" Cursor="Hand" BorderThickness="1">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Background" Value="#1E293B" />
+                                                <Setter Property="Foreground" Value="#86EFAC" />
+                                                <Setter Property="BorderBrush" Value="#334155" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ReporterCategoryFilter}" Value="Optimization">
+                                                        <Setter Property="Background" Value="#059669" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                        <Setter Property="BorderBrush" Value="#34D399" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="유지보수" Command="{Binding SetReporterCategoryFilterCommand}" CommandParameter="QuickMaintenance"
+                                            Padding="8,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,4,4" Cursor="Hand" BorderThickness="1">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Background" Value="#1E293B" />
+                                                <Setter Property="Foreground" Value="#FDE047" />
+                                                <Setter Property="BorderBrush" Value="#334155" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ReporterCategoryFilter}" Value="QuickMaintenance">
+                                                        <Setter Property="Background" Value="#D97706" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                        <Setter Property="BorderBrush" Value="#FBBF24" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="원격 일괄" Command="{Binding SetReporterCategoryFilterCommand}" CommandParameter="FleetHandover"
+                                            Padding="8,4" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,0,4" Cursor="Hand" BorderThickness="1">
+                                        <Button.Style>
+                                            <Style TargetType="Button">
+                                                <Setter Property="Background" Value="#1E293B" />
+                                                <Setter Property="Foreground" Value="#C4B5FD" />
+                                                <Setter Property="BorderBrush" Value="#334155" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ReporterCategoryFilter}" Value="FleetHandover">
+                                                        <Setter Property="Background" Value="#7C3AED" />
+                                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                                        <Setter Property="BorderBrush" Value="#A78BFA" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </WrapPanel>
+
+                                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding FilteredExecutionReports}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Command="{Binding DataContext.SelectExecutionReportCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Background="#0F172A" BorderBrush="#334155" BorderThickness="1"
+                                                        HorizontalContentAlignment="Stretch" Padding="10,8" Margin="0,0,0,6" Cursor="Hand">
+                                                    <StackPanel>
+                                                        <Grid Margin="0,0,0,3">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="0" Background="#0C4A6E" CornerRadius="4" Padding="5,1" Margin="0,0,6,0">
+                                                                <TextBlock Text="{Binding CategoryBadge}" FontSize="9.5" FontWeight="Bold" Foreground="#7DD3FC" />
+                                                            </Border>
+                                                            <TextBlock Grid.Column="1" Text="{Binding FormattedGeneratedAt}" FontFamily="Consolas" FontSize="9.5" Foreground="#94A3B8" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                        <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="Bold" Foreground="#F1F5F9" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock FontSize="10" Foreground="#94A3B8" Margin="0,3,0,0">
+                                                            <Run Text="{Binding StatusBadgeText, Mode=OneWay}" Foreground="#38BDF8" />
+                                                            <Run Text=" · " />
+                                                            <Run Text="{Binding FormattedReclaimedSize, Mode=OneWay}" Foreground="#4ADE80" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <Grid Grid.Row="2" Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="6" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="선택 삭제" Command="{Binding DeleteSelectedReportCommand}"
+                                            Background="#1E293B" Foreground="#FCA5A5" BorderBrush="#7F1D1D" BorderThickness="1" Padding="8,5" FontSize="11" Cursor="Hand" />
+                                    <Button Grid.Column="2" Content="이력 비우기" Command="{Binding ClearAllReportsHistoryCommand}"
+                                            Background="#450A0A" Foreground="#FECACA" BorderBrush="#991B1B" BorderThickness="1" Padding="10,5" FontSize="11" Cursor="Hand" />
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- Right Pane: Report Detail -->
+                        <Border Grid.Column="2" Background="#111827" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="10" Padding="14">
+                            <Grid>
+                                <!-- Empty State -->
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
+                                            Visibility="{Binding HasSelectedExecutionReport, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
+                                    <TextBlock Text="📋 표시할 실행 결과 리포트가 없습니다" FontSize="15" FontWeight="Bold" Foreground="#E2E8F0" HorizontalAlignment="Center" />
+                                    <TextBlock Text="클린 인수인계나 모듈 최적화를 실행하면 이력이 자동 기록되며, 상단 [현재 상태 스냅샷 생성]으로 즉시 사전 점검 리포트를 생성할 수 있습니다."
+                                               FontSize="11.5" Foreground="#94A3B8" TextWrapping="Wrap" MaxWidth="440" TextAlignment="Center" Margin="0,8,0,0" />
+                                </StackPanel>
+
+                                <!-- Active Report Details -->
+                                <Grid Visibility="{Binding HasSelectedExecutionReport, Converter={StaticResource BoolToVis}}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Report Title & Digest -->
+                                    <Border Grid.Row="0" Background="#0F172A" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="{Binding SelectedExecutionReport.Title}" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" />
+                                                <TextBlock FontSize="11" Foreground="#94A3B8" Margin="0,3,0,0">
+                                                    <Run Text="PC: " /><Run Text="{Binding SelectedExecutionReport.MachineName, Mode=OneWay}" Foreground="#E2E8F0" />
+                                                    <Run Text=" · 실행: " /><Run Text="{Binding SelectedExecutionReport.OperatorUser, Mode=OneWay}" Foreground="#E2E8F0" />
+                                                    <Run Text=" · 정책: " /><Run Text="{Binding SelectedExecutionReport.PolicyOrScope, Mode=OneWay}" Foreground="#38BDF8" />
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding SelectedExecutionReport.SummaryMessage}" FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                                <TextBlock FontFamily="Consolas" FontSize="10" Foreground="#64748B" Margin="0,3,0,0">
+                                                    <Run Text="{Binding SelectedExecutionReport.DigestShort, Mode=OneWay}" />
+                                                    <Run Text=" · 옵션: " />
+                                                    <Run Text="{Binding SelectedExecutionReport.OptionsSummary, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <Border Grid.Column="1" VerticalAlignment="Top" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="10,0,0,0">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="#451A03" />
+                                                        <Setter Property="BorderBrush" Value="#D97706" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding SelectedExecutionReport.IsFullyVerified}" Value="True">
+                                                                <Setter Property="Background" Value="#064E3B" />
+                                                                <Setter Property="BorderBrush" Value="#10B981" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding SelectedExecutionReport.IsSnapshotOnly}" Value="True">
+                                                                <Setter Property="Background" Value="#0C4A6E" />
+                                                                <Setter Property="BorderBrush" Value="#0284C7" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding SelectedExecutionReport.StatusBadgeText}" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- 4 KPI Cards -->
+                                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="8" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border Grid.Column="0" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                            <StackPanel>
+                                                <TextBlock Text="처리 성공 / 전체" FontSize="10" Foreground="#94A3B8" />
+                                                <TextBlock FontSize="16" FontWeight="Bold" Foreground="#4ADE80" Margin="0,2,0,0">
+                                                    <Run Text="{Binding SelectedExecutionReport.SuccessCount, Mode=OneWay}" />
+                                                    <Run Text=" / " Foreground="#64748B" />
+                                                    <Run Text="{Binding SelectedExecutionReport.TotalCount, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="2" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                            <StackPanel>
+                                                <TextBlock Text="회수 용량 (예상 대비)" FontSize="10" Foreground="#94A3B8" />
+                                                <TextBlock Text="{Binding SelectedExecutionReport.FormattedReclaimedSize}" FontSize="16" FontWeight="Bold" Foreground="#38BDF8" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="4" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                            <StackPanel>
+                                                <TextBlock Text="주의·재부팅 / 실패" FontSize="10" Foreground="#94A3B8" />
+                                                <TextBlock FontSize="16" FontWeight="Bold" Foreground="#FBBF24" Margin="0,2,0,0">
+                                                    <Run Text="{Binding SelectedExecutionReport.WarningOrPendingCount, Mode=OneWay}" />
+                                                    <Run Text=" / " Foreground="#64748B" />
+                                                    <Run Text="{Binding SelectedExecutionReport.FailedCount, Mode=OneWay}" Foreground="#F87171" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="6" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                            <StackPanel>
+                                                <TextBlock Text="실행 소요 시간" FontSize="10" Foreground="#94A3B8" />
+                                                <TextBlock Text="{Binding SelectedExecutionReport.FormattedDuration}" FontSize="16" FontWeight="Bold" Foreground="#E2E8F0" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Item Table Filter & Search -->
+                                    <Grid Grid.Row="2" Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                            <Button Content="전체 항목" Command="{Binding SetReporterItemFilterCommand}" CommandParameter="All"
+                                                    BorderThickness="1" Padding="9,4" FontSize="10.5" Margin="0,0,4,0" Cursor="Hand">
+                                                <Button.Style>
+                                                    <Style TargetType="Button">
+                                                        <Setter Property="Background" Value="#1E293B" />
+                                                        <Setter Property="Foreground" Value="#E2E8F0" />
+                                                        <Setter Property="BorderBrush" Value="#334155" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ReporterItemFilter}" Value="All">
+                                                                <Setter Property="Background" Value="#0284C7" />
+                                                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                                                <Setter Property="BorderBrush" Value="#38BDF8" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="성공/완료" Command="{Binding SetReporterItemFilterCommand}" CommandParameter="Success"
+                                                    BorderThickness="1" Padding="9,4" FontSize="10.5" Margin="0,0,4,0" Cursor="Hand">
+                                                <Button.Style>
+                                                    <Style TargetType="Button">
+                                                        <Setter Property="Background" Value="#1E293B" />
+                                                        <Setter Property="Foreground" Value="#4ADE80" />
+                                                        <Setter Property="BorderBrush" Value="#334155" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ReporterItemFilter}" Value="Success">
+                                                                <Setter Property="Background" Value="#059669" />
+                                                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                                                <Setter Property="BorderBrush" Value="#34D399" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="주의/실패" Command="{Binding SetReporterItemFilterCommand}" CommandParameter="Attention"
+                                                    BorderThickness="1" Padding="9,4" FontSize="10.5" Margin="0,0,4,0" Cursor="Hand">
+                                                <Button.Style>
+                                                    <Style TargetType="Button">
+                                                        <Setter Property="Background" Value="#1E293B" />
+                                                        <Setter Property="Foreground" Value="#FBBF24" />
+                                                        <Setter Property="BorderBrush" Value="#334155" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ReporterItemFilter}" Value="Attention">
+                                                                <Setter Property="Background" Value="#D97706" />
+                                                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                                                <Setter Property="BorderBrush" Value="#FBBF24" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <Button Content="보존/제외" Command="{Binding SetReporterItemFilterCommand}" CommandParameter="Excluded"
+                                                    BorderThickness="1" Padding="9,4" FontSize="10.5" Margin="0,0,8,0" Cursor="Hand">
+                                                <Button.Style>
+                                                    <Style TargetType="Button">
+                                                        <Setter Property="Background" Value="#1E293B" />
+                                                        <Setter Property="Foreground" Value="#94A3B8" />
+                                                        <Setter Property="BorderBrush" Value="#334155" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ReporterItemFilter}" Value="Excluded">
+                                                                <Setter Property="Background" Value="#475569" />
+                                                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                                                <Setter Property="BorderBrush" Value="#94A3B8" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                        </StackPanel>
+                                        <TextBox Grid.Column="1" Text="{Binding ReporterItemSearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                                 Background="#0F172A" Foreground="#F8FAFC" BorderBrush="#334155" BorderThickness="1"
+                                                 Padding="8,4" FontSize="11" ToolTip="항목명, 엔진, 경로 요약 검색..." />
+                                    </Grid>
+
+                                    <!-- Itemized Table -->
+                                    <Border Grid.Row="3" Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="6">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                            <ItemsControl ItemsSource="{Binding FilteredReportItems}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border BorderBrush="#1E293B" BorderThickness="0,0,0,1" Padding="8,6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="210" />
+                                                                    <ColumnDefinition Width="95" />
+                                                                    <ColumnDefinition Width="105" />
+                                                                    <ColumnDefinition Width="75" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                                                    <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold" Foreground="#F1F5F9" TextTrimming="CharacterEllipsis" />
+                                                                    <TextBlock Text="{Binding EngineOrScope}" FontFamily="Consolas" FontSize="9.5" Foreground="#64748B" TextTrimming="CharacterEllipsis" />
+                                                                </StackPanel>
+                                                                <TextBlock Grid.Column="1" Text="{Binding Category}" FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding Status}" FontSize="10.5" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Grid.Column="3" Text="{Binding FormattedSize}" FontFamily="Consolas" FontSize="10.5" Foreground="#4ADE80" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding DetailNote}" FontFamily="Consolas" FontSize="10" Foreground="#CBD5E1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding DetailNote}" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Border>
+
+                                    <!-- Pending Reboot / Notes -->
+                                    <Border Grid.Row="4" Visibility="{Binding SelectedExecutionReport.HasActionableNotes, Converter={StaticResource BoolToVis}}"
+                                            Background="#451A03" BorderBrush="#D97706" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,8,0,0">
+                                        <ItemsControl ItemsSource="{Binding SelectedExecutionReport.ActionableNotes}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" FontSize="10.5" Foreground="#FDE68A" TextWrapping="Wrap" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Border>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- Footer Export Toolbar -->
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{Binding ReporterStatusMessage}" FontSize="11.5" Foreground="#34D399" VerticalAlignment="Center"
+                                   Visibility="{Binding HasReporterStatusMessage, Converter={StaticResource BoolToVis}}" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Content="📋 Markdown 복사" Command="{Binding CopySelectedReportMarkdownCommand}"
+                                    Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#475569" BorderThickness="1" Padding="11,7" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,6,0" Cursor="Hand">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                            <Button Content="📄 HTML 리포트" Command="{Binding ExportSelectedReportCommand}" CommandParameter="html"
+                                    Background="#0284C7" Foreground="#FFFFFF" BorderThickness="0" Padding="12,7" FontSize="11.5" FontWeight="Bold" Margin="0,0,6,0" Cursor="Hand">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                            <Button Content="📊 CSV 내보내기" Command="{Binding ExportSelectedReportCommand}" CommandParameter="csv"
+                                    Background="#0D9488" Foreground="#FFFFFF" BorderThickness="0" Padding="12,7" FontSize="11.5" FontWeight="Bold" Margin="0,0,6,0" Cursor="Hand">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                            <Button Content="🧾 JSON 데이터" Command="{Binding ExportSelectedReportCommand}" CommandParameter="json"
+                                    Background="#334155" Foreground="#F8FAFC" BorderThickness="0" Padding="12,7" FontSize="11.5" FontWeight="Bold" Margin="0,0,6,0" Cursor="Hand">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                            <Button Content="📝 Markdown (.md)" Command="{Binding ExportSelectedReportCommand}" CommandParameter="md"
+                                    Background="#475569" Foreground="#F8FAFC" BorderThickness="0" Padding="12,7" FontSize="11.5" FontWeight="Bold" Cursor="Hand">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Grid>
             </Border>
         </Grid>
     </Grid>

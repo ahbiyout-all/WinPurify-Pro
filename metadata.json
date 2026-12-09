@@ -1,8 +1,8 @@
 {
   "name": "Remix WinPurify3-windowform-net",
-  "description": "WinPurify Pro v4.75.4 - Clean Handover & Fresh Environment Suite: 자동 이전 사용자·앱·로그인 세션 탐지 및 클린 환경 초기화 도구.",
+  "description": "WinPurify Pro v4.76.1 - Clean Handover & Fresh Environment Suite: 자동 이전 사용자·앱·로그인 세션 탐지 및 클린 환경 초기화 도구.",
   "requestFramePermissions": [],
-  "version": "4.75.4.0",
+  "version": "4.76.1.0",
   "offline_ready": true,
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

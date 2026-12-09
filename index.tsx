@@ -61,20 +61,38 @@ import { CommanderSecurityStrip } from './src/components/CommanderSecurityStrip'
 import { HandoverWorkspace } from './src/components/HandoverWorkspace';
 import { HandoverFleetModal } from './src/components/HandoverFleetModal';
 import { HandoverAccountWizardModal } from './src/components/HandoverAccountWizardModal';
+import { ResultsReporterModal } from './src/components/ResultsReporterModal';
 import {
+  ExecutionReportRecord,
+  computeReportDigestSha256,
+  createFleetExecutionReport,
+  createHandoverExecutionReport,
+  createOptimizationExecutionReport,
+  createQuickMaintenanceExecutionReport,
+  loadExecutionReportsFromStorage,
+  saveExecutionReportsToStorage
+} from './src/reporterData';
+import {
+  CustomHandoverPreset,
   DEFAULT_DISCOVERED_ARTIFACTS,
   DEFAULT_DISCOVERED_PROFILES,
   DetectedSessionArtifact,
   DetectedUserProfile,
+  HandoverDomainCategory,
   HandoverDryRunReport,
   HandoverExclusionRule,
+  HandoverExecutionOptions,
   HandoverPresetMode,
   HandoverProgressState,
   HandoverScanPhase,
   HandoverVerificationSummary,
   LocalAccountProvisionResult,
+  applyCustomPresetToHandoverItems,
   applyPresetToHandoverItems,
   normalizeHandoverExclusionsUnselected,
+  normalizeHandoverExecutionOptions,
+  getPresetDefaultExecutionOptions,
+  getPresetMeta,
   computeHandoverDryRunReport,
   computeVerificationDigestHex,
   buildVerificationCertificateHtml,
@@ -554,6 +572,25 @@ const App: React.FC = () => {
   const [handoverPhase, setHandoverPhase] = useState<HandoverScanPhase>('idle');
   const [hasAppliedHandoverPreset, setHasAppliedHandoverPreset] = useState<boolean>(false);
   const [handoverPreset, setHandoverPreset] = useState<HandoverPresetMode>('PreviousUsersAndSessions');
+  const [activeCustomPresetId, setActiveCustomPresetId] = useState<string | null>(null);
+  const [handoverExecutionOptions, setHandoverExecutionOptions] = useState<HandoverExecutionOptions>(() =>
+    getPresetDefaultExecutionOptions('PreviousUsersAndSessions')
+  );
+  const [customHandoverPresets, setCustomHandoverPresets] = useState<CustomHandoverPreset[]>(() => {
+    try {
+      const raw = localStorage.getItem('winpurify_handover_custom_presets_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return parsed.map((cp: CustomHandoverPreset) => ({
+            ...cp,
+            executionOptions: normalizeHandoverExecutionOptions(cp.executionOptions)
+          }));
+        }
+      }
+    } catch {}
+    return [];
+  });
   const [handoverProfiles, setHandoverProfiles] = useState<DetectedUserProfile[]>([]);
   const [handoverArtifacts, setHandoverArtifacts] = useState<DetectedSessionArtifact[]>([]);
   const [handoverExclusions, setHandoverExclusions] = useState<HandoverExclusionRule[]>(() => {
@@ -589,52 +626,140 @@ const App: React.FC = () => {
   const [showCommanderConflictModal, setShowCommanderConflictModal] = useState<boolean>(false);
   const [commanderPreset, setCommanderPreset] = useState<string>('Safe (권장 기본)');
   const [showDefaultProfileWarningModal, setShowDefaultProfileWarningModal] = useState<boolean>(false);
-  const [showHealthReportModal, setShowHealthReportModal] = useState<boolean>(false);
-  const [healthReportCopied, setHealthReportCopied] = useState<boolean>(false);
+  const [executionReports, setExecutionReports] = useState<ExecutionReportRecord[]>(() => loadExecutionReportsFromStorage());
+  const [showResultsReporterModal, setShowResultsReporterModal] = useState<boolean>(false);
+  const [selectedReporterId, setSelectedReporterId] = useState<string | null>(null);
   const [showTelemetryModal, setShowTelemetryModal] = useState<boolean>(false);
   const [telemetryHorizon, setTelemetryHorizon] = useState<'7d' | '30d' | '90d' | 'all'>('7d');
   const [telemetryCopied, setTelemetryCopied] = useState<boolean>(false);
 
-  const generateSystemHealthReport = () => {
-    const timestamp = new Date().toLocaleString('ko-KR');
-    const selectedMods = modules.filter(m => m.selected);
-    const reclaimedStr = formatSize(totalReclaimableBytes);
-    const healthScore = 98;
+  const appendExecutionReport = (record: ExecutionReportRecord) => {
+    setExecutionReports(prev => {
+      const next = [record, ...prev.filter(r => r.id !== record.id)].slice(0, 30);
+      saveExecutionReportsToStorage(next);
+      return next;
+    });
+    setSelectedReporterId(record.id);
+  };
 
-    const reportLines = [
-      `================================================================================`,
-      `                      WINPURIFY PRO - SYSTEM HEALTH REPORT                      `,
-      `                      (High-Level Aggregated Optimization Summary)              `,
-      `================================================================================`,
-      ` Generated At     : ${timestamp}`,
-      ` Software Version : v${APP_VERSION} (Native C++ Acceleration Active)`,
-      ` Developer / Org  : AhBiYout (AhBiYout-all)`,
-      `--------------------------------------------------------------------------------`,
-      ` 1. EXECUTIVE SUMMARY & HEALTH SCORE`,
-      `--------------------------------------------------------------------------------`,
-      ` • System Health Score : ${healthScore} / 100 (EXCELLENT / OPTIMAL)`,
-      ` • Active CPU Usage    : ${cpuUsage}%`,
-      ` • RAM Usage           : ${ramUsagePercent.toFixed(1)}% (${ramGb.used} / ${ramGb.total} GB)`,
-      ` • Total Modules       : ${modules.length} modules configured`,
-      ` • Selected for Purge  : ${selectedMods.length} modules (${reclaimedStr} estimated recovery)`,
-      ``,
-      `--------------------------------------------------------------------------------`,
-      ` 2. SELECTED MODULES BREAKDOWN`,
-      `--------------------------------------------------------------------------------`,
-      ...selectedMods.map(m => ` [${m.category}] ${m.name} (${m.estimatedKb} KB) - ${m.description}`),
-      selectedMods.length === 0 ? ` (No modules currently selected. Standard baseline inspection active.)` : ``,
-      ``,
-      `--------------------------------------------------------------------------------`,
-      ` 3. RECENT OPERATION LOGS (${logs.length} entries recorded)`,
-      `--------------------------------------------------------------------------------`,
-      ...logs.slice(0, 20),
-      ``,
-      `================================================================================`,
-      ` End of Report - WinPurify Pro Automated Intelligence`,
-      `================================================================================`
-    ];
+  const handleDeleteExecutionReport = (reportId: string) => {
+    setExecutionReports(prev => {
+      const next = prev.filter(r => r.id !== reportId);
+      saveExecutionReportsToStorage(next);
+      return next;
+    });
+  };
 
-    return reportLines.join('\n');
+  const handleClearExecutionReports = () => {
+    setExecutionReports([]);
+    saveExecutionReportsToStorage([]);
+    setSelectedReporterId(null);
+    addLog('[결과 리포터] 저장된 실행 결과 이력을 모두 초기화했습니다.');
+  };
+
+  const handleCreateSnapshotReport = async () => {
+    const hostName = typeof window !== 'undefined' ? window.location.hostname || 'WORKSTATION-LOCAL' : 'WORKSTATION-LOCAL';
+    if (activeWorkspace === 'handover') {
+      const profItems = handoverProfiles
+        .filter(p => p.selected)
+        .map(p => ({
+          title: `사용자 프로필: ${p.username}`,
+          category: 'Windows Profile',
+          status: '스냅샷 점검',
+          engineOrScope: 'Handover Scanner',
+          durationMs: 0,
+          estimatedBytes: p.estimatedBytes,
+          detailNote: p.profilePath
+        }));
+      const artItems = handoverArtifacts
+        .filter(a => a.selected || a.isExcluded)
+        .map(a => ({
+          title: a.title,
+          category: a.categoryLabel,
+          status: a.isExcluded ? '보존 예외' : '스냅샷 대상',
+          engineOrScope: a.domainCategory,
+          durationMs: 0,
+          estimatedBytes: a.estimatedBytes,
+          detailNote: a.isExcluded ? (a.exclusionReason || '보존 예외 적용됨') : a.targetPathsSummary
+        }));
+      const items = [...profItems, ...artItems];
+      const estBytes = items.filter(i => i.status !== '보존 예외').reduce((acc, i) => acc + i.estimatedBytes, 0);
+      const activeCustom = activeCustomPresetId ? customHandoverPresets.find(p => p.id === activeCustomPresetId) : undefined;
+      const scopeLabel = activeCustom ? `Custom:${activeCustom.name}` : handoverPreset;
+      const draft: ExecutionReportRecord = {
+        id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        generatedAt: new Date().toLocaleString('ko-KR'),
+        category: 'Handover',
+        categoryBadge: '인수인계',
+        title: `사전 점검 스냅샷 (${scopeLabel})`,
+        machineName: hostName,
+        operatorUser: handoverProfiles.find(p => p.isCurrentSession)?.username || 'CurrentOperator',
+        policyOrScope: scopeLabel,
+        durationMs: 0,
+        totalCount: items.length,
+        successCount: items.filter(i => i.status !== '보존 예외').length,
+        warningOrPendingCount: 0,
+        failedCount: 0,
+        excludedCount: items.filter(i => i.status === '보존 예외').length,
+        plannedOrEstimatedBytes: estBytes,
+        reclaimedBytes: 0,
+        remainingCount: items.filter(i => i.status !== '보존 예외').length,
+        isSnapshotOnly: true,
+        isFullyVerified: false,
+        verificationDigest: '',
+        optionsSummary: `Wi-Fi ${handoverExecutionOptions.includeWlanReset ? '소거' : '유지'} · Explorer ${handoverExecutionOptions.restartExplorer ? '재시작' : '유지'} · Startup ${handoverExecutionOptions.skipAutostartWipe ? '보존' : '정리'}`,
+        summaryMessage: `현재 인수인계 선택 대상 ${items.filter(i => i.status !== '보존 예외').length}건 · 보존 예외 ${items.filter(i => i.status === '보존 예외').length}건 · 예상 ${formatBytesReadable(estBytes)}`,
+        pendingRebootPaths: [],
+        actionableNotes: [],
+        items
+      };
+      draft.verificationDigest = await computeReportDigestSha256(draft);
+      appendExecutionReport(draft);
+      addLog(`[결과 리포터] ${draft.title} 생성 완료`);
+    } else {
+      const items = modules
+        .filter(m => m.selected)
+        .map(m => ({
+          title: m.name,
+          category: m.category,
+          status: m.status === 'Done' ? '이전 실행 완료' : '스냅샷 대상',
+          engineOrScope: m.risk,
+          durationMs: 0,
+          estimatedBytes: Math.round(m.estimatedKb * 1024),
+          detailNote: m.description
+        }));
+      const estBytes = items.reduce((acc, i) => acc + i.estimatedBytes, 0);
+      const draft: ExecutionReportRecord = {
+        id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        generatedAt: new Date().toLocaleString('ko-KR'),
+        category: 'Optimization',
+        categoryBadge: '모듈 최적화',
+        title: `모듈 선택 현황 스냅샷 (${items.length}개)`,
+        machineName: hostName,
+        operatorUser: 'CurrentOperator',
+        policyOrScope: selectedCategory === 'All' ? '전체 모듈' : selectedCategory,
+        durationMs: 0,
+        totalCount: items.length,
+        successCount: items.length,
+        warningOrPendingCount: 0,
+        failedCount: 0,
+        excludedCount: 0,
+        plannedOrEstimatedBytes: estBytes,
+        reclaimedBytes: 0,
+        remainingCount: items.length,
+        isSnapshotOnly: true,
+        isFullyVerified: false,
+        verificationDigest: '',
+        optionsSummary: `선택 모듈 ${items.length}/${modules.length}개 · 예상 회수 ${formatBytesReadable(estBytes)}`,
+        summaryMessage: `현재 선택된 정화 모듈 ${items.length}개 · 예상 확보 공간 ${formatBytesReadable(estBytes)}`,
+        pendingRebootPaths: [],
+        actionableNotes: [],
+        items
+      };
+      draft.verificationDigest = await computeReportDigestSha256(draft);
+      appendExecutionReport(draft);
+      addLog(`[결과 리포터] ${draft.title} 생성 완료`);
+    }
   };
 
   // =========================================================================
@@ -2339,18 +2464,29 @@ const App: React.FC = () => {
       }, 250);
     }
 
+    const optStartedAt = Date.now();
+    const capturedMods = modules.filter(m => m.selected);
+    const capturedReclaimableBytes = totalReclaimableBytes;
+    const capturedScope = selectedCategory === 'All' ? '전체 선택 모듈' : selectedCategory;
+
     setTimeout(() => {
       setHasSafepoint(true);
-      const selectedMods = modules.filter(m => m.selected);
-      const adminMods = selectedMods.filter(m => m.requiresAdmin).length;
-      const maxTimeout = selectedMods.reduce((acc, m) => Math.max(acc, m.timeoutSeconds || 15), 15);
+      const adminMods = capturedMods.filter(m => m.requiresAdmin).length;
+      const maxTimeout = capturedMods.reduce((acc, m) => Math.max(acc, m.timeoutSeconds || 15), 15);
       addLog(`[엔진 파이프라인] Pre-flight UAC 검사 완료 (고권한 모듈 ${adminMods}개, 최대 동적 타임아웃 ${maxTimeout}s 적용)`);
       addLog(`[Failover Trace] Native C++ -> Fast CLI -> PowerShell Core (async stdout/stderr) 계층 실행 추적 완료.`);
-      setModules(prev => prev.map(m => m.selected ? { ...m, status: 'Done', estimatedKb: 0 } : m));
+      const capturedIdSet = new Set(capturedMods.map(m => m.id));
+      setModules(prev => prev.map(m => (capturedIdSet.has(m.id) ? { ...m, status: 'Done', estimatedKb: 0 } : m)));
       setIsProcessing(false);
-      const freed = formatSize(totalReclaimableBytes);
-      dispatchTrayNotification('✨ 시스템 최적화 완료', `총 ${selectedCount}개 모듈 최적화 성공! ${freed} 디스크 공간 회수 완료.`, 'success', 100);
-      addLog(`[정화 완료] ${selectedCount}개 모듈 최적화 성공. 디스크 공간 회수 및 정화 완료.`);
+      const freed = formatSize(capturedReclaimableBytes);
+      dispatchTrayNotification('✨ 시스템 최적화 완료', `총 ${capturedMods.length}개 모듈 최적화 성공! ${freed} 디스크 공간 회수 완료.`, 'success', 100);
+      addLog(`[정화 완료] ${capturedMods.length}개 모듈 최적화 성공. 디스크 공간 회수 및 정화 완료.`);
+      void createOptimizationExecutionReport(
+        capturedMods,
+        Date.now() - optStartedAt,
+        capturedScope,
+        true
+      ).then(appendExecutionReport);
     }, 550);
   };
 
@@ -2369,6 +2505,7 @@ const App: React.FC = () => {
   const handleQuickMaintenance = () => {
     dispatchTrayNotification('🧹 고속 유지보수 완료', '임시 파일(%TEMP%) · DNS 캐시(ipconfig /flushdns) · 휴지통 정리가 즉시 완료되었습니다.', 'success');
     addLog(`[고속 유지보수] Windows Temp · DNS 리졸버 캐시 플러시 · 휴지통 고속 정리 완료.`);
+    void createQuickMaintenanceExecutionReport(140).then(appendExecutionReport);
   };
 
   const scheduleSnapshotRef = useRef<{
@@ -2565,17 +2702,23 @@ const App: React.FC = () => {
     addLog('[Clean Handover] 시스템 인수인계 환경 비파괴 자동 스캔 시작 (ProfileList · User Data · AI/Dev Tools · Credential Vault)');
 
     setTimeout(() => {
-      const applied = applyPreset
-        ? applyPresetToHandoverItems(DEFAULT_DISCOVERED_PROFILES, DEFAULT_DISCOVERED_ARTIFACTS, targetPreset, activeExclusions)
-        : normalizeHandoverExclusionsUnselected(DEFAULT_DISCOVERED_PROFILES, DEFAULT_DISCOVERED_ARTIFACTS, activeExclusions, false);
+      const activeCustom =
+        applyPreset && activeCustomPresetId
+          ? customHandoverPresets.find(p => p.id === activeCustomPresetId)
+          : undefined;
+      const applied = activeCustom
+        ? applyCustomPresetToHandoverItems(DEFAULT_DISCOVERED_PROFILES, DEFAULT_DISCOVERED_ARTIFACTS, activeCustom, activeExclusions)
+        : applyPreset
+          ? applyPresetToHandoverItems(DEFAULT_DISCOVERED_PROFILES, DEFAULT_DISCOVERED_ARTIFACTS, targetPreset, activeExclusions)
+          : normalizeHandoverExclusionsUnselected(DEFAULT_DISCOVERED_PROFILES, DEFAULT_DISCOVERED_ARTIFACTS, activeExclusions, false);
       setHandoverProfiles(applied.profiles);
       setHandoverArtifacts(applied.artifacts);
       const prevCnt = applied.profiles.filter(p => !p.isSystemProtected && !p.isCurrentSession).length;
       const artCnt = applied.artifacts.filter(a => a.detectedCount > 0 && !a.isExcluded).length;
       setHandoverStatusBanner(
         applyPreset
-          ? `자동 탐지 완료: 이전 사용자 ${prevCnt}개 계정 · 브라우저/AI/자격증명 ${artCnt}개 영역 발견됨`
-          : `자동 탐지 완료: 이전 사용자 ${prevCnt}개 계정 · 브라우저/AI/자격증명 ${artCnt}개 영역 발견됨 (기본 전체 해제 상태 · 항목 또는 정책 프리셋 선택)`
+          ? `자동 탐지 완료: 이전 사용자 ${prevCnt}개 계정 · 브라우저/AI/원격/자격증명 ${artCnt}개 영역 발견됨`
+          : `자동 탐지 완료: 이전 사용자 ${prevCnt}개 계정 · 브라우저/AI/원격/자격증명 ${artCnt}개 영역 발견됨 (기본 전체 해제 상태 · 항목 또는 정책 프리셋 선택)`
       );
       setHandoverPhase('ready');
       addLog(`[Clean Handover] 스캔 완료: 이전 사용자 ${prevCnt}개 계정, 로그인/세션 ${artCnt}개 영역 즉시 정화 대기`);
@@ -2589,11 +2732,117 @@ const App: React.FC = () => {
 
   const handleApplyHandoverPreset = (nextPreset: HandoverPresetMode) => {
     setHasAppliedHandoverPreset(true);
+    setActiveCustomPresetId(null);
     setHandoverPreset(nextPreset);
     const applied = applyPresetToHandoverItems(handoverProfiles, handoverArtifacts, nextPreset, handoverExclusions);
+    const nextOpts = getPresetDefaultExecutionOptions(nextPreset);
     setHandoverProfiles(applied.profiles);
     setHandoverArtifacts(applied.artifacts);
-    addLog(`[Clean Handover] 인수인계 정책 프리셋 적용: ${nextPreset}`);
+    setHandoverExecutionOptions(nextOpts);
+    const meta = getPresetMeta(nextPreset);
+    setHandoverStatusBanner(
+      `정책 적용: ${meta.title} (${meta.removePreviousProfiles ? '이전 프로필 제거' : '계정 유지'} · Wi-Fi ${nextOpts.includeWlanReset ? '소거' : '유지'} · Startup ${nextOpts.skipAutostartWipe ? '보존' : '정리'} · Temp ${nextOpts.runQuickMaintenance ? '정리' : '생략'} · 원격철수 ${nextOpts.teardownRemoteAgent ? 'ON' : '유지'})`
+    );
+    addLog(`[Clean Handover] 상황별 정책 프리셋 적용: ${meta.title} (${nextPreset})`);
+  };
+
+  const persistCustomPresets = (nextList: CustomHandoverPreset[]) => {
+    setCustomHandoverPresets(nextList);
+    try {
+      localStorage.setItem('winpurify_handover_custom_presets_v1', JSON.stringify(nextList));
+    } catch {}
+  };
+
+  const handleSaveCustomPreset = (rawName: string, rawDescription: string): { success: boolean; message: string } => {
+    const cleanName = rawName.trim();
+    if (cleanName.length < 2 || cleanName.length > 40) {
+      return { success: false, message: '프리셋 이름은 2~40자여야 합니다.' };
+    }
+    const cleanDesc = rawDescription.trim().slice(0, 120);
+    const removePreviousProfiles = handoverProfiles.some(p => p.selected);
+    const selectedArtifacts = handoverArtifacts.filter(a => a.selected && !a.isExcluded && !a.isProtected);
+    const selectedDomains: HandoverDomainCategory[] = Array.from(
+      new Set(selectedArtifacts.map(a => a.domainCategory))
+    );
+    const selectedArtifactIds = selectedArtifacts.map(a => a.artifactId);
+    const now = new Date().toISOString();
+
+    const existing = customHandoverPresets.find(
+      p => p.name.toLowerCase() === cleanName.toLowerCase()
+    );
+
+    if (existing) {
+      const updated: CustomHandoverPreset = {
+        ...existing,
+        name: cleanName,
+        description: cleanDesc,
+        removePreviousProfiles,
+        selectedDomains,
+        selectedArtifactIds,
+        executionOptions: { ...handoverExecutionOptions },
+        updatedAt: now
+      };
+      const nextList = [updated, ...customHandoverPresets.filter(p => p.id !== existing.id)];
+      persistCustomPresets(nextList);
+      setHasAppliedHandoverPreset(true);
+      setActiveCustomPresetId(updated.id);
+      setHandoverStatusBanner(`사용자 정의 프리셋 '${cleanName}' 업데이트 완료 (영역 ${selectedArtifactIds.length}건 + 안전옵션 연동)`);
+      addLog(`[Clean Handover] 사용자 정의 프리셋 업데이트: ${cleanName}`);
+      return { success: true, message: `'${cleanName}' 업데이트 완료` };
+    }
+
+    const created: CustomHandoverPreset = {
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: cleanName,
+      description: cleanDesc,
+      removePreviousProfiles,
+      selectedDomains,
+      selectedArtifactIds,
+      executionOptions: { ...handoverExecutionOptions },
+      createdAt: now,
+      updatedAt: now
+    };
+    const nextList = [created, ...customHandoverPresets];
+    persistCustomPresets(nextList);
+    setHasAppliedHandoverPreset(true);
+    setActiveCustomPresetId(created.id);
+    setHandoverStatusBanner(`사용자 정의 프리셋 '${cleanName}' 저장 완료 (영역 ${selectedArtifactIds.length}건 + 안전옵션 연동)`);
+    addLog(`[Clean Handover] 사용자 정의 프리셋 저장: ${cleanName}`);
+    return { success: true, message: `'${cleanName}' 저장 완료` };
+  };
+
+  const handleApplyCustomPreset = (presetId: string) => {
+    const target = customHandoverPresets.find(p => p.id === presetId);
+    if (!target) return;
+    setHasAppliedHandoverPreset(true);
+    setActiveCustomPresetId(target.id);
+    const applied = applyCustomPresetToHandoverItems(
+      handoverProfiles,
+      handoverArtifacts,
+      target,
+      handoverExclusions
+    );
+    setHandoverProfiles(applied.profiles);
+    setHandoverArtifacts(applied.artifacts);
+    const normOpts = normalizeHandoverExecutionOptions(target.executionOptions);
+    setHandoverExecutionOptions(normOpts);
+    setHandoverStatusBanner(
+      `사용자 정의 프리셋 '${target.name}' 적용 (영역 ${target.selectedArtifactIds.length}건 · Wi-Fi ${normOpts.includeWlanReset ? '소거' : '유지'} · Temp ${normOpts.runQuickMaintenance ? '정리' : '생략'})`
+    );
+    addLog(`[Clean Handover] 사용자 정의 프리셋 적용: ${target.name}`);
+  };
+
+  const handleDeleteCustomPreset = (presetId: string) => {
+    const target = customHandoverPresets.find(p => p.id === presetId);
+    const nextList = customHandoverPresets.filter(p => p.id !== presetId);
+    persistCustomPresets(nextList);
+    if (activeCustomPresetId === presetId) {
+      setActiveCustomPresetId(null);
+    }
+    if (target) {
+      setHandoverStatusBanner(`사용자 정의 프리셋 '${target.name}'을(를) 삭제했습니다.`);
+      addLog(`[Clean Handover] 사용자 정의 프리셋 삭제: ${target.name}`);
+    }
   };
 
   const handleSaveHandoverExclusions = async (nextRules: HandoverExclusionRule[]) => {
@@ -2601,9 +2850,14 @@ const App: React.FC = () => {
     try {
       localStorage.setItem('winpurify_handover_exclusions_v1', JSON.stringify(nextRules));
     } catch {}
-    const applied = hasAppliedHandoverPreset
-      ? applyPresetToHandoverItems(handoverProfiles, handoverArtifacts, handoverPreset, nextRules)
-      : normalizeHandoverExclusionsUnselected(handoverProfiles, handoverArtifacts, nextRules, true);
+    const activeCustom = activeCustomPresetId
+      ? customHandoverPresets.find(p => p.id === activeCustomPresetId)
+      : undefined;
+    const applied = activeCustom
+      ? applyCustomPresetToHandoverItems(handoverProfiles, handoverArtifacts, activeCustom, nextRules)
+      : hasAppliedHandoverPreset
+        ? applyPresetToHandoverItems(handoverProfiles, handoverArtifacts, handoverPreset, nextRules)
+        : normalizeHandoverExclusionsUnselected(handoverProfiles, handoverArtifacts, nextRules, true);
     setHandoverProfiles(applied.profiles);
     setHandoverArtifacts(applied.artifacts);
     addLog(`[Clean Handover] 보존 예외 목록 업데이트 완료 (${nextRules.length}건 활성)`);
@@ -2642,11 +2896,14 @@ const App: React.FC = () => {
   };
 
   const handleOpenHandoverConfirm = async () => {
+    const activeCustom = activeCustomPresetId
+      ? customHandoverPresets.find(p => p.id === activeCustomPresetId)
+      : undefined;
     const baseReport = computeHandoverDryRunReport(
       handoverProfiles,
       handoverArtifacts,
       handoverExclusions,
-      handoverPreset
+      activeCustom ? `Custom:${activeCustom.name}` : handoverPreset
     );
     setHandoverDryRunReport(baseReport);
     setIsHandoverConfirmOpen(true);
@@ -2658,7 +2915,9 @@ const App: React.FC = () => {
     schedulePendingReboot,
     includeWlanReset = true,
     restartExplorer = true,
-    teardownRemoteAgent = true
+    teardownRemoteAgent = false,
+    runQuickMaintenance = false,
+    skipAutostartWipe = false
   }: {
     terminateProcesses: boolean;
     createSafepoint: boolean;
@@ -2666,6 +2925,8 @@ const App: React.FC = () => {
     includeWlanReset?: boolean;
     restartExplorer?: boolean;
     teardownRemoteAgent?: boolean;
+    runQuickMaintenance?: boolean;
+    skipAutostartWipe?: boolean;
   }) => {
     setIsHandoverConfirmOpen(false);
     setHandoverPhase('purging');
@@ -2686,7 +2947,7 @@ const App: React.FC = () => {
       selectedArts.reduce((acc, a) => acc + a.estimatedBytes, 0);
 
     if (terminateProcesses) {
-      addLog('[Clean Handover] Chrome, Edge, Whale, Firefox, Cursor, VS Code, 카카오톡, Office 백그라운드 잠금 프로세스 선종료');
+      addLog('[Clean Handover] Chrome, Edge, Whale, Firefox, Cursor, VS Code, Claude, PuTTY/WinSCP/AnyDesk, 카카오톡, Office 잠금 프로세스 선종료');
     }
     if (createSafepoint) {
       setHasSafepoint(true);
@@ -2710,13 +2971,20 @@ const App: React.FC = () => {
       ]
     });
 
+    if (skipAutostartWipe) {
+      addLog('[Clean Handover] 공용 PC 정책: Startup 폴더 및 HKCU Run 고정 자동실행 항목 보존');
+    }
     if (restartExplorer) {
       addLog('[Clean Handover] explorer.exe 셸 안전 재시작 완료 (작업표시줄·시작메뉴 캐시 즉시 갱신)');
+    }
+    if (runQuickMaintenance) {
+      addLog('[Clean Handover] 인수인계 후처리: 휴지통 비우기 · DNS 캐시 플러시 · Temp 임시 파일 고속 정리 완료');
     }
     if (teardownRemoteAgent) {
       addLog('[Clean Handover] 벤치 원격 에이전트 · WinPurifyAgentService · 방화벽 포트(9874/9871) 자동 정리 완료');
     }
 
+    const purgeStartedAt = Date.now();
     setTimeout(() => {
       void (async () => {
         setHandoverProgress({
@@ -2770,11 +3038,14 @@ const App: React.FC = () => {
         const currentActiveUser =
           handoverProfiles.find(p => p.isCurrentSession)?.username || 'CurrentOperator';
 
+        const activeCustomForSummary = activeCustomPresetId
+          ? customHandoverPresets.find(p => p.id === activeCustomPresetId)
+          : undefined;
         const summary: HandoverVerificationSummary = {
           completedAt: new Date().toLocaleTimeString('ko-KR'),
           machineName: typeof window !== 'undefined' ? window.location.hostname || 'WORKSTATION-LOCAL' : 'WORKSTATION-LOCAL',
           operatorUser: currentActiveUser,
-          presetUsed: handoverPreset,
+          presetUsed: activeCustomForSummary ? `Custom:${activeCustomForSummary.name}` : handoverPreset,
           purgedProfilesCount: selectedProfs.length,
           purgedSessionsCount: selectedArts.length,
           reclaimedBytes: reclaimedTotal,
@@ -2798,6 +3069,24 @@ const App: React.FC = () => {
           purgedItemsSnapshot: snapshotItems
         };
         summary.verificationDigest = await computeVerificationDigestHex(summary);
+
+        const optionsDesc = [
+          `Wi-Fi ${includeWlanReset ? '소거' : '유지'}`,
+          `Explorer ${restartExplorer ? '재시작' : '유지'}`,
+          `Startup ${skipAutostartWipe ? '보존' : '정리'}`,
+          runQuickMaintenance ? 'Temp·휴지통 정리' : '',
+          teardownRemoteAgent ? '원격 철수' : ''
+        ]
+          .filter(Boolean)
+          .join(' · ');
+
+        const reportRec = await createHandoverExecutionReport(
+          summary,
+          Date.now() - purgeStartedAt,
+          optionsDesc,
+          createSafepoint
+        );
+        appendExecutionReport(reportRec);
 
         setHandoverVerification(summary);
         setHandoverPhase('verified');
@@ -3151,11 +3440,16 @@ const App: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setShowHealthReportModal(true)}
-              className="w-full text-left px-2.5 py-1.5 rounded-md border border-slate-700/70 hover:bg-slate-800/60 text-xs font-medium flex items-center gap-2 cursor-pointer"
+              onClick={() => setShowResultsReporterModal(true)}
+              className="w-full text-left px-2.5 py-1.5 rounded-md border border-sky-700/70 bg-sky-950/35 hover:bg-sky-900/45 text-xs font-medium flex items-center justify-between gap-2 cursor-pointer"
             >
-              <Activity className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>시스템 건강 리포트</span>
+              <span className="flex items-center gap-2">
+                <FileText className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span>실행 결과 리포터</span>
+              </span>
+              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">
+                {executionReports.length}
+              </span>
             </button>
             <button
               type="button"
@@ -3264,6 +3558,9 @@ const App: React.FC = () => {
               phase={handoverPhase}
               statusBanner={handoverStatusBanner}
               preset={handoverPreset}
+              activeCustomPresetId={activeCustomPresetId}
+              customPresets={customHandoverPresets}
+              executionOptions={handoverExecutionOptions}
               profiles={handoverProfiles}
               artifacts={handoverArtifacts}
               exclusions={handoverExclusions}
@@ -3274,6 +3571,10 @@ const App: React.FC = () => {
               showDetailTooltips={showDetailTooltips}
               onRescan={() => void runHandoverDiscovery()}
               onApplyPreset={handleApplyHandoverPreset}
+              onChangeExecutionOptions={setHandoverExecutionOptions}
+              onSaveCustomPreset={handleSaveCustomPreset}
+              onApplyCustomPreset={handleApplyCustomPreset}
+              onDeleteCustomPreset={handleDeleteCustomPreset}
               onToggleProfile={(sid) =>
                 setHandoverProfiles(prev =>
                   prev.map(p => (p.sid === sid && !p.isSystemProtected && !p.isCurrentSession ? { ...p, selected: !p.selected } : p))
@@ -3298,6 +3599,7 @@ const App: React.FC = () => {
               }}
               onSaveExclusions={rules => void handleSaveHandoverExclusions(rules)}
               onExportReport={fmt => void handleExportHandoverReport(fmt)}
+              onOpenReporter={() => setShowResultsReporterModal(true)}
               onTriggerReboot={() => void handleTriggerHandoverReboot()}
               onOpenAccountWizard={() => setIsAccountWizardOpen(true)}
               onOpenConfirmModal={() => void handleOpenHandoverConfirm()}
@@ -4354,6 +4656,7 @@ const App: React.FC = () => {
         onClose={() => setIsHandoverFleetModalOpen(false)}
         nodes={remoteNodes}
         defaultPreset={handoverPreset}
+        customPresets={customHandoverPresets}
         clusterKey={clusterKey}
         onOpenFullCommander={() => {
           setIsCommanderRunning(true);
@@ -4362,6 +4665,9 @@ const App: React.FC = () => {
         onLogAction={msg => {
           setCommanderLogs(prev => [msg, ...prev]);
           addLog(msg);
+        }}
+        onFleetCompleted={(results, policyLabel, dryRunOnly, durationMs) => {
+          void createFleetExecutionReport(results, policyLabel, dryRunOnly, durationMs).then(appendExecutionReport);
         }}
       />
 
@@ -6397,398 +6703,242 @@ const App: React.FC = () => {
       </div>
 
       {/* ================================================================= */}
-      {/* 📊 System Health & Optimization Report Generator Modal            */}
+      {/* 📊 Unified Execution Results Reporter Modal                       */}
       {/* ================================================================= */}
-      {showHealthReportModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-2xl bg-slate-900 border border-emerald-500/50 rounded-2xl shadow-2xl shadow-emerald-500/30 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-            {/* Header */}
-            <div className="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-xl">
-                  📊
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-slate-100 text-base">시스템 건강 리포트 (System Health Report)</h3>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold">
-                      Score: 98/100 (Optimal)
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    최적화 로그, 하드웨어 상태 및 모듈 실행 내역을 집계한 전문 요약 보고서
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowHealthReportModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Body */}
-            <div className="p-6 space-y-4 max-h-[65vh] overflow-y-auto">
-              {/* Quick KPI Grid */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
-                  <div className="text-[11px] text-slate-400">시스템 건강 점수</div>
-                  <div className="text-2xl font-extrabold text-emerald-400 mt-1">98 <span className="text-xs text-slate-400">/100</span></div>
-                  <div className="text-[10px] text-emerald-500 font-semibold mt-0.5">🟢 최적 상태 (Optimal)</div>
-                </div>
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
-                  <div className="text-[11px] text-slate-400">선택된 정화 모듈</div>
-                  <div className="text-2xl font-extrabold text-sky-400 mt-1">{selectedCount} <span className="text-xs text-slate-400">개</span></div>
-                  <div className="text-[10px] text-sky-300 font-semibold mt-0.5">확보 예상: {formatSize(totalReclaimableBytes)}</div>
-                </div>
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 text-center">
-                  <div className="text-[11px] text-slate-400">실시간 하드웨어 부하</div>
-                  <div className="text-lg font-extrabold text-indigo-400 mt-1">CPU {cpuUsage}% / RAM {ramUsagePercent.toFixed(0)}%</div>
-                  <div className="text-[10px] text-indigo-300 font-semibold mt-0.5">Native C++ Core 연동</div>
-                </div>
-              </div>
-
-              {/* Report Text View */}
-              <div className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-300 flex items-center justify-between">
-                  <span>📄 리포트 미리보기 (Aggregated Report Summary)</span>
-                  <span className="text-[10px] text-slate-500 font-mono">UTF-8 Plain Text</span>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[11px] text-slate-300 whitespace-pre-wrap max-h-64 overflow-y-auto leading-relaxed select-text">
-                  {generateSystemHealthReport()}
-                </div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(generateSystemHealthReport());
-                    setHealthReportCopied(true);
-                    setTimeout(() => setHealthReportCopied(false), 2000);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>{healthReportCopied ? '클립보드 복사 완료!' : '리포트 복사하기'}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    downloadLogFile(generateSystemHealthReport().split('\n'), 'WinPurify_SystemHealth_Report');
-                    addLog('[리포트] 시스템 건강 요약 리포트 파일(.txt) 다운로드 완료');
-                  }}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg shadow-emerald-600/30 transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-white" />
-                  <span>리포트 다운로드 (.txt)</span>
-                </button>
-              </div>
-
-              <button
-                onClick={() => setShowHealthReportModal(false)}
-                className="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer"
-              >
-                닫기
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ResultsReporterModal
+        theme={theme}
+        isOpen={showResultsReporterModal}
+        appVersion={APP_VERSION}
+        reports={executionReports}
+        initialReportId={selectedReporterId}
+        onClose={() => setShowResultsReporterModal(false)}
+        onCreateSnapshot={() => void handleCreateSnapshotReport()}
+        onDeleteReport={handleDeleteExecutionReport}
+        onClearHistory={handleClearExecutionReports}
+        onLogAction={addLog}
+      />
 
       {/* ================================================================= */}
-      {/* 📈 Telemetry Efficiency & Reclaimed Disk Space Dashboard Modal    */}
+      {/* 📈 Live Execution Analytics Dashboard Modal                       */}
       {/* ================================================================= */}
-      {showTelemetryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-5xl bg-slate-900 border-2 border-cyan-500/70 rounded-2xl shadow-2xl shadow-cyan-500/25 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh]">
-            {/* Header */}
-            <div className="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-400 text-cyan-300 flex items-center justify-center text-xl shadow-lg">
-                  <BarChart3 className="w-6 h-6 text-cyan-400" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2.5">
-                    <h3 className="font-bold text-slate-100 text-base">누적 디스크 회수 &amp; 시스템 최적화 효율 텔레메트리 대시보드</h3>
-                    <span className="text-[10px] px-2.5 py-0.5 rounded-full font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                      Recharts Analytics Engine v{APP_VERSION}
-                    </span>
+      {showTelemetryModal && (() => {
+        const executedRuns = executionReports.filter(r => !r.isSnapshotOnly);
+        const totalReclaimedBytesSum = executedRuns.reduce((acc, r) => acc + (r.reclaimedBytes || 0), 0);
+        const totalItemsCount = executedRuns.reduce((acc, r) => acc + (r.totalCount || 0), 0);
+        const totalSuccessCount = executedRuns.reduce((acc, r) => acc + (r.successCount || 0), 0);
+        const avgSuccessPct = totalItemsCount > 0 ? Number(((totalSuccessCount * 100) / totalItemsCount).toFixed(1)) : 0;
+        const avgDurationMs = executedRuns.length > 0
+          ? Math.round(executedRuns.reduce((acc, r) => acc + (r.durationMs || 0), 0) / executedRuns.length)
+          : 0;
+        const horizonLimit = telemetryHorizon === '7d' ? 7 : telemetryHorizon === '30d' ? 14 : telemetryHorizon === '90d' ? 24 : 30;
+        const chartRuns = [...executedRuns].slice(0, horizonLimit).reverse();
+        let runningMb = 0;
+        const chartSeries = chartRuns.map((r, idx) => {
+          const runMb = Number(((r.reclaimedBytes || 0) / (1024 * 1024)).toFixed(1));
+          runningMb = Number((runningMb + runMb).toFixed(1));
+          const eff = r.totalCount > 0 ? Number(((r.successCount * 100) / r.totalCount).toFixed(1)) : (r.isFullyVerified ? 100 : 0);
+          return {
+            date: `#${idx + 1} ${r.categoryBadge}`,
+            reclaimedMB: runningMb,
+            runCleanedMB: runMb,
+            efficiencyScore: eff
+          };
+        });
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
+            <div className="w-full max-w-5xl bg-slate-900 border-2 border-cyan-500/70 rounded-2xl shadow-2xl shadow-cyan-500/25 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh]">
+              {/* Header */}
+              <div className="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-400 text-cyan-300 flex items-center justify-center text-xl shadow-lg">
+                    <BarChart3 className="w-6 h-6 text-cyan-400" />
                   </div>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    시간 흐름에 따른 누적 용량 회수 추이(GB) 및 시스템 튜닝 효율성 지표(%, Response Speed Gain) 시각화 분석
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowTelemetryModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                title="닫기"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Sub-Header Toolbar: Horizon Selectors & Quick Stats */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 bg-slate-950/70 border-b border-slate-800 text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-400 font-bold">분석 기간 (Time Horizon):</span>
-                <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
-                  {[
-                    { id: '7d', label: '최근 7일' },
-                    { id: '30d', label: '최근 30일' },
-                    { id: '90d', label: '최근 90일' },
-                    { id: 'all', label: '전체 누적' }
-                  ].map(h => (
-                    <button
-                      key={h.id}
-                      onClick={() => setTelemetryHorizon(h.id as any)}
-                      className={`px-3 py-1 rounded-lg font-bold text-xs transition cursor-pointer ${
-                        telemetryHorizon === h.id
-                          ? 'bg-cyan-600 text-white shadow-sm shadow-cyan-600/30'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {h.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 font-mono text-[11px] text-slate-300">
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                  총 회수 용량: <strong className="text-emerald-400 font-bold">52.8 GB</strong>
-                </span>
-                <span className="text-slate-700">|</span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-sky-400"></span>
-                  평균 효율 지수: <strong className="text-sky-400 font-bold">99.4%</strong>
-                </span>
-              </div>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 space-y-5 max-h-[68vh] overflow-y-auto">
-              {/* Top KPI Cards (4 Items) */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1 relative overflow-hidden">
-                  <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
-                    <span>누적 회수 스토리지</span>
-                    <HardDrive className="w-3.5 h-3.5 text-emerald-400" />
-                  </div>
-                  <div className="text-2xl font-extrabold text-emerald-400 font-mono">52.8 <span className="text-xs text-slate-400">GB</span></div>
-                  <div className="text-[10px] text-emerald-400/90 font-mono flex items-center gap-1">
-                    <span>▲ 이번 주 +12.4 GB 회수 완료</span>
+                  <div>
+                    <div className="flex items-center gap-2.5">
+                      <h3 className="font-bold text-slate-100 text-base">실행 이력 기반 누적 회수 &amp; 최적화 효율 분석</h3>
+                      <span className="text-[10px] px-2.5 py-0.5 rounded font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                        v{APP_VERSION} · {executedRuns.length} Runs
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      로컬 실행 이력({executedRuns.length}건)의 실제 회수 용량, 처리 성공률 및 소요 시간 추이를 집계합니다.
+                    </p>
                   </div>
                 </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1 relative overflow-hidden">
-                  <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
-                    <span>시스템 최적화 효율</span>
-                    <Zap className="w-3.5 h-3.5 text-sky-400" />
-                  </div>
-                  <div className="text-2xl font-extrabold text-sky-400 font-mono">99.4 <span className="text-xs text-slate-400">%</span></div>
-                  <div className="text-[10px] text-sky-400/90 font-mono flex items-center gap-1">
-                    <span>🟢 피크 가속 상태 유지 중</span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1 relative overflow-hidden">
-                  <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
-                    <span>부팅/앱 응답 가속율</span>
-                    <TrendingUp className="w-3.5 h-3.5 text-purple-400" />
-                  </div>
-                  <div className="text-2xl font-extrabold text-purple-400 font-mono">+58.2 <span className="text-xs text-slate-400">%</span></div>
-                  <div className="text-[10px] text-purple-400/90 font-mono flex items-center gap-1">
-                    <span>⚡ 평균 12.4초 단축 효과</span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1 relative overflow-hidden">
-                  <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
-                    <span>정화 모듈 누적 실행</span>
-                    <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                  </div>
-                  <div className="text-2xl font-extrabold text-amber-400 font-mono">1,280 <span className="text-xs text-slate-400">회</span></div>
-                  <div className="text-[10px] text-amber-400/90 font-mono flex items-center gap-1">
-                    <span>✓ 100% 오류 없는 안전 정화</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Chart 1: Composed Area & Bar Chart - Reclaimed Disk Storage Trajectory over Time */}
-              <div className="p-4.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <HardDrive className="w-4 h-4 text-emerald-400" />
-                    <span className="font-bold text-xs text-slate-100">기간별 누적 회수 디스크 용량 추이 (GB / MB)</span>
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-500">Recharts Composed Area &amp; Bar Chart</span>
-                </div>
-
-                <div className="h-60 w-full pt-2">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart
-                      data={(() => {
-                        if (telemetryHorizon === '7d') {
-                          return [
-                            { date: '10/26 (월)', reclaimedGB: 38.2, weeklyCleanedMB: 1200, efficiencyScore: 92, speedGainPct: 40 },
-                            { date: '10/27 (화)', reclaimedGB: 40.5, weeklyCleanedMB: 2300, efficiencyScore: 94, speedGainPct: 44 },
-                            { date: '10/28 (수)', reclaimedGB: 43.1, weeklyCleanedMB: 2600, efficiencyScore: 95, speedGainPct: 48 },
-                            { date: '10/29 (목)', reclaimedGB: 46.8, weeklyCleanedMB: 3700, efficiencyScore: 97, speedGainPct: 52 },
-                            { date: '10/30 (금)', reclaimedGB: 49.2, weeklyCleanedMB: 2400, efficiencyScore: 98, speedGainPct: 55 },
-                            { date: '10/31 (토)', reclaimedGB: 51.0, weeklyCleanedMB: 1800, efficiencyScore: 99, speedGainPct: 57 },
-                            { date: '11/01 (일)', reclaimedGB: 52.8, weeklyCleanedMB: 1800, efficiencyScore: 99.4, speedGainPct: 58.2 }
-                          ];
-                        } else if (telemetryHorizon === '30d') {
-                          return [
-                            { date: '10/05 1주차', reclaimedGB: 18.5, weeklyCleanedMB: 8500, efficiencyScore: 84, speedGainPct: 22 },
-                            { date: '10/12 2주차', reclaimedGB: 28.2, weeklyCleanedMB: 9700, efficiencyScore: 89, speedGainPct: 34 },
-                            { date: '10/19 3주차', reclaimedGB: 39.0, weeklyCleanedMB: 10800, efficiencyScore: 95, speedGainPct: 46 },
-                            { date: '10/26 4주차', reclaimedGB: 52.8, weeklyCleanedMB: 13800, efficiencyScore: 99.4, speedGainPct: 58.2 }
-                          ];
-                        } else if (telemetryHorizon === '90d') {
-                          return [
-                            { date: '8월 (Aug)', reclaimedGB: 8.4, weeklyCleanedMB: 8400, efficiencyScore: 78, speedGainPct: 15 },
-                            { date: '9월 (Sep)', reclaimedGB: 24.1, weeklyCleanedMB: 15700, efficiencyScore: 88, speedGainPct: 32 },
-                            { date: '10월 (Oct)', reclaimedGB: 48.5, weeklyCleanedMB: 24400, efficiencyScore: 97, speedGainPct: 52 },
-                            { date: '11월 (Nov)', reclaimedGB: 52.8, weeklyCleanedMB: 4300, efficiencyScore: 99.4, speedGainPct: 58.2 }
-                          ];
-                        } else {
-                          return [
-                            { date: '2026 Q1', reclaimedGB: 12.2, weeklyCleanedMB: 12200, efficiencyScore: 80, speedGainPct: 18 },
-                            { date: '2026 Q2', reclaimedGB: 26.5, weeklyCleanedMB: 14300, efficiencyScore: 88, speedGainPct: 35 },
-                            { date: '2026 Q3', reclaimedGB: 41.0, weeklyCleanedMB: 14500, efficiencyScore: 95, speedGainPct: 48 },
-                            { date: '2026 Q4', reclaimedGB: 52.8, weeklyCleanedMB: 11800, efficiencyScore: 99.4, speedGainPct: 58.2 }
-                          ];
-                        }
-                      })()}
-                      margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-                    >
-                      <defs>
-                        <linearGradient id="reclaimedGbGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10B981" stopOpacity={0.8}/>
-                          <stop offset="95%" stopColor="#10B981" stopOpacity={0.05}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" vertical={false} />
-                      <XAxis dataKey="date" stroke="#94A3B8" fontSize={10} tickLine={false} />
-                      <YAxis yAxisId="left" stroke="#34D399" fontSize={10} tickLine={false} unit=" GB" />
-                      <YAxis yAxisId="right" orientation="right" stroke="#38BDF8" fontSize={10} tickLine={false} unit=" MB" />
-                      <Tooltip
-                        contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '0.75rem', fontSize: '11px', color: '#F8FAFC' }}
-                        itemStyle={{ color: '#F8FAFC' }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                      <Area yAxisId="left" type="monotone" dataKey="reclaimedGB" name="누적 회수 용량 (GB)" stroke="#10B981" strokeWidth={2.5} fillOpacity={1} fill="url(#reclaimedGbGrad)" />
-                      <Bar yAxisId="right" dataKey="weeklyCleanedMB" name="주간/기간 정크 청소 (MB)" fill="#38BDF8" radius={[4, 4, 0, 0]} opacity={0.7} />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
-              {/* Chart 2: Dual Line Chart - Optimization Efficiency & Speedup Gain (%) */}
-              <div className="p-4.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-sky-400" />
-                    <span className="font-bold text-xs text-slate-100">시스템 최적화 효율 점수 (%) 및 부팅/응답 속도 개선율 추이</span>
-                  </div>
-                  <span className="text-[10px] font-mono text-slate-500">Recharts Dual Line Chart</span>
-                </div>
-
-                <div className="h-56 w-full pt-2">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart
-                      data={(() => {
-                        if (telemetryHorizon === '7d') {
-                          return [
-                            { date: '10/26 (월)', efficiencyScore: 92, speedGainPct: 40 },
-                            { date: '10/27 (화)', efficiencyScore: 94, speedGainPct: 44 },
-                            { date: '10/28 (수)', efficiencyScore: 95, speedGainPct: 48 },
-                            { date: '10/29 (목)', efficiencyScore: 97, speedGainPct: 52 },
-                            { date: '10/30 (금)', efficiencyScore: 98, speedGainPct: 55 },
-                            { date: '10/31 (토)', efficiencyScore: 99, speedGainPct: 57 },
-                            { date: '11/01 (일)', efficiencyScore: 99.4, speedGainPct: 58.2 }
-                          ];
-                        } else if (telemetryHorizon === '30d') {
-                          return [
-                            { date: '10/05 1주차', efficiencyScore: 84, speedGainPct: 22 },
-                            { date: '10/12 2주차', efficiencyScore: 89, speedGainPct: 34 },
-                            { date: '10/19 3주차', efficiencyScore: 95, speedGainPct: 46 },
-                            { date: '10/26 4주차', efficiencyScore: 99.4, speedGainPct: 58.2 }
-                          ];
-                        } else if (telemetryHorizon === '90d') {
-                          return [
-                            { date: '8월 (Aug)', efficiencyScore: 78, speedGainPct: 15 },
-                            { date: '9월 (Sep)', efficiencyScore: 88, speedGainPct: 32 },
-                            { date: '10월 (Oct)', efficiencyScore: 97, speedGainPct: 52 },
-                            { date: '11월 (Nov)', efficiencyScore: 99.4, speedGainPct: 58.2 }
-                          ];
-                        } else {
-                          return [
-                            { date: '2026 Q1', efficiencyScore: 80, speedGainPct: 18 },
-                            { date: '2026 Q2', efficiencyScore: 88, speedGainPct: 35 },
-                            { date: '2026 Q3', efficiencyScore: 95, speedGainPct: 48 },
-                            { date: '2026 Q4', efficiencyScore: 99.4, speedGainPct: 58.2 }
-                          ];
-                        }
-                      })()}
-                      margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" vertical={false} />
-                      <XAxis dataKey="date" stroke="#94A3B8" fontSize={10} tickLine={false} />
-                      <YAxis stroke="#38BDF8" fontSize={10} tickLine={false} unit="%" domain={[0, 100]} />
-                      <Tooltip
-                        contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '0.75rem', fontSize: '11px', color: '#F8FAFC' }}
-                        itemStyle={{ color: '#F8FAFC' }}
-                      />
-                      <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                      <Line type="monotone" dataKey="efficiencyScore" name="최적화 효율 점수 (%)" stroke="#38BDF8" strokeWidth={3} dot={{ r: 4, fill: '#38BDF8' }} activeDot={{ r: 6 }} />
-                      <Line type="monotone" dataKey="speedGainPct" name="부팅/앱 응답 가속율 (%)" stroke="#C084FC" strokeWidth={2.5} strokeDasharray="5 5" dot={{ r: 3, fill: '#C084FC' }} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-            </div>
-
-            {/* Footer Toolbar */}
-            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between text-xs">
-              <div className="text-slate-400 text-xs">
-                Real-time Native C++ Engine Telemetry Logging Active (C++ Interop Live Sync)
-              </div>
-              <div className="flex items-center gap-2.5">
-                <button
-                  onClick={() => {
-                    const dataStr = JSON.stringify({
-                      horizon: telemetryHorizon,
-                      totalReclaimedGB: 52.8,
-                      efficiencyIndex: 99.4,
-                      timestamp: new Date().toISOString()
-                    }, null, 2);
-                    navigator.clipboard.writeText(dataStr);
-                    setTelemetryCopied(true);
-                    setTimeout(() => setTelemetryCopied(false), 2000);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  {telemetryCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{telemetryCopied ? '복사 완료!' : '텔레메트리 데이터 복사'}</span>
-                </button>
                 <button
                   onClick={() => setShowTelemetryModal(false)}
-                  className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition shadow-md cursor-pointer"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                  title="닫기"
                 >
-                  닫기
+                  <X className="w-5 h-5" />
                 </button>
+              </div>
+
+              {/* Sub-Header Toolbar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 bg-slate-950/70 border-b border-slate-800 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-400 font-bold">표시 범위:</span>
+                  <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                    {[
+                      { id: '7d', label: '최근 7회' },
+                      { id: '30d', label: '최근 14회' },
+                      { id: '90d', label: '최근 24회' },
+                      { id: 'all', label: '전체 이력' }
+                    ].map(h => (
+                      <button
+                        key={h.id}
+                        onClick={() => setTelemetryHorizon(h.id as any)}
+                        className={`px-3 py-1 rounded-lg font-bold text-xs transition cursor-pointer ${
+                          telemetryHorizon === h.id
+                            ? 'bg-cyan-600 text-white shadow-sm shadow-cyan-600/30'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {h.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 font-mono text-[11px] text-slate-300">
+                  <span>총 회수: <strong className="text-emerald-400">{formatSize(totalReclaimedBytesSum)}</strong></span>
+                  <span className="text-slate-700">|</span>
+                  <span>평균 성공률: <strong className="text-sky-400">{avgSuccessPct}%</strong></span>
+                </div>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-6 space-y-5 max-h-[68vh] overflow-y-auto">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+                    <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
+                      <span>누적 회수 스토리지</span>
+                      <HardDrive className="w-3.5 h-3.5 text-emerald-400" />
+                    </div>
+                    <div className="text-2xl font-extrabold text-emerald-400 font-mono">{formatSize(totalReclaimedBytesSum)}</div>
+                    <div className="text-[10px] text-slate-400 font-mono">예정 선택 {formatSize(totalReclaimableBytes)}</div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+                    <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
+                      <span>실행 항목 성공률</span>
+                      <Zap className="w-3.5 h-3.5 text-sky-400" />
+                    </div>
+                    <div className="text-2xl font-extrabold text-sky-400 font-mono">{avgSuccessPct}%</div>
+                    <div className="text-[10px] text-slate-400 font-mono">{totalSuccessCount}/{totalItemsCount} 항목</div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+                    <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
+                      <span>평균 실행 시간</span>
+                      <TrendingUp className="w-3.5 h-3.5 text-purple-400" />
+                    </div>
+                    <div className="text-2xl font-extrabold text-purple-400 font-mono">
+                      {avgDurationMs >= 1000 ? `${(avgDurationMs / 1000).toFixed(2)}s` : `${avgDurationMs}ms`}
+                    </div>
+                    <div className="text-[10px] text-slate-400 font-mono">실행 이력 {executedRuns.length}회 기준</div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+                    <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
+                      <span>저장된 리포트</span>
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                    </div>
+                    <div className="text-2xl font-extrabold text-amber-400 font-mono">{executionReports.length}건</div>
+                    <div className="text-[10px] text-slate-400 font-mono">스냅샷 {executionReports.length - executedRuns.length}건 포함</div>
+                  </div>
+                </div>
+
+                {chartSeries.length === 0 ? (
+                  <div className="p-8 rounded-xl bg-slate-950 border border-slate-800 text-center space-y-2">
+                    <div className="text-sm font-semibold text-slate-200">아직 기록된 최적화·인수인계 실행 이력이 없습니다</div>
+                    <p className="text-xs text-slate-400">
+                      모듈 최적화, 고속 유지보수 또는 클린 인수인계를 1회 이상 실행하면 실제 회수 용량 및 성공률 추이 차트가 여기에 표시됩니다.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-4.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <HardDrive className="w-4 h-4 text-emerald-400" />
+                        <span className="font-bold text-xs text-slate-100">실행별 회수 용량(MB) 및 누적 추이</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-slate-500">Local Execution History</span>
+                    </div>
+                    <div className="h-60 w-full pt-2">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={chartSeries} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                          <defs>
+                            <linearGradient id="reclaimedGbGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#10B981" stopOpacity={0.8}/>
+                              <stop offset="95%" stopColor="#10B981" stopOpacity={0.05}/>
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" vertical={false} />
+                          <XAxis dataKey="date" stroke="#94A3B8" fontSize={10} tickLine={false} />
+                          <YAxis yAxisId="left" stroke="#34D399" fontSize={10} tickLine={false} unit=" MB" />
+                          <YAxis yAxisId="right" orientation="right" stroke="#38BDF8" fontSize={10} tickLine={false} unit="%" domain={[0, 100]} />
+                          <Tooltip
+                            contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '0.75rem', fontSize: '11px', color: '#F8FAFC' }}
+                            itemStyle={{ color: '#F8FAFC' }}
+                          />
+                          <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
+                          <Area yAxisId="left" type="monotone" dataKey="reclaimedMB" name="누적 회수 용량 (MB)" stroke="#10B981" strokeWidth={2.5} fillOpacity={1} fill="url(#reclaimedGbGrad)" />
+                          <Bar yAxisId="left" dataKey="runCleanedMB" name="실행별 회수 (MB)" fill="#38BDF8" radius={[4, 4, 0, 0]} opacity={0.75} />
+                          <Line yAxisId="right" type="monotone" dataKey="efficiencyScore" name="성공률 (%)" stroke="#C084FC" strokeWidth={2} dot={{ r: 3 }} />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer Toolbar */}
+              <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="text-slate-400 text-xs">
+                  Zero-Telemetry: 모든 실행 집계는 외부 전송 없이 로컬 브라우저 저장소에만 기록됩니다.
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    onClick={() => {
+                      setShowTelemetryModal(false);
+                      setShowResultsReporterModal(true);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold transition cursor-pointer"
+                  >
+                    상세 결과 리포터 열기
+                  </button>
+                  <button
+                    onClick={() => {
+                      const dataStr = JSON.stringify({
+                        horizon: telemetryHorizon,
+                        executedRuns: executedRuns.length,
+                        totalReclaimedBytes: totalReclaimedBytesSum,
+                        avgSuccessPct,
+                        timestamp: new Date().toISOString()
+                      }, null, 2);
+                      void navigator.clipboard.writeText(dataStr);
+                      setTelemetryCopied(true);
+                      setTimeout(() => setTelemetryCopied(false), 2000);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {telemetryCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{telemetryCopied ? '복사 완료!' : '집계 JSON 복사'}</span>
+                  </button>
+                  <button
+                    onClick={() => setShowTelemetryModal(false)}
+                    className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition shadow-md cursor-pointer"
+                  >
+                    닫기
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ================================================================= */}
       {/* 🛡️ Hardware Spec Verification Center & Rule Declaration Modal     */}

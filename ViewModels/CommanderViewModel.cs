@@ -138,6 +138,15 @@ namespace WinPurifyPro.ViewModels
             set { if (_selectedPreset != value) { _selectedPreset = value; OnPropertyChanged(); } }
         }
 
+        public class CommanderHandoverPresetOption
+        {
+            public string Key { get; set; } = string.Empty;
+            public string DisplayName { get; set; } = string.Empty;
+            public bool IsCustom { get; set; }
+            public HandoverPresetMode BuiltInMode { get; set; } = HandoverPresetMode.PreviousUsersAndSessions;
+            public CustomHandoverPreset? CustomPreset { get; set; }
+        }
+
         public ObservableCollection<string> PresetList { get; } = new()
         {
             "Safe",
@@ -146,6 +155,47 @@ namespace WinPurifyPro.ViewModels
             "Privacy",
             "ZeroTrace"
         };
+
+        public ObservableCollection<CommanderHandoverPresetOption> HandoverPresetList { get; } = new();
+
+        private CommanderHandoverPresetOption? _selectedHandoverPreset;
+        public CommanderHandoverPresetOption? SelectedHandoverPreset
+        {
+            get => _selectedHandoverPreset;
+            set { if (_selectedHandoverPreset != value) { _selectedHandoverPreset = value; OnPropertyChanged(); } }
+        }
+
+        public void ReloadCommanderHandoverPresets()
+        {
+            string? prevKey = SelectedHandoverPreset?.Key;
+            HandoverPresetList.Clear();
+            foreach (HandoverPresetMode mode in Enum.GetValues(typeof(HandoverPresetMode)))
+            {
+                var desc = FreshHandoverService.GetPresetDescriptor(mode);
+                HandoverPresetList.Add(new CommanderHandoverPresetOption
+                {
+                    Key = mode.ToString(),
+                    DisplayName = desc.ShortLabel,
+                    IsCustom = false,
+                    BuiltInMode = mode
+                });
+            }
+
+            foreach (var cp in HandoverPolicyService.LoadCustomPresets())
+            {
+                HandoverPresetList.Add(new CommanderHandoverPresetOption
+                {
+                    Key = $"Custom:{cp.Id}",
+                    DisplayName = $"⭐ {cp.Name}",
+                    IsCustom = true,
+                    CustomPreset = cp
+                });
+            }
+
+            SelectedHandoverPreset = !string.IsNullOrEmpty(prevKey)
+                ? HandoverPresetList.FirstOrDefault(p => p.Key == prevKey) ?? HandoverPresetList.FirstOrDefault()
+                : HandoverPresetList.FirstOrDefault();
+        }
 
         // Fleet Auto-Scheduler Properties
         private bool _isScheduleModalOpen;
@@ -338,6 +388,7 @@ namespace WinPurifyPro.ViewModels
 
         public CommanderViewModel()
         {
+            ReloadCommanderHandoverPresets();
             DiscoverNodesCommand = new RelayCommand(async _ => await DiscoverNodesAsync(), _ => !IsScanning);
             ToggleAgentServerCommand = new RelayCommand(_ => ToggleAgentServer());
             BatchRestorePointCommand = new RelayCommand(async _ => await ExecuteBatchRestorePointAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
@@ -458,7 +509,13 @@ namespace WinPurifyPro.ViewModels
             // Single Node Quick Actions
             SingleNodeRestorePointCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "CreateRestorePoint"));
             SingleNodeQuickCleanCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "QuickMaintenance", quickType: 0));
-            SingleNodeFreshHandoverCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "FreshHandover", presetName: "PreviousUsersAndSessions"));
+            SingleNodeFreshHandoverCommand = new RelayCommand(async param =>
+            {
+                if (param is RemoteNodeItem node)
+                {
+                    await ExecuteFreshHandoverForNodesAsync(new[] { node });
+                }
+            }, param => !IsExecutingBatch && param is RemoteNodeItem);
             SingleNodeRollbackCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "Rollback"));
             SingleNodeAccountPurgeCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "AccountPurge"));
             SingleNodeProfileSyncCommand = new RelayCommand(async param => await ExecuteSingleNodeAsync(param as RemoteNodeItem, "ProfileSync"));
@@ -722,38 +779,90 @@ namespace WinPurifyPro.ViewModels
             NotifyCounts();
         }
 
-        public async Task ExecuteBatchFreshHandoverAsync()
+        public Task ExecuteBatchFreshHandoverAsync()
         {
             var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
-            if (!targets.Any() || IsExecutingBatch) return;
+            return ExecuteFreshHandoverForNodesAsync(targets);
+        }
 
+        private async Task ExecuteFreshHandoverForNodesAsync(IReadOnlyList<RemoteNodeItem> targets)
+        {
+            if (targets == null || targets.Count == 0 || IsExecutingBatch) return;
+
+            var chosen = SelectedHandoverPreset ?? HandoverPresetList.FirstOrDefault();
+            bool isCustom = chosen?.IsCustom == true && chosen.CustomPreset != null;
+            var mode = chosen?.BuiltInMode ?? HandoverPresetMode.PreviousUsersAndSessions;
+            var opts = isCustom
+                ? chosen!.CustomPreset!.ExecutionOptions
+                : FreshHandoverService.GetDefaultExecutionOptions(mode);
+
+            string label = chosen?.DisplayName ?? "이전 사용자+세션";
             IsExecutingBatch = true;
-            CommanderStatus = $"선택된 {targets.Count}대 PC에 새 사용자 클린 환경 인수인계 일괄 실행 중...";
-            AddCommanderLog($"[Fleet Handover] {targets.Count}대 노드에 클린 환경 인수인계(이전 사용자 프로필/브라우저/세션 초기화) 일괄 배포");
+            CommanderStatus = $"선택된 {targets.Count}대 PC에 클린 인수인계 [{label}] 실행 중...";
+            AddCommanderLog($"[Fleet Handover] {targets.Count}대 노드에 '{label}' 정책 배포 (WLAN={opts.IncludeWlanReset}, Explorer={opts.RestartExplorer}, QuickMaint={opts.RunQuickMaintenance}, SkipStartup={opts.SkipAutostartWipe})");
 
+            var fleetSw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                var results = await RemoteCommanderManager.Instance.BatchFreshHandoverAsync(
-                    targets,
-                    presetName: "PreviousUsersAndSessions",
-                    terminateProcesses: true,
-                    schedulePendingReboot: true,
-                    includeWlanReset: false,
-                    dryRunOnly: false);
+                var results = isCustom
+                    ? await RemoteCommanderManager.Instance.BatchFreshHandoverAsync(
+                        targets,
+                        presetName: "PreviousUsersAndSessions",
+                        terminateProcesses: opts.TerminateProcesses,
+                        schedulePendingReboot: opts.SchedulePendingReboot,
+                        includeWlanReset: opts.IncludeWlanReset,
+                        dryRunOnly: false,
+                        restartExplorerAfterReset: opts.RestartExplorer,
+                        createSafepoint: opts.CreateSafepoint,
+                        removePreviousProfiles: chosen!.CustomPreset!.RemovePreviousProfiles,
+                        customPresetName: chosen.CustomPreset.Name,
+                        customTargetDomains: chosen.CustomPreset.SelectedDomains.Select(d => d.ToString()).ToList(),
+                        customTargetArtifactIds: chosen.CustomPreset.SelectedArtifactIds.ToList(),
+                        runQuickMaintenance: opts.RunQuickMaintenance,
+                        skipAutostartWipe: opts.SkipAutostartWipe)
+                    : await RemoteCommanderManager.Instance.BatchFreshHandoverAsync(
+                        targets,
+                        presetName: mode.ToString(),
+                        terminateProcesses: opts.TerminateProcesses,
+                        schedulePendingReboot: opts.SchedulePendingReboot,
+                        includeWlanReset: opts.IncludeWlanReset,
+                        dryRunOnly: false,
+                        restartExplorerAfterReset: opts.RestartExplorer,
+                        createSafepoint: opts.CreateSafepoint,
+                        runQuickMaintenance: opts.RunQuickMaintenance,
+                        skipAutostartWipe: opts.SkipAutostartWipe);
+                fleetSw.Stop();
 
                 int success = results.Count(r => r.Response.Success);
-                CommanderStatus = $"클린 환경 인수인계 일괄 완료 (성공: {success}/{targets.Count}대)";
+                CommanderStatus = $"클린 환경 인수인계 [{label}] 완료 (성공: {success}/{targets.Count}대)";
+                var fleetEntries = new List<ExecutionReportItemEntry>();
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
                     AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
+                    fleetEntries.Add(new ExecutionReportItemEntry
+                    {
+                        Title = $"{res.Node.Name} ({res.Node.IpAddress})",
+                        Category = "LAN Node",
+                        Status = res.Response.Success ? "검증 완료" : "확인 필요",
+                        EngineOrScope = $"TLS:{res.Node.TlsPort}",
+                        DurationMs = res.Response.ExecutionTimeMs,
+                        EstimatedBytes = res.Response.FreedBytes,
+                        DetailNote = res.Response.Message
+                    });
                 }
+
+                ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromFleetBatch(
+                    label,
+                    dryRunOnly: false,
+                    fleetEntries,
+                    fleetSw.ElapsedMilliseconds));
 
                 await RefreshAllTelemetryAsync();
             }
             catch (Exception ex)
             {
-                CommanderStatus = $"클린 인수인계 일괄 실행 중 오류: {ex.Message}";
+                CommanderStatus = $"클린 인수인계 실행 중 오류: {ex.Message}";
                 AddCommanderLog($"[오류] 클린 인수인계 예외: {ex.Message}");
             }
             finally
