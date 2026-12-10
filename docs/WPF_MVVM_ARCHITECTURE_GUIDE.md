@@ -1,6 +1,6 @@
-# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.76.3`)
+# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.76.4`)
 
-본 문서는 **WinPurify Pro (`v4.76.3` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 50개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
+본 문서는 **WinPurify Pro (`v4.76.4` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 50개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
 
 ---
 
@@ -75,7 +75,7 @@ WinPurifyPro/
 1. **단일 통합 실행 파일 & Partial ViewModel 분할 패턴**:
    - 기존에 분리되어 있던 `WinPurifyCommander.csproj`, Electron, PWA 중복 런타임을 제거하고 `WinPurifyPro.exe` 단일 바이너리가 기본 앱·`--commander` 관제 콘솔·`--service` 데몬을 모두 담당합니다.
    - `MainViewModel`은 핵심 상태(`MainViewModel.cs`), 클린 인수인계(`MainViewModel.Handover.cs`), 모듈·고속 유지보수 실행(`MainViewModel.Optimization.cs`), 통합 실행 결과 리포터(`MainViewModel.Reporter.cs`), 진단·업데이트(`MainViewModel.Diagnostics.cs`) 5개 파일로 분할되어 유지보수성을 높였습니다.
-2. **Clean Handover 8종 상황별 프리셋 · 통합 실행 결과 리포터 & 안전·후처리 가드 (`v4.75.0` ~ `v4.76.3` 고도화)**:
+2. **Clean Handover 8종 상황별 프리셋 · 통합 실행 결과 리포터 & 안전·후처리 가드 (`v4.75.0` ~ `v4.76.4` 고도화)**:
    - `MainViewModel` 생성 직후 백그라운드에서 `FreshHandoverService.ScanUserProfilesAsync()` 및 `ScanSessionArtifactsAsync()`(`app-remote-access`, `app-ai-dev-workstation`, `os-jump-lists-mru`, `OsEnvironment`, `os-network-wifi-profiles` 포함)를 비파괴 실행하며, 기동 시 모든 체크박스는 기본 해제(`false`) 상태로 시작합니다.
    - 8종 상황별 기본 프리셋(`PreviousUsersAndSessions`, `SessionsOnly`, `FullMachineReset`, `CorporateTransfer`, `SharedClassroomReset`, `RepairShopOutbound`, `DevCredentialFocus`, `ResaleFactoryClean`) 및 `HandoverPolicyService`의 사용자 정의 프리셋(`handover_custom_presets.json`) 선택 시 **대상 항목과 하단 8대 안전·후처리 실행 옵션(`HandoverExecutionOptions`: `RunQuickMaintenance` · `SkipAutostartWipe` 포함)을 동시에 전환**합니다.
    - GUI(`MainViewModel`)·LAN 원격 플릿·무인 CLI(`--handover-auto`, `--schedule-run`) 완료 시 `ResultsReporterService`가 처리 내역과 소요 시간·SHA-256 다이제스트를 `execution_reports_history.json`에 자동 저장하며, HTML/CSV/JSON/Markdown 내보내기를 제공합니다.

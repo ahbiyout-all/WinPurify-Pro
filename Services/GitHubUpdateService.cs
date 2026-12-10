@@ -22,10 +22,19 @@ namespace WinPurifyPro.Services
         public string DownloadUrl { get; set; } = "";
         public string AssetName { get; set; } = "";
         public long AssetSizeBytes { get; set; }
+        public bool HasInstallerAsset { get; set; }
         public string ExpectedSha256 { get; set; } = "";
+        public string Sha256Source { get; set; } = "";
         public string PublishedAt { get; set; } = "";
         public string ErrorMessage { get; set; } = "";
         public bool Success => string.IsNullOrEmpty(ErrorMessage);
+    }
+
+    public sealed class UpdatePreferences
+    {
+        public bool AutoCheckOnStartup { get; set; } = true;
+        public bool AutoRestartAfterUpdate { get; set; } = true;
+        public string SkippedVersion { get; set; } = "";
     }
 
     public sealed class UpdateDownloadProgress
@@ -114,6 +123,51 @@ namespace WinPurifyPro.Services
             return false;
         }
 
+        private static string GetUpdatePreferencesFilePath()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WinPurifyPro",
+                "update_preferences.json");
+        }
+
+        public static UpdatePreferences LoadUpdatePreferences()
+        {
+            try
+            {
+                string path = GetUpdatePreferencesFilePath();
+                if (File.Exists(path))
+                {
+                    string json = File.ReadAllText(path);
+                    var prefs = JsonSerializer.Deserialize<UpdatePreferences>(json);
+                    if (prefs != null)
+                    {
+                        prefs.SkippedVersion = (prefs.SkippedVersion ?? string.Empty).Trim();
+                        return prefs;
+                    }
+                }
+            }
+            catch { }
+            return new UpdatePreferences();
+        }
+
+        public static void SaveUpdatePreferences(UpdatePreferences prefs)
+        {
+            try
+            {
+                if (prefs == null) return;
+                string path = GetUpdatePreferencesFilePath();
+                string? dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                string json = JsonSerializer.Serialize(prefs, new JsonSerializerOptions { WriteIndented = true });
+                File.WriteAllText(path, json);
+            }
+            catch { }
+        }
+
         /// <summary>
         /// GitHub Releases API를 조회하여 최신 배포 버전 및 무결성 메타데이터 확인
         /// </summary>
@@ -181,13 +235,19 @@ namespace WinPurifyPro.Services
                         result.AssetName = asset.TryGetProperty("name", out var aName) ? aName.GetString() ?? "" : "WinPurifyPro-Setup.exe";
                         result.DownloadUrl = asset.TryGetProperty("browser_download_url", out var dlProp) ? dlProp.GetString() ?? "" : "";
                         result.AssetSizeBytes = asset.TryGetProperty("size", out var sProp) ? sProp.GetInt64() : 0;
+                        result.HasInstallerAsset = IsAllowedGitHubHttpsUri(result.DownloadUrl, out _);
 
                         if (asset.TryGetProperty("digest", out var digestProp))
                         {
                             string digest = (digestProp.GetString() ?? "").Trim();
                             if (digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
                             {
-                                result.ExpectedSha256 = digest.Substring(7).Trim().ToLowerInvariant();
+                                string hex = digest.Substring(7).Trim().ToLowerInvariant();
+                                if (Regex.IsMatch(hex, "^[0-9a-f]{64}$"))
+                                {
+                                    result.ExpectedSha256 = hex;
+                                    result.Sha256Source = "GitHub Release Digest";
+                                }
                             }
                         }
                     }
@@ -205,6 +265,7 @@ namespace WinPurifyPro.Services
                                 if (!string.IsNullOrWhiteSpace(fetched))
                                 {
                                     result.ExpectedSha256 = fetched;
+                                    result.Sha256Source = $"Sidecar ({assetName})";
                                     break;
                                 }
                             }
@@ -218,14 +279,8 @@ namespace WinPurifyPro.Services
                     if (match.Success)
                     {
                         result.ExpectedSha256 = match.Groups[1].Value.ToLowerInvariant();
+                        result.Sha256Source = "Release Notes";
                     }
-                }
-
-                // If no specific asset found, fallback to canonical release download URL
-                if (string.IsNullOrEmpty(result.DownloadUrl) && !string.IsNullOrEmpty(cleanTag))
-                {
-                    result.AssetName = "WinPurifyPro-Setup.exe";
-                    result.DownloadUrl = $"{GitHubRepoUrl}/releases/download/v{cleanTag}/WinPurifyPro-Setup.exe";
                 }
 
                 result.IsUpdateAvailable = IsNewerVersion(cleanTag, currentVer);
@@ -402,10 +457,11 @@ namespace WinPurifyPro.Services
                 // Self-Update Launch Stage
                 bool isInstalledEnv = AppEnvironment.IsInstalled;
                 string installDir = Path.TrimEndingDirectorySeparator(AppDomain.CurrentDomain.BaseDirectory);
+                string updateLogPath = Path.Combine(tempDir, $"WinPurifyPro-v{safeVersion}-SelfUpdate.log");
                 string installerArgs = isInstalledEnv
-                    ? $"/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SELFUPDATE=1 /DIR=\"{installDir}\"" +
+                    ? $"/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SELFUPDATE=1 /DIR=\"{installDir}\" /LOG=\"{updateLogPath}\"" +
                       (autoRestartAfterUpdate ? " /AUTORUN=1" : "")
-                    : $"/CLOSEAPPLICATIONS /SELFUPDATE=1" +
+                    : $"/CLOSEAPPLICATIONS /SELFUPDATE=1 /LOG=\"{updateLogPath}\"" +
                       (autoRestartAfterUpdate ? " /AUTORUN=1" : "");
 
                 progress?.Report(new UpdateDownloadProgress
@@ -425,7 +481,24 @@ namespace WinPurifyPro.Services
                     Verb = "runas"
                 };
 
-                var proc = Process.Start(psi);
+                Process? proc;
+                try
+                {
+                    proc = Process.Start(psi);
+                }
+                catch (System.ComponentModel.Win32Exception wex) when (wex.NativeErrorCode == 1223)
+                {
+                    LoggerService.Instance.LogMain("[셀프 업데이트 보류] 사용자가 Windows UAC 관리자 승인을 취소했습니다.");
+                    return new SelfUpdateResult
+                    {
+                        Success = false,
+                        Canceled = true,
+                        InstallerPath = installerPath,
+                        Sha256Hex = actualSha256,
+                        Message = "관리자 권한(UAC) 승인이 취소되어 셀프 업데이트를 보류했습니다."
+                    };
+                }
+
                 if (proc == null)
                 {
                     return new SelfUpdateResult
@@ -526,7 +599,7 @@ namespace WinPurifyPro.Services
                 using var resp = await SendWithValidatedRedirectsAsync(uri, cancellationToken);
                 if (!resp.IsSuccessStatusCode) return null;
 
-                string body = await resp.Content.ReadAsStringAsync(cancellationToken) ?? string.Empty;
+                string body = (await resp.Content.ReadAsStringAsync(cancellationToken) ?? string.Empty).TrimStart('\uFEFF');
                 var lines = body
                     .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 

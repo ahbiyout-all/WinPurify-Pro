@@ -3,13 +3,20 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.76.3`  
+> **현재 공식 버전**: `v4.76.4`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-10] v4.76.4 사용자 확인 후 셀프 업데이트 구조 고도화 · 스레드/작업 보호 · 인스톨러 핸드오프 정비
+1. **사용자 확인 기반 셀프 업데이트 파이프라인 완비 (`GitHubUpdateService.cs`, `MainViewModel*.cs`, `MainWindow.xaml`, `index.tsx`)**:
+   - 릴리스 `.exe` 자산 게이트(`HasInstallerAsset`), UTF-8 BOM 사이드카 정리, `update_preferences.json`/`localStorage` 영구 설정(시작 시 자동 확인, 완료 후 자동 재실행, 버전 건너뛰기), 세션 보류(`나중에`), 사이드바 `NEW` 배지 및 2단계 확인 패널(버전 전환/파일/SHA-256 출처 요약)을 WPF·웹 양쪽에 동기화했습니다.
+   - `CheckForUpdatesAsync`/`DownloadAndApplyUpdateAsync` UI 스레드 마샬링, `IsBusy`/`IsHandoverBusy` 활성 작업 보호, UAC 거부(`1223`) 복구, `installer.iss` `ShouldShowPostInstallLaunch()` 중복 실행 방지 및 `--post-update` 로그 추적을 적용했습니다.
+2. **문서 및 버전 일괄 동기화**:
+   - `docs/*`, `README.md`, `.github/workflows/*.yml`, `node sync-version.js`를 통해 전 프로젝트를 `v4.76.4`로 동기화했습니다.
 
 ### [2026-12-10] v4.76.3 `CS1061`/`CS4008` 컴파일 오류 수정 & 전수 `await`/DTO 정합성 검증
 1. **`CommandResponseDto.FreedBytes` 추가 및 `FirewallService.RemoveRemotePortsFirewallRulesAsync` 비동기 `Task` 반환 교정**:

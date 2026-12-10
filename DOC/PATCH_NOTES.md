@@ -2,6 +2,29 @@
 
 ---
 
+## 📌 [v4.76.4] - 2026-12-10 (🔄 사용자 확인 후 셀프 업데이트 아키텍처 강화 · 스레드 안전성/선호설정/인스톨러 핸드오프 보완)
+
+### 🚀 1. 자동 업데이트 감지 → 명시적 사용자 확인 → 안전 셀프 업데이트 파이프라인 완비
+- **릴리스 설치 파일 존재 게이트 & 오차단/404 방지 (`Services/GitHubUpdateService.cs`, `index.tsx`)**:
+  - GitHub 릴리스 조회 결과(`UpdateCheckResult`)에 `HasInstallerAsset`·`Sha256Source`를 추가해 실제 `.exe` 설치 자산이 첨부되지 않았을 때 허위 HTML 폴백 URL을 만들지 않도록 차단했습니다. (태그 생성 직후 CI 빌드 업로드 중일 때도 안내 메시지만 표시하고 업데이트 시작 버튼을 비활성화합니다.)
+  - UTF-8 BOM(`\uFEFF`)이 포함된 `.sha256` 사이드카 파싱을 보강하고, 릴리스 본문의 `SHA-256:` 해시 추출을 웹 UI(`index.tsx`)에도 동일 적용했습니다.
+- **사용자 업데이트 설정 영구 저장 & 건너뛰기/나중에 알림 (`UpdatePreferences`, `MainViewModel`, `index.tsx`)**:
+  - `%LocalAppData%\WinPurifyPro\update_preferences.json` (웹은 `localStorage`)에 **`앱 시작 시 자동 업데이트 확인`(`AutoCheckOnStartup`)**, **`업데이트 완료 후 자동 재실행`(`AutoRestartAfterUpdate`)**, **`건너뛴 버전`(`SkippedVersion`)**을 영구 저장합니다.
+  - 자동 업데이트 확인은 알림만 제공하며 사용자 승인 없이 절대 다운로드·설치하지 않습니다. 업데이트 모달에서 **건너뛰기** / **나중에** / **릴리스 페이지 열기** / **2단계 명시 확인(버전 전환·파일 크기·SHA-256 출처 요약 표시)**을 제공합니다.
+
+### 🛡️ 2. UI 스레드 안전성 · 활성 작업 보호 · Inno Setup 핸드오프 결함 수정
+- **`MainViewModel.Diagnostics.cs` & `MainViewModel.cs` / `MainViewModel.Handover.cs`**:
+  - 백그라운드 `CheckForUpdatesAsync(isManual: false)` 및 `DownloadAndApplyUpdateAsync()`의 모든 바인딩 속성 갱신을 `RunOnUiThread(...)`로 마샬링해 크로스 스레드 UI 예외 위험을 제거했습니다.
+  - 정화(`IsBusy`) 또는 클린 인수인계(`IsHandoverBusy`) 실행 중에는 자동 업데이트 팝업 인터럽트 및 셀프 업데이트 종료를 차단(`CanStartUpdate`, `IsBusyWarningForUpdate`)하고, UAC 관리자 권한 거부(`Win32Exception` 1223) 시 취소 상태로 안전 복구합니다.
+  - `MainWindow.xaml` 및 `index.tsx` 사이드바 업데이트 버튼에 신규 배포 감지 `NEW` 배지를 추가하고, 실시간 단계별 다운로드·검증 상태 문자열(`UpdateProgressStageText`)을 표시합니다.
+- **`installer.iss` 중복 실행 방지 & 핸들 해제 대기 강화**:
+  - 비무소음 `/SELFUPDATE=1 /AUTORUN=1` 실행 시 `[Run]` postinstall 항목과 `CurStepChanged(ssPostInstall)`(`--post-update`)이 동시에 `WinPurifyPro.exe`를 2번 실행하던 문제를 `ShouldShowPostInstallLaunch()` 체크 함수로 차단하고, 파일 핸들 해제 대기를 `2,200ms`로 확장했으며, `%TEMP%\WinPurifyPro_Updates\WinPurifyPro-v{ver}-SelfUpdate.log` 설치 로그를 남깁니다.
+
+### 📚 3. 문서 및 전 프로젝트 버전 동기화 (`v4.76.4`)
+- `docs/` 문서군, `README.md`, GitHub Actions 기본 태그 및 `node sync-version.js` 대상 전 바이너리·매니페스트를 `v4.76.4`로 일괄 동기화했습니다.
+
+---
+
 ## 📌 [v4.76.3] - 2026-12-10 (🛠️ `CommandResponseDto.FreedBytes` · `FirewallService` Task 반환 수정 & C# 전수 정합성 검증)
 
 ### 🐛 1. C# WPF `dotnet publish` 컴파일 오류 (`CS1061`, `CS4008`) 수정

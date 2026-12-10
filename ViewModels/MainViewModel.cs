@@ -456,6 +456,36 @@ namespace WinPurifyPro.ViewModels
             set { if (_updateDownloadUrl != value) { _updateDownloadUrl = value; OnPropertyChanged(); } }
         }
 
+        private string _updateReleaseUrl = GitHubUpdateService.GitHubReleasesUrl;
+        public string UpdateReleaseUrl
+        {
+            get => _updateReleaseUrl;
+            set { if (_updateReleaseUrl != value) { _updateReleaseUrl = value; OnPropertyChanged(); } }
+        }
+
+        private bool _hasUpdateInstallerAsset;
+        public bool HasUpdateInstallerAsset
+        {
+            get => _hasUpdateInstallerAsset;
+            set
+            {
+                if (_hasUpdateInstallerAsset != value)
+                {
+                    _hasUpdateInstallerAsset = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(CanStartUpdate));
+                    OnPropertyChanged(nameof(CanConfirmStartUpdate));
+                }
+            }
+        }
+
+        private string _updateAssetName = "WinPurifyPro-Setup.exe";
+        public string UpdateAssetName
+        {
+            get => _updateAssetName;
+            set { if (_updateAssetName != value) { _updateAssetName = value; OnPropertyChanged(); } }
+        }
+
         private string _updateAssetSizeText = "확인 대기";
         public string UpdateAssetSizeText
         {
@@ -478,9 +508,26 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
+        private string _updateSha256Source = "";
+        public string UpdateSha256Source
+        {
+            get => _updateSha256Source;
+            set
+            {
+                if (_updateSha256Source != value)
+                {
+                    _updateSha256Source = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(UpdateSha256Preview));
+                }
+            }
+        }
+
         public string UpdateSha256Preview => string.IsNullOrWhiteSpace(UpdateExpectedSha256)
-            ? "HTTPS 출처 + Windows PE 서명 검증"
-            : $"SHA-256: {UpdateExpectedSha256[..Math.Min(16, UpdateExpectedSha256.Length)]}...";
+            ? "공식 .sha256 Fail-Closed 검증 대기"
+            : string.IsNullOrWhiteSpace(UpdateSha256Source)
+                ? $"SHA-256: {UpdateExpectedSha256[..Math.Min(16, UpdateExpectedSha256.Length)]}..."
+                : $"SHA-256 ({UpdateSha256Source}): {UpdateExpectedSha256[..Math.Min(12, UpdateExpectedSha256.Length)]}...";
 
         public string UpdateExecutionModeText => AppEnvironment.IsInstalled
             ? "무소음 덮어쓰기 셀프 업데이트 (설정 보존)"
@@ -502,11 +549,59 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
+        private bool _autoCheckUpdatesOnStartup = true;
+        public bool AutoCheckUpdatesOnStartup
+        {
+            get => _autoCheckUpdatesOnStartup;
+            set
+            {
+                if (_autoCheckUpdatesOnStartup != value)
+                {
+                    _autoCheckUpdatesOnStartup = value;
+                    OnPropertyChanged();
+                    SaveUpdatePreferences();
+                    AddLog(value
+                        ? "[업데이트 설정] 앱 시작 시 GitHub 최신 버전 자동 확인이 활성화되었습니다."
+                        : "[업데이트 설정] 앱 시작 시 자동 업데이트 확인이 비활성화되었습니다. (수동 확인 가능)");
+                }
+            }
+        }
+
+        private string _skippedUpdateVersion = "";
+        public string SkippedUpdateVersion
+        {
+            get => _skippedUpdateVersion;
+            set
+            {
+                string normalized = (value ?? string.Empty).Trim();
+                if (!string.Equals(_skippedUpdateVersion, normalized, StringComparison.Ordinal))
+                {
+                    _skippedUpdateVersion = normalized;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsCurrentReleaseSkipped));
+                    SaveUpdatePreferences();
+                }
+            }
+        }
+
+        private string _dismissedUpdateVersionThisSession = "";
+        public bool IsCurrentReleaseSkipped =>
+            !string.IsNullOrWhiteSpace(SkippedUpdateVersion) &&
+            string.Equals(SkippedUpdateVersion, LatestReleaseVersion, StringComparison.OrdinalIgnoreCase);
+
         private bool _autoRestartAfterUpdate = true;
         public bool AutoRestartAfterUpdate
         {
             get => _autoRestartAfterUpdate;
-            set { if (_autoRestartAfterUpdate != value) { _autoRestartAfterUpdate = value; OnPropertyChanged(); } }
+            set
+            {
+                if (_autoRestartAfterUpdate != value)
+                {
+                    _autoRestartAfterUpdate = value;
+                    OnPropertyChanged();
+                    SaveUpdatePreferences();
+                }
+            }
         }
 
         private bool _isDownloadingUpdate;
@@ -520,6 +615,7 @@ namespace WinPurifyPro.ViewModels
                     _isDownloadingUpdate = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(CanStartUpdate));
+                    OnPropertyChanged(nameof(CanConfirmStartUpdate));
                     OnPropertyChanged(nameof(CanCheckUpdate));
                     OnPropertyChanged(nameof(ShowUpdateConfirmPanel));
                     OnPropertyChanged(nameof(ShowUpdateActionButtons));
@@ -527,7 +623,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        public bool CanStartUpdate => IsUpdateAvailable && !IsDownloadingUpdate && !IsCheckingUpdate;
+        public bool IsBusyWarningForUpdate => (IsBusy || IsHandoverBusy) && IsUpdateAvailable;
+        public bool CanStartUpdate => IsUpdateAvailable && HasUpdateInstallerAsset && !IsDownloadingUpdate && !IsCheckingUpdate && !IsBusy && !IsHandoverBusy;
+        public bool CanConfirmStartUpdate => IsUpdateAvailable && HasUpdateInstallerAsset && !IsDownloadingUpdate && !IsBusy && !IsHandoverBusy;
         public bool CanCheckUpdate => !IsCheckingUpdate && !IsDownloadingUpdate;
         public bool ShowUpdateConfirmPanel => IsUpdateConfirmPending && !IsDownloadingUpdate;
         public bool ShowUpdateActionButtons => !IsUpdateConfirmPending && !IsDownloadingUpdate;
@@ -537,6 +635,13 @@ namespace WinPurifyPro.ViewModels
         {
             get => _updateDownloadProgress;
             set { if (_updateDownloadProgress != value) { _updateDownloadProgress = value; OnPropertyChanged(); } }
+        }
+
+        private string _updateProgressStageText = "셀프 업데이트 패키지 다운로드 및 무결성 검증 중...";
+        public string UpdateProgressStageText
+        {
+            get => _updateProgressStageText;
+            set { if (_updateProgressStageText != value) { _updateProgressStageText = value; OnPropertyChanged(); } }
         }
 
         private string _updateStatusText = "GitHub Releases 최신 버전 확인 대기 중";
@@ -554,6 +659,9 @@ namespace WinPurifyPro.ViewModels
         public ICommand OpenUpdateModalCommand { get; }
         public ICommand CloseUpdateModalCommand { get; }
         public ICommand OpenGitHubRepoCommand { get; }
+        public ICommand OpenReleasesPageCommand { get; }
+        public ICommand SkipThisUpdateVersionCommand { get; }
+        public ICommand RemindLaterUpdateCommand { get; }
 
         // File Logging & Auto-Save Management (작업 log 기록 및 컴퓨터 자동 저장)
         private bool _autoSaveLogs = true;
@@ -902,7 +1010,17 @@ namespace WinPurifyPro.ViewModels
         public bool IsBusy
         {
             get => _isBusy;
-            set { if (_isBusy != value) { _isBusy = value; OnPropertyChanged(); } }
+            set
+            {
+                if (_isBusy != value)
+                {
+                    _isBusy = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(CanStartUpdate));
+                    OnPropertyChanged(nameof(CanConfirmStartUpdate));
+                    OnPropertyChanged(nameof(IsBusyWarningForUpdate));
+                }
+            }
         }
 
         private string _statusText = "준비 완료 (Ready)";
@@ -1177,12 +1295,18 @@ namespace WinPurifyPro.ViewModels
                 AutoSaveLogs = !AutoSaveLogs;
             });
 
+            // Load persisted auto-update user preferences before constructing commands/startup timer
+            var updatePrefs = GitHubUpdateService.LoadUpdatePreferences();
+            _autoCheckUpdatesOnStartup = updatePrefs.AutoCheckOnStartup;
+            _autoRestartAfterUpdate = updatePrefs.AutoRestartAfterUpdate;
+            _skippedUpdateVersion = updatePrefs.SkippedVersion ?? "";
+
             // GitHub Releases Live Auto-Update Command Bindings
             OpenUpdateModalCommand = new RelayCommand(_ =>
             {
                 IsUpdateConfirmPending = false;
                 IsUpdateModalOpen = true;
-                _ = CheckForUpdatesAsync();
+                _ = CheckForUpdatesAsync(isManual: true);
             });
             CloseUpdateModalCommand = new RelayCommand(_ =>
             {
@@ -1190,10 +1314,14 @@ namespace WinPurifyPro.ViewModels
                 {
                     CancelUpdateDownload();
                 }
+                if (IsUpdateAvailable && !string.IsNullOrWhiteSpace(LatestReleaseVersion))
+                {
+                    _dismissedUpdateVersionThisSession = LatestReleaseVersion;
+                }
                 IsUpdateConfirmPending = false;
                 IsUpdateModalOpen = false;
             });
-            CheckUpdateCommand = new RelayCommand(async _ => await CheckForUpdatesAsync(), _ => CanCheckUpdate);
+            CheckUpdateCommand = new RelayCommand(async _ => await CheckForUpdatesAsync(isManual: true), _ => CanCheckUpdate);
             InstallUpdateCommand = new RelayCommand(_ =>
             {
                 if (!CanStartUpdate) return;
@@ -1202,15 +1330,15 @@ namespace WinPurifyPro.ViewModels
             }, _ => CanStartUpdate);
             ConfirmInstallUpdateCommand = new RelayCommand(async _ =>
             {
-                if (!IsUpdateAvailable || IsDownloadingUpdate) return;
+                if (!CanConfirmStartUpdate) return;
                 IsUpdateConfirmPending = false;
                 await DownloadAndApplyUpdateAsync();
-            }, _ => IsUpdateAvailable && !IsDownloadingUpdate);
+            }, _ => CanConfirmStartUpdate);
             CancelUpdateConfirmCommand = new RelayCommand(_ =>
             {
                 IsUpdateConfirmPending = false;
                 UpdateStatusText = IsUpdateAvailable
-                    ? $"새로운 버전(v{LatestReleaseVersion})이 발견되었습니다! (업데이트 대기 중)"
+                    ? $"새로운 버전(v{LatestReleaseVersion})이 발견되었습니다! 내용을 확인한 뒤 진행하세요."
                     : "GitHub Releases 최신 버전 확인 대기 중";
             });
             CancelUpdateDownloadCommand = new RelayCommand(_ => CancelUpdateDownload(), _ => IsDownloadingUpdate);
@@ -1226,6 +1354,44 @@ namespace WinPurifyPro.ViewModels
                 }
                 catch { }
             });
+            OpenReleasesPageCommand = new RelayCommand(_ =>
+            {
+                try
+                {
+                    string target = GitHubUpdateService.IsAllowedGitHubHttpsUri(UpdateReleaseUrl, out var validated) && validated != null
+                        ? validated.AbsoluteUri
+                        : GitHubUpdateService.GitHubReleasesUrl;
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = target,
+                        UseShellExecute = true
+                    });
+                }
+                catch { }
+            });
+            SkipThisUpdateVersionCommand = new RelayCommand(_ =>
+            {
+                if (string.IsNullOrWhiteSpace(LatestReleaseVersion)) return;
+                SkippedUpdateVersion = LatestReleaseVersion;
+                _dismissedUpdateVersionThisSession = LatestReleaseVersion;
+                IsUpdateConfirmPending = false;
+                IsUpdateModalOpen = false;
+                UpdateStatusText = $"v{LatestReleaseVersion} 업데이트 자동 알림을 건너뛰도록 설정했습니다. (수동 확인 가능)";
+                AddLog($"[업데이트 건너뛰기] 사용자가 v{LatestReleaseVersion} 자동 업데이트 알림을 건너뛰었습니다.");
+            }, _ => IsUpdateAvailable && !IsDownloadingUpdate);
+            RemindLaterUpdateCommand = new RelayCommand(_ =>
+            {
+                if (!string.IsNullOrWhiteSpace(LatestReleaseVersion))
+                {
+                    _dismissedUpdateVersionThisSession = LatestReleaseVersion;
+                }
+                IsUpdateConfirmPending = false;
+                IsUpdateModalOpen = false;
+                UpdateStatusText = IsUpdateAvailable
+                    ? $"v{LatestReleaseVersion} 업데이트를 나중에 적용하도록 보류했습니다."
+                    : UpdateStatusText;
+                AddLog($"[업데이트 보류] 사용자가 v{LatestReleaseVersion} 셀프 업데이트를 나중에 적용하기로 선택했습니다.");
+            }, _ => !IsDownloadingUpdate);
 
             LoadTasks();
             InitializeHandoverWorkspace();
@@ -1238,6 +1404,8 @@ namespace WinPurifyPro.ViewModels
 
             if (AppEnvironment.IsPostUpdateLaunch)
             {
+                StatusText = $"🎉 셀프 업데이트 완료 — WinPurify Pro v{AppVersion} 최신 버전 적용됨";
+                UpdateStatusText = $"🎉 WinPurify Pro v{AppVersion} 셀프 업데이트가 성공적으로 완료되어 재실행되었습니다.";
                 AddLog($"[셀프 업데이트 완료] WinPurify Pro v{AppVersion} 업데이트가 성공적으로 적용되어 자동 재실행되었습니다.");
                 RunOnUiThread(() =>
                 {
@@ -1252,12 +1420,19 @@ namespace WinPurifyPro.ViewModels
                 }, asyncDispatch: true);
             }
 
-            // 앱 기동 2.5초 후 백그라운드 최신 업데이트 자동 감지 -> 업데이트 발견 시 알림 팝업창 자동 실행
-            _ = Task.Run(async () =>
+            // 앱 기동 2.5초 후 백그라운드 최신 업데이트 자동 감지 -> 사용자 설정에 따라 알림 팝업 표시 (자동 설치 금지, 확인 후 적용)
+            if (AutoCheckUpdatesOnStartup)
             {
-                await Task.Delay(2500);
-                await CheckForUpdatesAsync(isManual: false);
-            });
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(2500);
+                    await CheckForUpdatesAsync(isManual: false);
+                });
+            }
+            else
+            {
+                AddLog("[백그라운드 업데이트 감지] 사용자 설정에 따라 앱 시작 시 자동 업데이트 확인을 건너뛰었습니다.");
+            }
         }
 
         public void AddLog(string msg)

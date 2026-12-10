@@ -58,6 +58,9 @@ namespace WinPurifyPro.ViewModels
                     OnPropertyChanged(nameof(IsHandoverScanning));
                     OnPropertyChanged(nameof(IsHandoverPurging));
                     OnPropertyChanged(nameof(IsHandoverBusy));
+                    OnPropertyChanged(nameof(CanStartUpdate));
+                    OnPropertyChanged(nameof(CanConfirmStartUpdate));
+                    OnPropertyChanged(nameof(IsBusyWarningForUpdate));
                 }
             }
         }

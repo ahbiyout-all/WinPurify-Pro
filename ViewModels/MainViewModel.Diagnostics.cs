@@ -700,6 +700,16 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
+        private void SaveUpdatePreferences()
+        {
+            GitHubUpdateService.SaveUpdatePreferences(new UpdatePreferences
+            {
+                AutoCheckOnStartup = AutoCheckUpdatesOnStartup,
+                AutoRestartAfterUpdate = AutoRestartAfterUpdate,
+                SkippedVersion = SkippedUpdateVersion
+            });
+        }
+
         private System.Threading.CancellationTokenSource? _updateCts;
 
         public void CancelUpdateDownload()
@@ -707,84 +717,169 @@ namespace WinPurifyPro.ViewModels
             try
             {
                 _updateCts?.Cancel();
-                UpdateStatusText = "업데이트 다운로드 취소를 요청하는 중...";
+                RunOnUiThread(() =>
+                {
+                    UpdateProgressStageText = "업데이트 다운로드 취소를 요청하는 중...";
+                    UpdateStatusText = "업데이트 다운로드 취소를 요청하는 중...";
+                }, asyncDispatch: true);
             }
             catch { }
         }
 
         public async Task CheckForUpdatesAsync(bool isManual = true)
         {
+            if (!isManual && !AutoCheckUpdatesOnStartup) return;
             if (IsCheckingUpdate || IsDownloadingUpdate) return;
-            IsCheckingUpdate = true;
-            IsUpdateConfirmPending = false;
-            UpdateStatusText = "GitHub Releases API를 통해 최신 버전을 확인하는 중...";
 
-            try
+            if (isManual)
             {
+                _dismissedUpdateVersionThisSession = "";
+            }
+
+            RunOnUiThread(() =>
+            {
+                IsCheckingUpdate = true;
+                IsUpdateConfirmPending = false;
+                UpdateStatusText = "GitHub Releases API를 통해 최신 버전을 확인하는 중...";
                 if (isManual)
                 {
                     IsUpdateModalOpen = true;
-                    AddLog("[자동 업데이트] GitHub API (AhBiYout-all/WinPurifyPro) 최신 릴리스 검사 시작...");
                 }
-                else
-                {
-                    AddLog("[백그라운드 업데이트 감지] GitHub API 최신 릴리스 자동 확인 중...");
-                }
+            });
 
+            if (isManual)
+            {
+                AddLog("[자동 업데이트] GitHub API (AhBiYout-all/WinPurifyPro) 최신 릴리스 검사 시작...");
+            }
+            else
+            {
+                AddLog("[백그라운드 업데이트 감지] GitHub API 최신 릴리스 자동 확인 중...");
+            }
+
+            try
+            {
                 var res = await GitHubUpdateService.Instance.CheckForUpdatesAsync();
 
-                if (!res.Success)
+                RunOnUiThread(() =>
                 {
-                    UpdateStatusText = res.ErrorMessage;
-                    if (isManual) AddLog($"[자동 업데이트 오류] {res.ErrorMessage}");
-                    return;
-                }
+                    if (!res.Success)
+                    {
+                        UpdateStatusText = res.ErrorMessage;
+                        if (isManual) AddLog($"[자동 업데이트 오류] {res.ErrorMessage}");
+                        return;
+                    }
 
-                LatestReleaseVersion = res.LatestVersion;
-                ReleaseTitle = res.ReleaseTitle;
-                ReleaseNotes = res.ReleaseNotes;
-                UpdateDownloadUrl = res.DownloadUrl;
-                UpdateAssetSizeText = res.AssetSizeBytes > 0
-                    ? GitHubUpdateService.FormatMegabytes(res.AssetSizeBytes)
-                    : "자동 계산";
-                UpdateExpectedSha256 = res.ExpectedSha256;
-                IsUpdateAvailable = res.IsUpdateAvailable;
+                    LatestReleaseVersion = res.LatestVersion;
+                    ReleaseTitle = res.ReleaseTitle;
+                    ReleaseNotes = res.ReleaseNotes;
+                    UpdateReleaseUrl = string.IsNullOrWhiteSpace(res.ReleaseUrl)
+                        ? GitHubUpdateService.GitHubReleasesUrl
+                        : res.ReleaseUrl;
+                    UpdateDownloadUrl = res.DownloadUrl;
+                    HasUpdateInstallerAsset = res.HasInstallerAsset;
+                    UpdateAssetName = string.IsNullOrWhiteSpace(res.AssetName) ? "WinPurifyPro-Setup.exe" : res.AssetName;
+                    UpdateAssetSizeText = res.AssetSizeBytes > 0
+                        ? GitHubUpdateService.FormatMegabytes(res.AssetSizeBytes)
+                        : (res.HasInstallerAsset ? "크기 확인 중" : "미첨부");
+                    UpdateExpectedSha256 = res.ExpectedSha256;
+                    UpdateSha256Source = res.Sha256Source;
+                    IsUpdateAvailable = res.IsUpdateAvailable;
 
-                if (res.IsUpdateAvailable)
-                {
-                    UpdateStatusText = $"새로운 버전(v{res.LatestVersion})이 발견되었습니다! 아래 [⚡ 셀프 업데이트 진행]에서 확인 후 적용할 수 있습니다.";
-                    AddLog($"[업데이트 발견] 현재: v{res.CurrentVersion} -> 최신: v{res.LatestVersion} ({UpdateAssetSizeText}).");
-                    RunOnUiThread(() => IsUpdateModalOpen = true);
-                    SystemTrayService.Instance.ShowTrayNotification(
-                        "🚀 WinPurify Pro 새 버전 출시",
-                        $"새로운 버전 v{res.LatestVersion}이 출시되었습니다. 업데이트 창에서 확인 후 적용하세요.",
-                        TrayNotificationType.Info);
-                }
-                else
-                {
-                    UpdateStatusText = $"현재 최신 버전(v{res.CurrentVersion})을 사용하고 있습니다.";
-                    if (isManual) AddLog($"[업데이트 점검] 현재 최신 버전(v{res.CurrentVersion}) 사용 중.");
-                }
+                    if (res.IsUpdateAvailable)
+                    {
+                        bool isSkipped = !string.IsNullOrWhiteSpace(SkippedUpdateVersion) &&
+                                         string.Equals(SkippedUpdateVersion, res.LatestVersion, StringComparison.OrdinalIgnoreCase);
+                        bool isSessionDismissed = string.Equals(_dismissedUpdateVersionThisSession, res.LatestVersion, StringComparison.OrdinalIgnoreCase);
+
+                        if (!res.HasInstallerAsset)
+                        {
+                            UpdateStatusText = $"새 버전(v{res.LatestVersion})이 릴리스되었으나 설치 패키지(.exe)가 아직 업로드 중입니다. 잠시 후 다시 확인하거나 릴리스 페이지를 확인하세요.";
+                            AddLog($"[업데이트 감지] 최신 태그 v{res.LatestVersion} 확인됨 (설치 파일 업로드 대기 중).");
+                            if (isManual)
+                            {
+                                IsUpdateModalOpen = true;
+                            }
+                            return;
+                        }
+
+                        if (!isManual && (isSkipped || isSessionDismissed))
+                        {
+                            UpdateStatusText = isSkipped
+                                ? $"새로운 버전(v{res.LatestVersion})이 있습니다. (현재 사용자가 알림 건너뛰기를 설정함)"
+                                : $"새로운 버전(v{res.LatestVersion})이 확인되었습니다.";
+                            AddLog($"[백그라운드 업데이트 감지] v{res.LatestVersion} 감지됨 ({(isSkipped ? "건너뛴 버전" : "세션 보류됨")} — 자동 팝업 생략).");
+                            return;
+                        }
+
+                        if (IsBusy || IsHandoverBusy)
+                        {
+                            UpdateStatusText = $"새로운 버전(v{res.LatestVersion})이 확인되었으나 현재 정화/인수인계 작업이 진행 중입니다. 작업 완료 후 승인하여 적용하세요.";
+                            AddLog($"[업데이트 발견] 현재 v{res.CurrentVersion} -> 최신 v{res.LatestVersion} ({UpdateAssetSizeText}). 활성 작업 완료 대기 중.");
+                            SystemTrayService.Instance.ShowTrayNotification(
+                                "🚀 WinPurify Pro 새 버전 출시",
+                                $"새 버전 v{res.LatestVersion}이 준비되었습니다. 현재 작업 완료 후 업데이트 창에서 확인하세요.",
+                                TrayNotificationType.Info);
+                            return;
+                        }
+
+                        UpdateStatusText = $"새로운 버전(v{res.LatestVersion})이 발견되었습니다! 변경 사항을 확인한 뒤 [⚡ 셀프 업데이트 진행...]에서 승인하세요.";
+                        AddLog($"[업데이트 발견] 현재: v{res.CurrentVersion} -> 최신: v{res.LatestVersion} ({UpdateAssetSizeText}). 사용자 확인 대기 중.");
+                        if (!IsUpdateModalOpen)
+                        {
+                            IsUpdateModalOpen = true;
+                        }
+                        SystemTrayService.Instance.ShowTrayNotification(
+                            "🚀 WinPurify Pro 새 버전 출시",
+                            $"새로운 버전 v{res.LatestVersion}이 출시되었습니다. 업데이트 창에서 확인 후 적용하세요.",
+                            TrayNotificationType.Info);
+                    }
+                    else
+                    {
+                        UpdateStatusText = $"현재 최신 버전(v{res.CurrentVersion})을 사용하고 있습니다.";
+                        if (isManual) AddLog($"[업데이트 점검] 현재 최신 버전(v{res.CurrentVersion}) 사용 중.");
+                    }
+                });
             }
             catch (Exception ex)
             {
-                UpdateStatusText = $"업데이트 확인 오류: {ex.Message}";
+                RunOnUiThread(() =>
+                {
+                    UpdateStatusText = $"업데이트 확인 오류: {ex.Message}";
+                });
                 if (isManual) AddLog($"[자동 업데이트 예외] {ex.Message}");
             }
             finally
             {
-                IsCheckingUpdate = false;
-                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                RunOnUiThread(() =>
+                {
+                    IsCheckingUpdate = false;
+                    System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                });
             }
         }
 
         public async Task DownloadAndApplyUpdateAsync()
         {
-            if (IsDownloadingUpdate || string.IsNullOrEmpty(UpdateDownloadUrl)) return;
-            IsUpdateConfirmPending = false;
-            IsDownloadingUpdate = true;
-            UpdateDownloadProgress = 0;
-            UpdateStatusText = $"사용자 확인 완료 · v{LatestReleaseVersion} 설치 패키지 내려받기 준비 중...";
+            if (IsDownloadingUpdate || !HasUpdateInstallerAsset || string.IsNullOrEmpty(UpdateDownloadUrl)) return;
+
+            if (IsBusy || IsHandoverBusy)
+            {
+                RunOnUiThread(() =>
+                {
+                    UpdateStatusText = "진행 중인 정화 또는 인수인계 작업이 완료된 후 셀프 업데이트를 시작해 주세요.";
+                });
+                AddLog("[셀프 업데이트 보류] 현재 정화/인수인계 작업이 진행 중이어서 업데이트 종료를 보류했습니다.");
+                return;
+            }
+
+            RunOnUiThread(() =>
+            {
+                IsUpdateConfirmPending = false;
+                IsDownloadingUpdate = true;
+                UpdateDownloadProgress = 0;
+                UpdateProgressStageText = $"v{LatestReleaseVersion} 공식 GitHub 설치 패키지 연결 중...";
+                UpdateStatusText = $"사용자 확인 완료 · v{LatestReleaseVersion} 설치 패키지 내려받기 준비 중...";
+            });
             AddLog($"[셀프 업데이트 승인] v{LatestReleaseVersion} 다운로드 시작: {UpdateDownloadUrl}");
 
             _updateCts?.Dispose();
@@ -795,14 +890,11 @@ namespace WinPurifyPro.ViewModels
                 var progress = new Progress<UpdateDownloadProgress>(p =>
                 {
                     UpdateDownloadProgress = p.Percent;
-                    if (!string.IsNullOrWhiteSpace(p.StatusMessage))
-                    {
-                        UpdateStatusText = p.StatusMessage;
-                    }
-                    else
-                    {
-                        UpdateStatusText = $"다운로드 진행 중... ({p.Percent}%)";
-                    }
+                    string stageMsg = !string.IsNullOrWhiteSpace(p.StatusMessage)
+                        ? p.StatusMessage
+                        : $"다운로드 진행 중... ({p.Percent}%)";
+                    UpdateProgressStageText = stageMsg;
+                    UpdateStatusText = stageMsg;
                 });
 
                 var result = await GitHubUpdateService.Instance.DownloadAndApplySelfUpdateAsync(
@@ -814,36 +906,49 @@ namespace WinPurifyPro.ViewModels
                     _updateCts.Token,
                     () => { try { SystemTrayService.Instance.Dispose(); } catch { } });
 
-                if (result.Canceled)
+                RunOnUiThread(() =>
                 {
-                    UpdateStatusText = result.Message;
-                    UpdateDownloadProgress = 0;
-                    AddLog("[셀프 업데이트 취소] 사용자가 다운로드를 중단했습니다.");
-                }
-                else if (!result.Success)
-                {
-                    UpdateStatusText = string.IsNullOrWhiteSpace(result.Message)
-                        ? "업데이트 다운로드 또는 설치 관리자 실행 실패."
-                        : result.Message;
-                    AddLog($"[셀프 업데이트 오류] {UpdateStatusText}");
-                }
-                else
-                {
-                    UpdateStatusText = result.Message;
-                    AddLog($"[셀프 업데이트 적용] {result.Message} (SHA-256: {result.Sha256Hex})");
-                }
+                    if (result.Canceled)
+                    {
+                        UpdateStatusText = result.Message;
+                        UpdateProgressStageText = result.Message;
+                        UpdateDownloadProgress = 0;
+                        AddLog($"[셀프 업데이트 보류/취소] {result.Message}");
+                    }
+                    else if (!result.Success)
+                    {
+                        UpdateStatusText = string.IsNullOrWhiteSpace(result.Message)
+                            ? "업데이트 다운로드 또는 설치 관리자 실행 실패."
+                            : result.Message;
+                        UpdateProgressStageText = UpdateStatusText;
+                        AddLog($"[셀프 업데이트 오류] {UpdateStatusText}");
+                    }
+                    else
+                    {
+                        UpdateStatusText = result.Message;
+                        UpdateProgressStageText = result.Message;
+                        AddLog($"[셀프 업데이트 적용] {result.Message} (SHA-256: {result.Sha256Hex})");
+                    }
+                });
             }
             catch (Exception ex)
             {
-                UpdateStatusText = $"업데이트 설치 중 오류 발생: {ex.Message}";
+                RunOnUiThread(() =>
+                {
+                    UpdateStatusText = $"업데이트 설치 중 오류 발생: {ex.Message}";
+                    UpdateProgressStageText = UpdateStatusText;
+                });
                 AddLog($"[자동 업데이트 예외] {ex.Message}");
             }
             finally
             {
                 _updateCts?.Dispose();
                 _updateCts = null;
-                IsDownloadingUpdate = false;
-                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                RunOnUiThread(() =>
+                {
+                    IsDownloadingUpdate = false;
+                    System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                });
             }
         }
     }

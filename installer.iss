@@ -5,7 +5,7 @@
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.76.3"
+#define MyAppVersion "4.76.4"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppGitHub "https://github.com/AhBiYout-all"
@@ -154,7 +154,7 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{
 ; =====================================================================
 ; [3] 메인 클라이언트 애플리케이션 실행
 ; =====================================================================
-Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Verb: "runas"; Flags: nowait postinstall skipifsilent shellexec
+Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Verb: "runas"; Flags: nowait postinstall skipifsilent shellexec; Check: ShouldShowPostInstallLaunch
 
 [UninstallRun]
 ; =====================================================================
@@ -397,6 +397,15 @@ begin
   end;
 end;
 
+function ShouldShowPostInstallLaunch(): Boolean;
+var
+  IsSelfUpdate, IsAutoRun: Boolean;
+begin
+  IsSelfUpdate := (ExpandConstant('{param:selfupdate|0}') = '1') or (ExpandConstant('{param:selfupdate|false}') = 'true');
+  IsAutoRun := (ExpandConstant('{param:autorun|0}') = '1') or (ExpandConstant('{param:autorun|false}') = 'true');
+  Result := not (IsSelfUpdate and IsAutoRun);
+end;
+
 // Setup Initialization event
 function InitializeSetup(): Boolean;
 begin
@@ -408,7 +417,7 @@ begin
   // 셀프 업데이트 실행 직후 기존 앱 프로세스/DLL 핸들 해제 대기
   if (ExpandConstant('{param:selfupdate|0}') = '1') or (ExpandConstant('{param:selfupdate|false}') = 'true') then
   begin
-    Sleep(1500);
+    Sleep(2200);
   end;
 
   if DetectExistingInstallation(G_ExistingAppPath, G_ExistingVersion, G_ExistingUninstaller) then

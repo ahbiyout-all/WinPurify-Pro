@@ -1381,7 +1381,33 @@ const App: React.FC = () => {
   const [showUpdateModal, setShowUpdateModal] = useState<boolean>(false);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
   const [isUpdateConfirmOpen, setIsUpdateConfirmOpen] = useState<boolean>(false);
-  const [autoRestartAfterUpdate, setAutoRestartAfterUpdate] = useState<boolean>(true);
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('winpurify_auto_check_updates');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [autoRestartAfterUpdate, setAutoRestartAfterUpdate] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('winpurify_auto_restart_after_update');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [skippedUpdateVersion, setSkippedUpdateVersion] = useState<string>(() => {
+    try {
+      return (localStorage.getItem('winpurify_skipped_update_version') || '').trim();
+    } catch {
+      return '';
+    }
+  });
+  const dismissedUpdateVersionRef = useRef<string>('');
+  const autoCheckUpdatesRef = useRef<boolean>(autoCheckUpdates);
+  const skippedUpdateVersionRef = useRef<string>(skippedUpdateVersion);
+  const isBusyForUpdateRef = useRef<boolean>(false);
   const [isDownloadingUpdate, setIsDownloadingUpdate] = useState<boolean>(false);
   const [selfUpdateProgress, setSelfUpdateProgress] = useState<{
     stage: string;
@@ -1396,8 +1422,10 @@ const App: React.FC = () => {
     releaseNotes: string;
     releaseUrl: string;
     downloadUrl: string;
+    assetName: string;
     assetSizeBytes: number;
     expectedSha256: string;
+    sha256Source: string;
     hasInstallerAsset: boolean;
     publishedAt: string;
     status: string;
@@ -1407,13 +1435,43 @@ const App: React.FC = () => {
     releaseTitle: `WinPurify Pro v${APP_VERSION}`,
     releaseNotes: '',
     releaseUrl: 'https://github.com/AhBiYout-all/WinPurifyPro/releases',
-    downloadUrl: 'https://github.com/AhBiYout-all/WinPurifyPro/releases/latest',
+    downloadUrl: '',
+    assetName: 'WinPurifyPro-Setup.exe',
     assetSizeBytes: 0,
     expectedSha256: '',
+    sha256Source: '',
     hasInstallerAsset: false,
     publishedAt: '',
     status: '확인 대기 중'
   });
+
+  useEffect(() => {
+    autoCheckUpdatesRef.current = autoCheckUpdates;
+    try {
+      localStorage.setItem('winpurify_auto_check_updates', String(autoCheckUpdates));
+    } catch { }
+  }, [autoCheckUpdates]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('winpurify_auto_restart_after_update', String(autoRestartAfterUpdate));
+    } catch { }
+  }, [autoRestartAfterUpdate]);
+
+  useEffect(() => {
+    skippedUpdateVersionRef.current = skippedUpdateVersion;
+    try {
+      localStorage.setItem('winpurify_skipped_update_version', skippedUpdateVersion);
+    } catch { }
+  }, [skippedUpdateVersion]);
+
+  useEffect(() => {
+    isBusyForUpdateRef.current =
+      isProcessing ||
+      isScanningActive ||
+      handoverPhase === 'scanning' ||
+      handoverPhase === 'purging';
+  }, [isProcessing, isScanningActive, handoverPhase]);
 
   const isAllowedGitHubDownloadUrl = (rawUrl: string): boolean => {
     try {
@@ -1432,8 +1490,9 @@ const App: React.FC = () => {
   };
 
   const compareSemVer = (a: string, b: string): number => {
-    const pa = a.split('.').map(n => parseInt(n, 10) || 0);
-    const pb = b.split('.').map(n => parseInt(n, 10) || 0);
+    const clean = (v: string) => v.replace(/^v/i, '').split(/[-+]/)[0];
+    const pa = clean(a).split('.').map(n => parseInt(n, 10) || 0);
+    const pb = clean(b).split('.').map(n => parseInt(n, 10) || 0);
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
       const va = pa[i] || 0;
       const vb = pb[i] || 0;
@@ -1444,7 +1503,9 @@ const App: React.FC = () => {
   };
 
   const handleCheckGitHubUpdates = async (isManual = true) => {
+    if (!isManual && !autoCheckUpdatesRef.current) return;
     if (isManual) {
+      dismissedUpdateVersionRef.current = '';
       setIsUpdateConfirmOpen(false);
       setShowUpdateModal(true);
     }
@@ -1460,48 +1521,86 @@ const App: React.FC = () => {
         const data = await res.json();
         const tag = (data.tag_name || '').replace(/^v/i, '').trim();
         const isNewer = compareSemVer(tag, APP_VERSION) > 0;
-        let dlUrl = data.html_url || 'https://github.com/AhBiYout-all/WinPurifyPro/releases/latest';
+        const releaseUrl = data.html_url || 'https://github.com/AhBiYout-all/WinPurifyPro/releases';
+        let dlUrl = '';
+        let assetName = 'WinPurifyPro-Setup.exe';
         let assetSizeBytes = 0;
         let expectedSha256 = '';
+        let sha256Source = '';
         let hasInstallerAsset = false;
         if (data.assets && Array.isArray(data.assets) && data.assets.length > 0) {
           const exeAsset =
             data.assets.find((a: any) => a.name?.toLowerCase() === 'winpurifypro-setup.exe') ||
-            data.assets.find((a: any) => a.name?.endsWith('.exe'));
+            data.assets.find((a: any) => a.name?.toLowerCase().includes('setup') && a.name?.toLowerCase().endsWith('.exe')) ||
+            data.assets.find((a: any) => a.name?.toLowerCase().endsWith('.exe'));
           if (exeAsset && exeAsset.browser_download_url) {
             dlUrl = exeAsset.browser_download_url;
+            assetName = exeAsset.name || 'WinPurifyPro-Setup.exe';
             assetSizeBytes = Number(exeAsset.size || 0);
-            hasInstallerAsset = true;
+            hasInstallerAsset = isAllowedGitHubDownloadUrl(dlUrl);
             if (typeof exeAsset.digest === 'string' && exeAsset.digest.toLowerCase().startsWith('sha256:')) {
-              expectedSha256 = exeAsset.digest.slice(7).trim().toLowerCase();
+              const hex = exeAsset.digest.slice(7).trim().toLowerCase();
+              if (/^[0-9a-f]{64}$/.test(hex)) {
+                expectedSha256 = hex;
+                sha256Source = 'GitHub Release Digest';
+              }
             }
           }
         }
+
+        const releaseBody = data.body || '';
+        if (!expectedSha256 && releaseBody) {
+          const match = releaseBody.match(/SHA-?256[^0-9a-fA-F]{0,20}([0-9a-fA-F]{64})/i);
+          if (match) {
+            expectedSha256 = match[1].toLowerCase();
+            sha256Source = 'Release Notes';
+          }
+        }
+
+        const isSkipped =
+          Boolean(skippedUpdateVersionRef.current) &&
+          skippedUpdateVersionRef.current.toLowerCase() === (tag || '').toLowerCase();
+        const isSessionDismissed =
+          dismissedUpdateVersionRef.current.toLowerCase() === (tag || '').toLowerCase();
+
+        const statusMsg = isNewer
+          ? !hasInstallerAsset
+            ? `새로운 버전 v${tag} 릴리스가 감지되었으나 설치 파일(.exe)이 아직 업로드 중입니다. 잠시 후 다시 확인하세요.`
+            : !isManual && isSkipped
+            ? `새로운 버전 v${tag}이 확인되었으나 사용자가 알림 건너뛰기를 설정했습니다.`
+            : isBusyForUpdateRef.current
+            ? `새로운 버전 v${tag}이 확인되었습니다. 현재 진행 중인 작업 완료 후 승인하여 적용하세요.`
+            : `새로운 버전 v${tag}이 발견되었습니다! (현재 v${APP_VERSION}) 아래에서 확인 후 셀프 업데이트를 시작할 수 있습니다.`
+          : `현재 최신 버전 v${APP_VERSION}을 사용하고 있습니다.`;
 
         setUpdateInfo({
           latestVersion: tag || APP_VERSION,
           isNewer,
           releaseTitle: data.name || `WinPurify Pro v${tag}`,
-          releaseNotes: data.body || '릴리스 변경 내역이 등록되어 있습니다.',
-          releaseUrl: data.html_url || 'https://github.com/AhBiYout-all/WinPurifyPro/releases',
+          releaseNotes: releaseBody || '릴리스 변경 내역이 등록되어 있습니다.',
+          releaseUrl,
           downloadUrl: dlUrl,
+          assetName,
           assetSizeBytes,
           expectedSha256,
+          sha256Source,
           hasInstallerAsset,
           publishedAt: data.published_at ? new Date(data.published_at).toLocaleDateString('ko-KR') : '',
-          status: isNewer
-            ? hasInstallerAsset
-              ? `새로운 버전 v${tag}이 발견되었습니다! (현재 v${APP_VERSION}) 아래에서 확인 후 셀프 업데이트를 시작할 수 있습니다.`
-              : `새로운 버전 v${tag} 릴리스가 감지되었으나 설치 파일(.exe)이 아직 업로드 중입니다. 잠시 후 다시 확인하세요.`
-            : `현재 최신 버전 v${APP_VERSION}을 사용하고 있습니다.`
+          status: statusMsg
         });
 
-        if (isNewer) {
-          // 업데이트가 있으면 알림 팝업창 자동 실행!
-          setIsUpdateConfirmOpen(false);
-          setShowUpdateModal(true);
-          dispatchTrayNotification('🚀 새 버전 업데이트 발견!', `최신 버전 v${tag} 업데이트가 배포되었습니다. 확인 후 셀프 업데이트를 적용하세요.`, 'info');
-          addLog(`[자동 업데이트 감지] 최신 버전 v${tag} 배포가 확인되어 업데이트 알림 팝업창을 자동으로 실행했습니다.`);
+        if (isNewer && hasInstallerAsset) {
+          if (!isManual && (isSkipped || isSessionDismissed)) {
+            addLog(`[백그라운드 업데이트 감지] v${tag} 감지됨 (${isSkipped ? '건너뛴 버전' : '세션 보류됨'} — 자동 팝업 생략).`);
+          } else if (isBusyForUpdateRef.current) {
+            dispatchTrayNotification('🚀 새 버전 업데이트 발견!', `최신 버전 v${tag}이 준비되었습니다. 현재 작업 완료 후 업데이트 창에서 승인하세요.`, 'info');
+            addLog(`[자동 업데이트 감지] v${tag} 확인됨 (활성 작업 완료 대기 중).`);
+          } else {
+            setIsUpdateConfirmOpen(false);
+            setShowUpdateModal(true);
+            dispatchTrayNotification('🚀 새 버전 업데이트 발견!', `최신 버전 v${tag} 업데이트가 배포되었습니다. 확인 후 셀프 업데이트를 적용하세요.`, 'info');
+            addLog(`[자동 업데이트 감지] 최신 버전 v${tag} 배포가 확인되어 업데이트 알림 팝업창을 자동으로 실행했습니다.`);
+          }
         }
       } else {
         setUpdateInfo(prev => ({
@@ -1521,6 +1620,13 @@ const App: React.FC = () => {
 
   const handleConfirmSelfUpdate = async () => {
     if (isDownloadingUpdate) return;
+    if (isBusyForUpdateRef.current) {
+      setUpdateInfo(prev => ({
+        ...prev,
+        status: '진행 중인 정화 또는 인수인계 작업이 완료된 후 업데이트 다운로드를 시작해 주세요.'
+      }));
+      return;
+    }
     if (!updateInfo.hasInstallerAsset) {
       setUpdateInfo(prev => ({
         ...prev,
@@ -1539,7 +1645,7 @@ const App: React.FC = () => {
     // Web preview initiates direct verified GitHub installer download after user confirmation
     setUpdateInfo(prev => ({
       ...prev,
-      status: `사용자 확인 완료 · WinPurifyPro-Setup.exe (v${updateInfo.latestVersion}) 다운로드를 시작했습니다. 다운로드된 설치 파일을 실행하면 Fail-closed SHA-256 검증 및 덮어쓰기 업데이트가 적용됩니다.`
+      status: `사용자 확인 완료 · ${updateInfo.assetName} (v${updateInfo.latestVersion}) 다운로드를 시작했습니다. 다운로드된 설치 파일을 실행하면 PE/SHA-256 무결성 검증 후 덮어쓰기 업데이트가 적용됩니다.`
     }));
     addLog(`[업데이트 다운로드 승인] 웹 브라우저에서 v${updateInfo.latestVersion} 공식 설치 파일 다운로드 시작: ${targetUrl}`);
     const anchor = document.createElement('a');
@@ -1556,9 +1662,30 @@ const App: React.FC = () => {
     setUpdateInfo(prev => ({ ...prev, status: '사용자가 셀프 업데이트 다운로드를 취소했습니다.' }));
   };
 
+  const handleSkipUpdateVersion = () => {
+    if (!updateInfo.latestVersion) return;
+    setSkippedUpdateVersion(updateInfo.latestVersion);
+    dismissedUpdateVersionRef.current = updateInfo.latestVersion;
+    setIsUpdateConfirmOpen(false);
+    setShowUpdateModal(false);
+    addLog(`[업데이트 건너뛰기] 사용자가 v${updateInfo.latestVersion} 자동 업데이트 알림을 건너뛰도록 설정했습니다.`);
+  };
+
+  const handleRemindLaterUpdate = () => {
+    if (updateInfo.latestVersion) {
+      dismissedUpdateVersionRef.current = updateInfo.latestVersion;
+    }
+    setIsUpdateConfirmOpen(false);
+    setShowUpdateModal(false);
+    addLog(`[업데이트 보류] 사용자가 v${updateInfo.latestVersion} 업데이트를 나중에 적용하기로 선택했습니다.`);
+  };
+
   const handleCloseUpdateModal = () => {
     if (isDownloadingUpdate) {
       void handleCancelSelfUpdateDownload();
+    }
+    if (updateInfo.isNewer && updateInfo.latestVersion) {
+      dismissedUpdateVersionRef.current = updateInfo.latestVersion;
     }
     setIsUpdateConfirmOpen(false);
     setShowUpdateModal(false);
@@ -3462,10 +3589,17 @@ const App: React.FC = () => {
             <button
               type="button"
               onClick={() => handleCheckGitHubUpdates(true)}
-              className="w-full text-left px-2.5 py-1.5 rounded-md border border-slate-700/70 hover:bg-slate-800/60 text-xs font-medium flex items-center gap-2 cursor-pointer"
+              className="w-full text-left px-2.5 py-1.5 rounded-md border border-slate-700/70 hover:bg-slate-800/60 text-xs font-medium flex items-center justify-between gap-2 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-              <span>GitHub 실시간 업데이트</span>
+              <span className="flex items-center gap-2">
+                <Download className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span>GitHub 실시간 업데이트</span>
+              </span>
+              {updateInfo.isNewer && updateInfo.hasInstallerAsset && (
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 font-extrabold">
+                  NEW
+                </span>
+              )}
             </button>
             <button
               id="rollback-btn"
@@ -8218,6 +8352,15 @@ const App: React.FC = () => {
                   </div>
                 </div>
 
+                <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
+                  <span>패키지: {updateInfo.assetName}</span>
+                  <span className="text-sky-400">
+                    {updateInfo.expectedSha256
+                      ? `SHA-256 (${updateInfo.sha256Source || 'Verified'}): ${updateInfo.expectedSha256.slice(0, 12)}...`
+                      : '공식 .sha256 Fail-Closed 검증 대기'}
+                  </span>
+                </div>
+
                 <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     {isCheckingUpdate || isDownloadingUpdate ? (
@@ -8236,7 +8379,7 @@ const App: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Electron Self-Update Live Progress Bar */}
+                {/* Self-Update Live Progress Bar */}
                 {isDownloadingUpdate && (
                   <div className="p-3 rounded-lg bg-slate-900 border border-sky-500/40 space-y-2">
                     <div className="flex items-center justify-between text-xs">
@@ -8347,15 +8490,43 @@ const App: React.FC = () => {
                 </div>
               </div>
 
+              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none px-1">
+                <input
+                  type="checkbox"
+                  checked={autoCheckUpdates}
+                  onChange={(e) => setAutoCheckUpdates(e.target.checked)}
+                  className="rounded border-slate-600 bg-slate-900 text-sky-500"
+                />
+                <span>앱 시작 시 GitHub 최신 버전 자동 확인 (발견 시 사용자 확인 후 적용)</span>
+              </label>
+
               {/* 4. Explicit User Confirmation Step or Self-Update Trigger Button */}
               {isUpdateConfirmOpen && !isDownloadingUpdate ? (
                 <div className="p-4 rounded-xl bg-sky-950/50 border border-sky-400/60 space-y-3">
                   <div className="text-xs font-bold text-sky-200">
                     ⚠️ v{updateInfo.latestVersion} 셀프 업데이트 실행 확인
                   </div>
+                  <div className="p-2.5 rounded-lg bg-slate-950/80 border border-sky-900/60 text-[11px] space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-slate-300">
+                      <span className="text-slate-400">버전 전환:</span>
+                      <span className="font-bold text-sky-400">v{APP_VERSION}</span>
+                      <span className="text-slate-500">→</span>
+                      <span className="font-bold text-emerald-400">v{updateInfo.latestVersion}</span>
+                      <span className="text-slate-600">|</span>
+                      <span className="font-mono text-slate-200">{updateInfo.assetName}</span>
+                      {updateInfo.assetSizeBytes > 0 && (
+                        <span className="text-slate-400">({formatBytesReadable(updateInfo.assetSizeBytes)})</span>
+                      )}
+                    </div>
+                    <div className="font-mono text-sky-300">
+                      {updateInfo.expectedSha256
+                        ? `SHA-256 (${updateInfo.sha256Source || 'Verified'}): ${updateInfo.expectedSha256.slice(0, 16)}...`
+                        : '무결성 검증: 공식 GitHub 릴리스 .sha256 Fail-Closed 검증'}
+                    </div>
+                  </div>
                   <p className="text-[11px] text-slate-300 leading-relaxed">
                     • 공식 GitHub 릴리스에서 설치 파일을 내려받아 Windows PE 헤더 및 SHA-256 무결성을 검증합니다.
-                    <br />• 실행 중인 앱을 안전하게 종료한 뒤 최신 버전으로 덮어쓰기 업데이트를 적용합니다.
+                    <br />• 실행 중인 데스크톱 앱을 안전하게 종료한 뒤 최신 버전으로 덮어쓰기 업데이트를 적용합니다.
                   </p>
                   <label className="flex items-center gap-2 text-xs text-sky-100 cursor-pointer select-none">
                     <input
@@ -8385,7 +8556,7 @@ const App: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="pt-1">
+                <div className="pt-1 space-y-2">
                   <button
                     disabled={isCheckingUpdate || isDownloadingUpdate || !updateInfo.isNewer || !updateInfo.hasInstallerAsset}
                     onClick={() => setIsUpdateConfirmOpen(true)}
@@ -8400,6 +8571,34 @@ const App: React.FC = () => {
                         : `✅ 현재 최신 버전(v${APP_VERSION}) 사용 중`}
                     </span>
                   </button>
+                  {updateInfo.isNewer && (
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <a
+                        href={updateInfo.releaseUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-sky-400 hover:underline font-medium"
+                      >
+                        📦 해당 GitHub 릴리스 페이지 열기
+                      </a>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSkipUpdateVersion}
+                          className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-slate-200 font-semibold cursor-pointer"
+                        >
+                          이 버전 건너뛰기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleRemindLaterUpdate}
+                          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold cursor-pointer"
+                        >
+                          나중에 알림
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

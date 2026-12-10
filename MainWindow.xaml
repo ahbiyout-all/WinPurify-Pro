@@ -558,9 +558,17 @@
                         <Button Style="{StaticResource SidebarQuickButton}" Content="🔔 시스템 트레이 &amp; 알림" Command="{Binding OpenTraySettingsModalCommand}" Background="#4338CA"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="백그라운드 시스템 트레이 상주, 작업 진행사항 실시간 툴팁 및 풍선/토스트 알림 설정을 구성합니다." />
-                        <Button Style="{StaticResource SidebarQuickButton}" Content="🚀 GitHub 실시간 업데이트" Command="{Binding OpenUpdateModalCommand}" Background="#0284C7"
+                        <Button Style="{StaticResource SidebarQuickButton}" Command="{Binding OpenUpdateModalCommand}" Background="#0284C7"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
-                                ToolTip="GitHub Releases(AhBiYout-all/WinPurifyPro)를 실시간 조회해 SHA-256 검증 후 안전 업데이트를 수행합니다." />
+                                ToolTip="GitHub Releases(AhBiYout-all/WinPurifyPro)를 실시간 조회해 SHA-256 검증 후 안전 업데이트를 수행합니다.">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <TextBlock Text="🚀 GitHub 실시간 업데이트" VerticalAlignment="Center" />
+                                <Border Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}"
+                                        Background="#10B981" CornerRadius="4" Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="NEW" FontSize="9" FontWeight="Bold" Foreground="#052E16" />
+                                </Border>
+                            </StackPanel>
+                        </Button>
                         <Button Style="{StaticResource SidebarQuickButton}" Content="✅ 무결성 셀프 진단" Command="{Binding RunDiagnosticsCommand}" Background="#0D9488"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="관리자 권한, C++ Native 코어 로드 상태, Robocopy I/O 엔진 등 시스템 정합성을 진단합니다." />
@@ -1893,7 +1901,7 @@
         <!-- GitHub Releases Live Auto-Update Modal Dialog                     -->
         <!-- ================================================================= -->
         <Grid Grid.ColumnSpan="2" Visibility="{Binding IsUpdateModalOpen, Converter={StaticResource BoolToVis}}" Background="#B0000000" Panel.ZIndex="120">
-            <Border Width="620" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#0F172A" BorderBrush="#0284C7" BorderThickness="1.5" CornerRadius="16" Padding="22">
+            <Border Width="640" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#0F172A" BorderBrush="#0284C7" BorderThickness="1.5" CornerRadius="16" Padding="22">
                 <Border.Effect>
                     <DropShadowEffect Color="#0284C7" BlurRadius="30" ShadowDepth="0" Opacity="0.35" />
                 </Border.Effect>
@@ -1958,11 +1966,22 @@
                                 <TextBlock Text="{Binding UpdateStatusText}" FontSize="11.5" Foreground="#E2E8F0" TextWrapping="Wrap" />
                             </Border>
 
+                            <!-- Active Work Guard Warning -->
+                            <Border Visibility="{Binding IsBusyWarningForUpdate, Converter={StaticResource BoolToVis}}"
+                                    Background="#451A03" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="6" Padding="9,6" Margin="0,8,0,0">
+                                <TextBlock Text="⏳ 현재 시스템 정화 또는 클린 인수인계 작업이 진행 중입니다. 작업이 완료된 후 셀프 업데이트를 승인할 수 있습니다."
+                                           FontSize="11" Foreground="#FDE68A" TextWrapping="Wrap" />
+                            </Border>
+
                             <!-- Download Progress Bar -->
                             <StackPanel Visibility="{Binding IsDownloadingUpdate, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
                                 <Grid Margin="0,0,0,4">
-                                    <TextBlock Text="셀프 업데이트 패키지 다운로드 및 무결성 검증 중..." FontSize="11" Foreground="#38BDF8" />
-                                    <TextBlock Text="{Binding UpdateDownloadProgress, StringFormat='{}{0}%'}" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" HorizontalAlignment="Right" />
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding UpdateProgressStageText}" FontSize="11" Foreground="#38BDF8" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                                    <TextBlock Grid.Column="1" Text="{Binding UpdateDownloadProgress, StringFormat='{}{0}%'}" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" />
                                 </Grid>
                                 <ProgressBar Value="{Binding UpdateDownloadProgress}" Maximum="100" Height="8" Foreground="#0284C7" Background="#334155" BorderThickness="0">
                                     <ProgressBar.Resources>
@@ -1980,19 +1999,38 @@
 
                     <!-- Release Notes Card -->
                     <TextBlock Text="📜 릴리스 변경 내역 (Release Notes)" FontSize="12" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,0,0,6" />
-                    <Border Background="#1E293B" CornerRadius="8" Padding="10" Margin="0,0,0,12" BorderBrush="#334155" BorderThickness="1" Height="130">
+                    <Border Background="#1E293B" CornerRadius="8" Padding="10" Margin="0,0,0,10" BorderBrush="#334155" BorderThickness="1" Height="120">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <TextBlock Text="{Binding ReleaseNotes, TargetNullValue='GitHub Releases에 등록된 최신 패치 내역이 표시됩니다.'}"
                                        Foreground="#CBD5E1" FontSize="11" FontFamily="Consolas" TextWrapping="Wrap" />
                         </ScrollViewer>
                     </Border>
 
+                    <!-- Startup Auto-Check Preference -->
+                    <CheckBox IsChecked="{Binding AutoCheckUpdatesOnStartup}"
+                              Content="앱 시작 시 GitHub 최신 버전 자동 확인 (발견 시 사용자 확인 후 적용)"
+                              Foreground="#CBD5E1" FontSize="11" Margin="2,0,0,10" Cursor="Hand" />
+
                     <!-- Explicit User Confirmation Panel for Self-Update -->
                     <Border Visibility="{Binding ShowUpdateConfirmPanel, Converter={StaticResource BoolToVis}}"
                             Background="#172554" BorderBrush="#38BDF8" BorderThickness="1.2" CornerRadius="10" Padding="14" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Text="{Binding LatestReleaseVersion, StringFormat='⚠️ v{0} 셀프 업데이트 실행 확인'}" FontSize="13" FontWeight="Bold" Foreground="#F8FAFC" />
-                            <TextBlock Text="• 공식 GitHub 릴리스에서 설치 파일을 내려받아 Windows PE 헤더 및 SHA-256 무결성을 검증합니다.&#x0a;• 업데이트 적용을 위해 실행 중인 WinPurify Pro가 안전하게 종료되고, 최신 파일로 교체됩니다." FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,6,0,8" LineHeight="17" />
+                            <Border Background="#0F172A" BorderBrush="#1E3A8A" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,8,0,8">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <TextBlock Text="버전 전환: " FontSize="11" Foreground="#94A3B8" />
+                                        <TextBlock Text="{Binding AppVersion, StringFormat='v{0}'}" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" />
+                                        <TextBlock Text=" → " FontSize="11" Foreground="#94A3B8" />
+                                        <TextBlock Text="{Binding LatestReleaseVersion, StringFormat='v{0}'}" FontSize="11" FontWeight="Bold" Foreground="#10B981" />
+                                        <TextBlock Text="  |  패키지: " FontSize="11" Foreground="#94A3B8" />
+                                        <TextBlock Text="{Binding UpdateAssetName}" FontSize="11" Foreground="#E2E8F0" FontFamily="Consolas" />
+                                        <TextBlock Text="{Binding UpdateAssetSizeText, StringFormat=' ({0})'}" FontSize="11" Foreground="#94A3B8" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding UpdateSha256Preview}" FontSize="10.5" Foreground="#38BDF8" FontFamily="Consolas" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="• 공식 GitHub 릴리스에서 설치 파일을 내려받아 Windows PE 헤더 및 SHA-256 무결성을 검증합니다.&#x0a;• 관리자 승인(UAC) 후 실행 중인 WinPurify Pro를 안전하게 종료하고 최신 버전으로 덮어씁니다." FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,0,0,8" LineHeight="17" />
                             <CheckBox IsChecked="{Binding AutoRestartAfterUpdate}" Content="업데이트 완료 후 WinPurify Pro 최신 버전 자동 재실행 (권장)" Foreground="#E0F2FE" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,10" Cursor="Hand" />
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -2004,7 +2042,7 @@
                                 <Button Grid.Column="1" Content="취소" Command="{Binding CancelUpdateConfirmCommand}" Height="32" Padding="14,0" Background="#334155" Foreground="#E2E8F0" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand">
                                     <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="7" /></Style></Button.Resources>
                                 </Button>
-                                <Button Grid.Column="3" Content="✅ 확인 및 셀프 업데이트 시작" Command="{Binding ConfirmInstallUpdateCommand}" Height="32" Padding="16,0" Background="#10B981" Foreground="#052E16" FontWeight="Bold" BorderThickness="0" Cursor="Hand">
+                                <Button Grid.Column="3" Content="✅ 확인 및 셀프 업데이트 시작" Command="{Binding ConfirmInstallUpdateCommand}" IsEnabled="{Binding CanConfirmStartUpdate}" Height="32" Padding="16,0" Background="#10B981" Foreground="#052E16" FontWeight="Bold" BorderThickness="0" Cursor="Hand">
                                     <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="7" /></Style></Button.Resources>
                                 </Button>
                             </Grid>
@@ -2015,21 +2053,40 @@
                     <Grid Visibility="{Binding ShowUpdateActionButtons, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="6" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <Button Grid.Column="0" Content="🌐 GitHub 리포지토리" Command="{Binding OpenGitHubRepoCommand}" Height="36" Padding="12,0" Background="#334155" Foreground="#CBD5E1" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand">
+                        <Button Grid.Column="0" Content="🌐 GitHub" Command="{Binding OpenGitHubRepoCommand}" Height="34" Padding="10,0" Background="#334155" Foreground="#CBD5E1" FontSize="11.5" FontWeight="SemiBold" BorderThickness="0" Cursor="Hand">
                             <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="8" /></Style></Button.Resources>
                         </Button>
 
-                        <Button Grid.Column="2" Content="🔍 지금 업데이트 확인" Command="{Binding CheckUpdateCommand}" IsEnabled="{Binding CanCheckUpdate}" Height="36" Padding="14,0" Background="#1E293B" Foreground="#38BDF8" BorderBrush="#0284C7" BorderThickness="1" FontWeight="Bold" Cursor="Hand">
+                        <Button Grid.Column="2" Content="📦 릴리스" Command="{Binding OpenReleasesPageCommand}" Height="34" Padding="10,0" Background="#1E293B" Foreground="#CBD5E1" BorderBrush="#475569" BorderThickness="1" FontSize="11.5" FontWeight="SemiBold" Cursor="Hand">
                             <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="8" /></Style></Button.Resources>
                         </Button>
 
-                        <Button Grid.Column="4" Content="⚡ 셀프 업데이트 진행..." Command="{Binding InstallUpdateCommand}" IsEnabled="{Binding CanStartUpdate}" Height="36" Padding="14,0" Background="#0284C7" Foreground="#FFFFFF" FontWeight="Bold" BorderThickness="0" Cursor="Hand">
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,6,0"
+                                    Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}">
+                            <Button Content="건너뛰기" Command="{Binding SkipThisUpdateVersionCommand}" Height="34" Padding="9,0" Background="Transparent" Foreground="#94A3B8" BorderBrush="#334155" BorderThickness="1" FontSize="11" FontWeight="SemiBold" Cursor="Hand" Margin="0,0,6,0"
+                                    ToolTip="이 버전에 대한 시작 시 자동 업데이트 알림 팝업을 건너뜁니다.">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="8" /></Style></Button.Resources>
+                            </Button>
+                            <Button Content="나중에" Command="{Binding RemindLaterUpdateCommand}" Height="34" Padding="9,0" Background="#1E293B" Foreground="#94A3B8" BorderBrush="#334155" BorderThickness="1" FontSize="11" FontWeight="SemiBold" Cursor="Hand">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="8" /></Style></Button.Resources>
+                            </Button>
+                        </StackPanel>
+
+                        <Button Grid.Column="4" Content="🔍 다시 확인" Command="{Binding CheckUpdateCommand}" IsEnabled="{Binding CanCheckUpdate}" Height="34" Padding="12,0" Background="#1E293B" Foreground="#38BDF8" BorderBrush="#0284C7" BorderThickness="1" FontSize="11.5" FontWeight="Bold" Cursor="Hand">
+                            <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="8" /></Style></Button.Resources>
+                        </Button>
+
+                        <Button Grid.Column="6" Content="⚡ 셀프 업데이트 진행..." Command="{Binding InstallUpdateCommand}" IsEnabled="{Binding CanStartUpdate}" Height="34" Padding="13,0" Background="#0284C7" Foreground="#FFFFFF" FontSize="11.5" FontWeight="Bold" BorderThickness="0" Cursor="Hand">
                             <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="8" /></Style></Button.Resources>
                         </Button>
                     </Grid>
