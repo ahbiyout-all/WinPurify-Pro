@@ -3,13 +3,19 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.76.1`  
+> **현재 공식 버전**: `v4.76.2`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-10] v4.76.2 `CommanderViewModel` `CS0246` 컴파일 오류 수정 & 전수 `using` 감사
+1. **`ViewModels/CommanderViewModel.cs` `CS0246` 오류 수정 및 45개 `.cs` 파일 전수 감사**:
+   - `IReadOnlyList<RemoteNodeItem>` 및 `List<ExecutionReportItemEntry>` 사용 시 `using System.Collections.Generic;` 누락으로 발생하던 `dotnet publish` `CS0246` 오류를 해결하고, 전체 45개 C# 소스 파일의 `using` 지시문 정합성을 전수 점검했습니다.
+2. **문서 및 버전 일괄 동기화**:
+   - `docs/*`, `README.md`, `.github/workflows/*.yml`, `node sync-version.js`를 통해 전 프로젝트를 `v4.76.2`로 동기화했습니다.
 
 ### [2026-12-09] v4.76.1 심층 자아성찰 감사 · 리포터/모달/헤드리스 오류 수정 · 문서 및 버전 전수 동기화
 1. **React · WPF 통합 리포터 및 모달 결함 수정 (`HandoverFleetModal.tsx`, `ResultsReporterModal.tsx`, `index.tsx`, `ReporterModels.cs`, `MainViewModel.Reporter.cs`, `MainWindow.xaml`)**:

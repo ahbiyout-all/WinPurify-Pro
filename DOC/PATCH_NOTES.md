@@ -2,6 +2,19 @@
 
 ---
 
+## 📌 [v4.76.2] - 2026-12-10 (🛠️ `CommanderViewModel` `CS0246` 컴파일 오류 수정 · 전수 네임스페이스 감사 & 버전 동기화)
+
+### 🐛 1. C# WPF `dotnet publish` 컴파일 오류 (`CS0246`) 수정
+- **`ViewModels/CommanderViewModel.cs`**:
+  - `ExecuteFreshHandoverForNodesAsync(IReadOnlyList<RemoteNodeItem> targets)` 및 `new List<ExecutionReportItemEntry>()`에서 누락되어 `dotnet publish WinPurifyPro.csproj` 시 발생하던 `error CS0246: The type or namespace name 'IReadOnlyList<>' could not be found` 오류를 파일 상단에 `using System.Collections.Generic;`을 추가하여 즉시 해결했습니다.
+- **전수 `.cs` 네임스페이스(`using`) 감사 완료**:
+  - 프로젝트 내 45개 전체 `.cs` 파일(`ImplicitUsings` 비활성 환경 기준)에 대해 제네릭 컬렉션·LINQ·입출력·태스크·암호화·Win32/WPF 타입 참조와 `using` 지시문 정합성을 전수 재점검해 추가 누락이 없음을 확인했습니다.
+
+### 📚 2. 문서 및 프로젝트 버전 전수 동기화 (`v4.76.2`)
+- `docs/` 주요 문서·블로그 홍보 양식·GitHub Actions 기본 태그 및 `node sync-version.js`를 통해 `WinPurifyPro.csproj`, `version.rc`, `installer.iss`, `app.manifest`, `src/version.ts`, `metadata.json`, `package.json`, `package-lock.json`을 `v4.76.2`로 일괄 동기화했습니다.
+
+---
+
 ## 📌 [v4.76.1] - 2026-12-09 (🔍 심층 자아성찰 감사 · 리포터/모달/헤드리스 오류 수정 · docs/버전 전수 동기화)
 
 ### 🐛 1. React 웹 대시보드 & 통합 리포터 UI/로직 결함 수정

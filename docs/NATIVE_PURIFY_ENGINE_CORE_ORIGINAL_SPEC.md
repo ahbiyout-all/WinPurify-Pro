@@ -1,8 +1,8 @@
 # 🧠 WinPurify Pro - 순수 창작 Native DLL 코어 동작 원리 및 정밀 명세서
 # (Pure Original Native C++ Core Engine: Architecture, Mechanics & Diagnostics)
 
-> **문서 버전**: v4.76.1  
-> **갱신 일자**: 2026-12-09  
+> **문서 버전**: v4.76.2  
+> **갱신 일자**: 2026-12-10  
 > **대상 모듈**: `PurifyEngineCore.dll` (Pure Native C++ x64 Dynamic Link Library)  
 > **소스 파일**: `/main.cpp`, `/version.rc`, `/build_dll.bat`, `Services/NativeEngineService.cs`  
 > **개발 및 아키텍트**: WinPurify Pro (개발 총괄: AhBiYout)  

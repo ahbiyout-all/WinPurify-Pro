@@ -1,8 +1,8 @@
 # 🛰️ WinPurify Pro - 커맨더 순수 창작 DLL 동작 원리 및 세부 기술 명세서
 # (Pure Creation Native DLL Architecture & Commander Remote Engine Spec)
 
-> **문서 버전**: v4.76.1  
-> **갱신 일자**: 2026-12-09  
+> **문서 버전**: v4.76.2  
+> **갱신 일자**: 2026-12-10  
 > **모듈 라이브러리**: `PurifyEngineCore.dll` (Pure Native C++ 64-bit DLL)  
 > **대상 시스템**: Windows 10 / 11 / Server 2016-2025 (x64, `WinPurifyPro.exe --commander`)
 
