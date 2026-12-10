@@ -1,13 +1,13 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.76.2  
+> **최신 버전**: v4.76.3  
 > **생성 일자**: 2026-12-10  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.76.2 - 클린 인수인계 8종 상황별 프리셋 & 통합 실행 결과 리포터, 50개 정선 모듈, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
+WinPurify Pro v4.76.3 - 클린 인수인계 8종 상황별 프리셋 & 통합 실행 결과 리포터, 50개 정선 모듈, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
 
 ---
 
@@ -17,14 +17,14 @@ WinPurify Pro v4.76.2 - 클린 인수인계 8종 상황별 프리셋 & 통합 �
 
 .NET 런타임 지연과 불필요한 셸 호출을 줄이기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, Win32 네이티브 API 기반의 빠른 파일·잠금 프로세스·자격증명 정화 속도를 제공합니다.
 
-최신 **v4.76.2**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **50개 정선 모듈** 위에 **8종 업무 상황별 클린 인수인계 프리셋 + 사용자 정의 프리셋**(대상·8대 안전/후처리 옵션 동시 전환), **통합 실행 결과 리포터(HTML/CSV/JSON/Markdown 내보내기 및 GUI·CLI·원격 자동 기록)**, 그리고 심층 감사로 정교화한 UI·상태 판별·실측 통계·컴파일 무결성까지 완벽하게 동기화했습니다.
+최신 **v4.76.3**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **50개 정선 모듈** 위에 **8종 업무 상황별 클린 인수인계 프리셋 + 사용자 정의 프리셋**(대상·8대 안전/후처리 옵션 동시 전환), **통합 실행 결과 리포터(HTML/CSV/JSON/Markdown 내보내기 및 GUI·CLI·원격 자동 기록)**, 그리고 심층 감사로 정교화한 UI·상태 판별·실측 통계·컴파일 무결성까지 완벽하게 동기화했습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.76.2 주요 심층 감사 및 개선 하이라이트
-* **📊 통합 실행 결과 리포터 & 심층 감사 보강 (`v4.76.0` ~ `v4.76.2`)**:
+### ✨ v4.76.3 주요 심층 감사 및 개선 하이라이트
+* **📊 통합 실행 결과 리포터 & 심층 감사 보강 (`v4.76.0` ~ `v4.76.3`)**:
   * 클린 인수인계·50모듈 최적화·고속 유지보수·LAN 원격 일괄·무인 CLI(`--handover-auto`, `--schedule-run`) 결과를 영구 이력(`execution_reports_history.json` / `localStorage`)으로 통합 기록하고, 사전 스냅샷 생성 및 HTML/CSV(수식 인젝션 방어)/JSON/Markdown 4종 내보내기를 제공합니다.
   * React 모달 Hook 순서 교정, 라이트 테마 고대비 토큰, 복합 상태 판별 우선순위 정규화, WPF 필터 자동 선택 및 실측 실행 통계 모달 전환을 완료했습니다.
 * **🧭 클린 인수인계 8종 상황별 프리셋 & 사용자 정의 프리셋 (`v4.75.5` ~ `v4.75.7`)**:
@@ -122,9 +122,9 @@ WinPurify Pro v4.76.2 - 클린 인수인계 8종 상황별 프리셋 & 통합 �
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.76.2`
-* **어셈블리 버전**: `4.76.2.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.76.2)
+* **공식 애플리케이션 버전**: `v4.76.3`
+* **어셈블리 버전**: `4.76.3.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.76.3)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File, `--commander` 통합 단일 EXE)
 * **릴리스 일자**: 2026년 12월 10일
 
@@ -153,6 +153,7 @@ WinPurify Pro v4.76.2 - 클린 인수인계 8종 상황별 프리셋 & 통합 �
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.76.3 (2026-12-10)**: `CommandResponseDto.FreedBytes` 추가 및 `FirewallService.RemoveRemotePortsFirewallRulesAsync` 비동기 `Task` 반환 교정으로 `CS1061`·`CS4008` 컴파일 오류 수정 및 전수 C# 정합성·버전 동기화.
 * **v4.76.2 (2026-12-10)**: `CommanderViewModel.cs` `using System.Collections.Generic;` 누락으로 발생한 `CS0246` 컴파일 오류 수정 및 전체 45개 `.cs` 파일 `using` 정합성·버전 전수 동기화.
 * **v4.76.1 (2026-12-09)**: 심층 자아성찰 감사 및 수정 (`HandoverFleetModal` Hook 순서 교정, `ResultsReporterModal` 실패 배지·라이트 테마 대비·재부팅/권고 안내 렌더링, `index.tsx` 실측 실행 통계 모달 전환, 복합 상태 판별 우선순위 교정, 무인 CLI/스케줄러 자동 리포터 기록, `docs/` 및 버전 전수 동기화).
 * **v4.76.0 (2026-12-09)**: 통합 실행 결과 리포터(`ResultsReporterService` & `ResultsReporterModal`) 구축 — 클린 인수인계·50모듈 최적화·고속 유지보수·LAN 원격 플릿 이력 영구 저장, 사전 스냅샷, HTML/CSV/JSON/Markdown 내보내기 및 필터/검색 지원.

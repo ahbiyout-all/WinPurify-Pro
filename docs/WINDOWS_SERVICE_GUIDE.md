@@ -1,4 +1,4 @@
-# WinPurifyAgentService Architecture & Management Guide (`v4.76.2`)
+# WinPurifyAgentService Architecture & Management Guide (`v4.76.3`)
 
 This document details the background **Opt-In Windows Service (`WinPurifyAgentService`)** architecture in WinPurify Pro, enabling autonomous fleet maintenance and Zero-Trust remote management from **WinPurify Central Commander (`WinPurifyPro.exe --commander`)**.
 

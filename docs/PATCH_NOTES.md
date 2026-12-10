@@ -2,6 +2,21 @@
 
 ---
 
+## 📌 [v4.76.3] - 2026-12-10 (🛠️ `CommandResponseDto.FreedBytes` · `FirewallService` Task 반환 수정 & C# 전수 정합성 검증)
+
+### 🐛 1. C# WPF `dotnet publish` 컴파일 오류 (`CS1061`, `CS4008`) 수정
+- **`Models/RemoteCommanderModels.cs` & `Services/RemoteAgentService.cs` (`CS1061` 해결)**:
+  - `CommanderViewModel.cs`의 원격 일괄/단일 핸드오버 결과 리포팅에서 참조하는 `CommandResponseDto.FreedBytes` (`long`) 속성을 `CommandResponseDto`에 추가하고, `RemoteAgentService`의 `/api/v1/batch/fresh-handover` 핸들러(`DryRunOnly` 시 `dryReport.EstimatedReclaimBytes`, 실소거 시 `summary.ReclaimedBytes`)가 실제 회수 예상/실측 바이트를 반환하도록 연동했습니다.
+- **`Services/FirewallService.cs` (`CS4008` 해결)**:
+  - `FreshHandoverService.TeardownBenchRemoteAgentAsync`에서 `await`로 호출하던 `FirewallService.RemoveRemotePortsFirewallRulesAsync(int udpPort = 9871, int tlsPort = 9874)`의 반환 형식이 `void`로 선언되어 발생하던 `error CS4008: Cannot await 'void'` 오류를 `public static Task` 비동기 반환(`Task.Run`)으로 교정했습니다.
+- **전수 C# 정적 상호 검증 완료**:
+  - 45개 전체 `.cs` 파일에 대해 `await` 대상의 `void` 반환 여부 및 `CommandResponseDto`/실행 요약 DTO 멤버 참조 정합성을 전수 스캔해 추가 누락이나 불일치가 없음을 확인했습니다.
+
+### 📚 2. 문서 및 프로젝트 버전 전수 동기화 (`v4.76.3`)
+- `docs/` 기술 명세·아키텍처·보안·블로그 홍보 양식, `README.md`, GitHub Actions 기본 태그 및 `node sync-version.js` 대상 바이너리·매니페스트를 `v4.76.3`으로 일괄 동기화했습니다.
+
+---
+
 ## 📌 [v4.76.2] - 2026-12-10 (🛠️ `CommanderViewModel` `CS0246` 컴파일 오류 수정 · 전수 네임스페이스 감사 & 버전 동기화)
 
 ### 🐛 1. C# WPF `dotnet publish` 컴파일 오류 (`CS0246`) 수정

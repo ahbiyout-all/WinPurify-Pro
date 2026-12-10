@@ -3,13 +3,20 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.76.2`  
+> **현재 공식 버전**: `v4.76.3`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-10] v4.76.3 `CS1061`/`CS4008` 컴파일 오류 수정 & 전수 `await`/DTO 정합성 검증
+1. **`CommandResponseDto.FreedBytes` 추가 및 `FirewallService.RemoveRemotePortsFirewallRulesAsync` 비동기 `Task` 반환 교정**:
+   - `Models/RemoteCommanderModels.cs`의 `CommandResponseDto`에 `FreedBytes` 속성을 추가하고 `Services/RemoteAgentService.cs`의 드라이런·실소거 응답에 실제 바이트를 채워 `CommanderViewModel.cs` `CS1061` 오류를 해결했습니다.
+   - `Services/FirewallService.cs`의 `RemoveRemotePortsFirewallRulesAsync`를 `void`에서 `Task` 반환(`Task.Run`)으로 변경해 `FreshHandoverService.cs` `CS4008` 오류를 수정하고, 45개 전체 `.cs` 파일의 `await`/DTO 참조를 전수 검증했습니다.
+2. **문서 및 버전 일괄 동기화**:
+   - `docs/*`, `README.md`, `.github/workflows/*.yml`, `node sync-version.js`를 통해 전 프로젝트를 `v4.76.3`으로 동기화했습니다.
 
 ### [2026-12-10] v4.76.2 `CommanderViewModel` `CS0246` 컴파일 오류 수정 & 전수 `using` 감사
 1. **`ViewModels/CommanderViewModel.cs` `CS0246` 오류 수정 및 45개 `.cs` 파일 전수 감사**:

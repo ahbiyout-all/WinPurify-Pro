@@ -1,4 +1,4 @@
-# 💎 WinPurify Pro 상용(Commercial) 라이선스 티어 명세서 (`v4.76.2`)
+# 💎 WinPurify Pro 상용(Commercial) 라이선스 티어 명세서 (`v4.76.3`)
 
 본 문서는 **WinPurify Pro**의 상용화 정책, 무료(Standard) 대 상용(Pro / Enterprise) 티어별 기능 차별화, 라이선스 검증 메커니즘 및 수익화 모델 명세를 다룹니다.
 
@@ -44,7 +44,7 @@
    - **폐쇄망/수리실 벤치 PC**에서도 인터넷 연결 없이 오프라인 키로 즉시 Pro 인증 가능.
 3. **앱 내 인증 다이얼로그 (`LicenseService.cs` & `index.tsx`)**:
    - 상단 **[라이선스]** 버튼 클릭 시 키 입력 다이얼로그 가동.
-   - 키 인증 성공 시 UI 상단 뱃지가 **`v4.76.2 Pro Licensed`**로 즉각 변경되며 모든 락 해제.
+   - 키 인증 성공 시 UI 상단 뱃지가 **`v4.76.3 Pro Licensed`**로 즉각 변경되며 모든 락 해제.
 
 ---
 

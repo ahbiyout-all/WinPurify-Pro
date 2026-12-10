@@ -96,6 +96,7 @@ namespace WinPurifyPro.Models
         public string Message { get; set; } = string.Empty;
         public string ExecutionDetails { get; set; } = string.Empty;
         public long ExecutionTimeMs { get; set; }
+        public long FreedBytes { get; set; }
         public string? AuthErrorPoint { get; set; }
         public string? AuthCategory { get; set; }
         public long HandshakeLatencyMs { get; set; }

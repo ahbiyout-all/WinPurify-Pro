@@ -98,9 +98,9 @@ namespace WinPurifyPro.Services
         /// <summary>
         /// 원격 관제 통신 전용 포트 방화벽 규칙을 삭제합니다.
         /// </summary>
-        public static void RemoveRemotePortsFirewallRulesAsync(int udpPort = 9871, int tlsPort = 9874)
+        public static Task RemoveRemotePortsFirewallRulesAsync(int udpPort = 9871, int tlsPort = 9874)
         {
-            Task.Run(() =>
+            return Task.Run(() =>
             {
                 try
                 {

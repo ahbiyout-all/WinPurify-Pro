@@ -794,6 +794,7 @@ namespace WinPurifyPro.Services
                         response.Message = $"[사전 드라이런] 제거 예정 프로필 {dryReport.ProfilesToRemoveCount}개 · 세션 {dryReport.ArtifactsToPurgeCount}건 · 예외 {dryReport.ExcludedItemsCount}건 (예상 확보 {dryReport.FormattedEstimatedReclaim})";
                         response.ExecutionDetails = $"Mode: DryRun, Preset: {presetLabel}, DryRunPlanned: {dryReport.PlannedTargets.Count}, ProfilesPlanned: {dryReport.ProfilesToRemoveCount}, ArtifactsPlanned: {dryReport.ArtifactsToPurgeCount}, Excluded: {dryReport.ExcludedItemsCount}, LockedWarnings: {dryReport.LockedWarningCount}, EstimatedReclaim: {dryReport.FormattedEstimatedReclaim}, WlanReset: {includeWlan}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                        response.FreedBytes = dryReport.EstimatedReclaimBytes;
                     }
                     else
                     {
@@ -816,6 +817,7 @@ namespace WinPurifyPro.Services
                         response.Message = summary.SummaryMessage;
                         response.ExecutionDetails = $"Preset: {presetLabel}, PurgedProfiles: {summary.PurgedProfilesCount}, PurgedSessions: {summary.PurgedSessionsCount}, DryRunPlanned: {summary.DryRunPlannedCount}, PendingReboot: {summary.PendingRebootCount}, RemainingProfiles: {summary.RemainingPreviousProfiles}, RemainingSessions: {summary.RemainingActiveSessions}, Reclaimed: {summary.FormattedReclaimedSize}, WlanReset: {includeWlan}, ExplorerRestart: {restartExplorer}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}, Verified: {summary.IsCleanHandoverVerified}, Digest: {summary.VerificationDigest}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                        response.FreedBytes = summary.ReclaimedBytes;
                     }
                 }
                 else if (path.EndsWith("/profile-sync") || string.Equals(req.CommandType, "ProfileSync", StringComparison.OrdinalIgnoreCase) || string.Equals(req.CommandType, "DefaultProfileReplication", StringComparison.OrdinalIgnoreCase))

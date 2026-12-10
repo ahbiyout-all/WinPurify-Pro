@@ -2,7 +2,7 @@
 
 WinPurify Pro 프로젝트의 주요 아키텍처, 클린 환경 인수인계 파이프라인, 원격 관제 규격 및 보안 감사 문서 모음입니다.
 
-> **현재 공식 버전**: `v4.76.2`  
+> **현재 공식 버전**: `v4.76.3`  
 > **앱 정체성**: **Clean Handover & Fresh Environment Suite (Workshop & Multi-PC Edition)** (8종 상황별 프리셋 & 사용자 정의 프리셋, 대상·8대 안전/후처리 옵션 동시 전환, 원격접속·AI/CLI 토큰·점프리스트 분리 스캔, 이전 사용자 프로필·앱/OS 환경·Wi-Fi/자격증명 완전 소거, 사전 드라이런 & Live Safepoint 게이트, 통합 실행 결과 리포터(GUI/CLI/스케줄러 자동 기록), 새 계정 전환 마법사 · Fail-closed SHA-256 셀프 업데이트)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
@@ -50,6 +50,6 @@ WinPurify Pro 프로젝트의 주요 아키텍처, 클린 환경 인수인계 �
 
 - **새 사용자 클린 환경 인수인계 (`Clean Handover`, 기본 워크스페이스)**: **8종 업무 상황별 프리셋**(이전 사용자+세션, 세션만, 개인폴더 포함 전체, 퇴사·부서이동, 공용·교육장, 수리점 출고, 개발·AI·원격 자격, 중고·매각 완전초기화)과 **사용자 정의 프리셋** 선택 시 대상 항목 및 8대 안전·후처리 실행 옵션(`IncludeWlanReset` · `RunQuickMaintenance` · `SkipAutostartWipe` 포함)이 함께 전환되며, 현재 로그인 계정을 보존한 채 이전 Windows 사용자 프로필(`ProfileList` SID + 고립 폴더), **Chrome·Edge·Whale·Brave·Firefox 다중 프로필**, 카카오톡/Discord/Teams/Adobe/Git/NPKI, **Cursor·VS Code·Claude·OpenAI·JetBrains·GitHub CLI·Docker·Ollama·Figma**, **PuTTY·WinSCP·AnyDesk·TeamViewer·RustDesk·mRemoteNG·Tailscale 원격 접속 도구**, **점프리스트·RunMRU 분리(`os-jump-lists-mru`)**, **OS 작업표시줄·시작메뉴·자동실행(OEM/공용 Startup 보호)·활동기록·알림 DB·클립보드(`OsEnvironment`)**, **Wi-Fi/RDP/.pbk 프로파일** 및 **고립 바로가기·PWA 링크(`os-shortcuts-cleanup` + `SHChangeNotify`)**를 비파괴 자동 탐지(초기 전체 해제)하고, OneDrive KFM 리디렉션·NTFS ReparsePoint 보호, **사전 드라이런 시뮬레이션 모달**, **Live Safepoint 백업 게이트**, **3단계 새 로컬 계정 안전 전환 마법사**, **SHA-256 위변조 방지 검증 인증서(HTML/JSON)**까지 제공합니다.
 - **통합 실행 결과 리포터 (`ResultsReporterService` · `ResultsReporterModal`)**: 클린 인수인계, 50개 정선 모듈 최적화, 고속 유지보수, LAN 원격 일괄 실행 및 무인 CLI(`--handover-auto`, `--schedule-run`) 실행 결과를 영구 이력으로 통합 기록하며 사전 점검 스냅샷 생성·유형/상태 필터·HTML/CSV/JSON/Markdown 다중 내보내기 및 클립보드 복사를 지원합니다.
-- **중복 플랫폼 통합 & 50개 정선 모듈 슬림화 (`v4.75.0` ~ `v4.76.2`)**: 별도 `WinPurifyCommander.csproj`, Electron, PWA 중복 런타임을 제거하고 `WinPurifyPro.exe`(`--commander`/`--service`)로 통합했으며, 효과가 없거나 유해한 위약 트윅(RAM 압축/Standby List 비우기/레지스트리 조각모음 등) 94개를 제거해 검증된 **50개 정선 모듈**과 **`Performance` (작업실·성능)** 프리셋·**`QuickMaintenance` (`Temp·DNS·휴지통`)** 유틸리티로 재편했습니다. `dev-server.js`·`build.bat`·`build.ps1`·C++ 코어(`CreateNativeRestorePoint` 2단계 커밋, `CalculateCpuLoadNative` 뮤텍스 동기화)까지 전수 동기화했습니다.
+- **중복 플랫폼 통합 & 50개 정선 모듈 슬림화 (`v4.75.0` ~ `v4.76.3`)**: 별도 `WinPurifyCommander.csproj`, Electron, PWA 중복 런타임을 제거하고 `WinPurifyPro.exe`(`--commander`/`--service`)로 통합했으며, 효과가 없거나 유해한 위약 트윅(RAM 압축/Standby List 비우기/레지스트리 조각모음 등) 94개를 제거해 검증된 **50개 정선 모듈**과 **`Performance` (작업실·성능)** 프리셋·**`QuickMaintenance` (`Temp·DNS·휴지통`)** 유틸리티로 재편했습니다. `dev-server.js`·`build.bat`·`build.ps1`·C++ 코어(`CreateNativeRestorePoint` 2단계 커밋, `CalculateCpuLoadNative` 뮤텍스 동기화)까지 전수 동기화했습니다.
 - **Opt-In Zero-Trust LAN 일괄 인수인계 & 감사 리포트 (`HandoverFleetModal`, `Central Commander`)**: 평문 9870 포트를 영구 폐지하고 기본 비활성(Opt-In) 정책 하에 ECDSA P-256 TLS 9874 + TOFU 피닝, DPAPI 키 금고, 6자리 PIN 페어링, Challenge Nonce 서명으로 작업실 다중 PC에 **8종/사용자 정의 프리셋, `DryRunOnly` 사전 점검 또는 클린 초기화**를 동시 배포하며 인수인계 완료 시 **`TeardownBenchRemoteAgent`**로 작업실 원격 에이전트 흔적까지 자동 철수합니다.
 - **실시간 Live Safepoint & 시스템 트레이**: 소거 직전 비동기 `.reg`/VSS 스냅샷 백업(35초 프로세스 트리 타임아웃 가드) 및 1-Click 롤백, `Shell_NotifyIconW` 기반 진행률 툴팁 및 토스트 알림, `RestartExplorerSafely` 다중 실패 임계치 탐색기 재시작을 지원합니다.
