@@ -11,7 +11,7 @@ using WinPurifyPro.Models;
 namespace WinPurifyPro.Services
 {
     /// <summary>
-    /// 클린 인수인계, 50개 정선 모듈 최적화, 고속 유지보수, LAN 원격 일괄 실행 결과를
+    /// 클린 인수인계, 51개 정선 모듈 최적화, 고속 유지보수, 계정 정화·프로필 복원, LAN 원격 일괄 실행 결과를
     /// 영구 이력으로 통합 기록하고 HTML/CSV/JSON/Markdown 다중 포맷 리포트를 생성하는 서비스.
     /// </summary>
     public static class ResultsReporterService
@@ -349,6 +349,145 @@ namespace WinPurifyPro.Services
                 IsFullyVerified = fail == 0 && warn == 0 && nodeItems.Count > 0,
                 OptionsSummary = "Central Commander TLS:9874 + Challenge Nonce 원격 배포",
                 SummaryMessage = $"{nodeItems.Count}대 원격 노드 중 {ok}대 {(dryRunOnly ? "드라이런 완료" : "검증 통과")} · 주의/예약 {warn}대 · 실패 {fail}대",
+                Items = nodeItems.ToList()
+            };
+            EnsureDigest(rec);
+            return rec;
+        }
+
+        public static ExecutionReportRecord CreateFromAccountPurge(
+            IEnumerable<AccountSessionTarget> purgedTargets,
+            bool terminateProcesses,
+            long durationMs)
+        {
+            var list = purgedTargets?.ToList() ?? new List<AccountSessionTarget>();
+            long perItemMs = list.Count > 0 ? Math.Max(1, durationMs / list.Count) : 0;
+            var items = list.Select(t => new ExecutionReportItemEntry
+            {
+                Title = t.Name,
+                Category = "AccountPurge",
+                Status = string.IsNullOrWhiteSpace(t.Status) ? "로그아웃 완료" : t.Status,
+                EngineOrScope = t.Category,
+                DurationMs = perItemMs,
+                EstimatedBytes = 0,
+                DetailNote = t.TechnicalPaths
+            }).ToList();
+
+            int ok = items.Count(i => i.IsSuccessStatus);
+            int fail = items.Count(i => !i.IsSuccessStatus);
+            var notes = items
+                .Where(i => !i.IsSuccessStatus)
+                .Select(i => $"{i.Title}: {i.Status}")
+                .ToList();
+
+            var rec = new ExecutionReportRecord
+            {
+                GeneratedAt = DateTime.Now,
+                Category = ExecutionReportCategory.Optimization,
+                Title = $"통합 계정 & 세션 정화 결과 ({ok}/{items.Count} 성공)",
+                MachineName = Environment.MachineName,
+                OperatorUser = Environment.UserName,
+                PolicyOrScope = "AccountPurge (Zero-Trace)",
+                DurationMs = Math.Max(0, durationMs),
+                TotalCount = items.Count,
+                SuccessCount = ok,
+                WarningOrPendingCount = 0,
+                FailedCount = fail,
+                ExcludedCount = 0,
+                PlannedOrEstimatedBytes = 0,
+                ReclaimedBytes = 0,
+                RemainingCount = fail,
+                IsSnapshotOnly = false,
+                IsFullyVerified = fail == 0 && items.Count > 0,
+                OptionsSummary = $"잠금 프로세스 선행 종료: {(terminateProcesses ? "ON" : "OFF")} · Advapi32 CredDeleteW & 토큰 캐시 소거",
+                SummaryMessage = $"선택된 {items.Count}개 계정/세션 대상 중 {ok}개 강제 로그아웃 및 자격 증명 소거 완료{(fail > 0 ? $" · 실패 {fail}건" : string.Empty)}",
+                ActionableNotes = notes,
+                Items = items
+            };
+            EnsureDigest(rec);
+            return rec;
+        }
+
+        public static ExecutionReportRecord CreateFromProfileOperation(
+            string operationTitle,
+            string scope,
+            bool success,
+            string detail,
+            long durationMs)
+        {
+            var items = new List<ExecutionReportItemEntry>
+            {
+                new()
+                {
+                    Title = operationTitle,
+                    Category = "DefaultProfile",
+                    Status = success ? "완료" : "실패",
+                    EngineOrScope = scope,
+                    DurationMs = Math.Max(0, durationMs),
+                    EstimatedBytes = 0,
+                    DetailNote = detail
+                }
+            };
+
+            var rec = new ExecutionReportRecord
+            {
+                GeneratedAt = DateTime.Now,
+                Category = ExecutionReportCategory.Optimization,
+                Title = operationTitle,
+                MachineName = Environment.MachineName,
+                OperatorUser = Environment.UserName,
+                PolicyOrScope = scope,
+                DurationMs = Math.Max(0, durationMs),
+                TotalCount = 1,
+                SuccessCount = success ? 1 : 0,
+                WarningOrPendingCount = 0,
+                FailedCount = success ? 0 : 1,
+                ExcludedCount = 0,
+                PlannedOrEstimatedBytes = 0,
+                ReclaimedBytes = 0,
+                RemainingCount = success ? 0 : 1,
+                IsSnapshotOnly = false,
+                IsFullyVerified = success,
+                OptionsSummary = "Windows Default Profile Template (최소 권한 SID ACL: *S-1-5-18 / *S-1-5-32-544 / *S-1-5-32-545)",
+                SummaryMessage = detail,
+                Items = items
+            };
+            EnsureDigest(rec);
+            return rec;
+        }
+
+        public static ExecutionReportRecord CreateFromFleetSpecialOp(
+            string title,
+            string scope,
+            string optionsSummary,
+            IReadOnlyList<ExecutionReportItemEntry> nodeItems,
+            long durationMs)
+        {
+            int ok = nodeItems.Count(n => n.IsSuccessStatus);
+            int warn = nodeItems.Count(n => n.IsAttentionStatus);
+            int fail = Math.Max(0, nodeItems.Count - ok - warn);
+
+            var rec = new ExecutionReportRecord
+            {
+                GeneratedAt = DateTime.Now,
+                Category = ExecutionReportCategory.FleetHandover,
+                Title = $"{title} ({ok}/{nodeItems.Count}대)",
+                MachineName = Environment.MachineName,
+                OperatorUser = Environment.UserName,
+                PolicyOrScope = scope,
+                DurationMs = Math.Max(0, durationMs),
+                TotalCount = nodeItems.Count,
+                SuccessCount = ok,
+                WarningOrPendingCount = warn,
+                FailedCount = fail,
+                ExcludedCount = 0,
+                PlannedOrEstimatedBytes = 0,
+                ReclaimedBytes = 0,
+                RemainingCount = fail,
+                IsSnapshotOnly = false,
+                IsFullyVerified = fail == 0 && warn == 0 && nodeItems.Count > 0,
+                OptionsSummary = optionsSummary,
+                SummaryMessage = $"{nodeItems.Count}대 원격 노드 중 {ok}대 실행 성공 · 주의 {warn}대 · 실패 {fail}대",
                 Items = nodeItems.ToList()
             };
             EnsureDigest(rec);

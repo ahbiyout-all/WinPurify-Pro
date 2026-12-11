@@ -13,7 +13,7 @@ namespace WinPurifyPro.Models
         public string RamUsageText { get; set; } = string.Empty;
         public string DiskFreeText { get; set; } = string.Empty;
         public int AppliedRulesCount { get; set; }
-        public int TotalRulesCount { get; set; } = 50;
+        public int TotalRulesCount { get; set; } = 51;
         public int OptimizationScore { get; set; }
         public bool IsNativeCoreActive { get; set; }
         public string LastCleanTime { get; set; } = "미실행";

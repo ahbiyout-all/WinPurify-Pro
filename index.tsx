@@ -44,9 +44,6 @@ import {
   PieChart,
   Pie,
   Cell,
-  LineChart,
-  Line,
-  ComposedChart,
   XAxis,
   YAxis,
   Tooltip,
@@ -65,6 +62,8 @@ import { ResultsReporterModal } from './src/components/ResultsReporterModal';
 import {
   ExecutionReportRecord,
   computeReportDigestSha256,
+  createAccountPurgeExecutionReport,
+  createDefaultProfileExecutionReport,
   createFleetExecutionReport,
   createHandoverExecutionReport,
   createOptimizationExecutionReport,
@@ -120,7 +119,7 @@ const LICENSE_TEXT_KO = `=======================================================
 1. 개발자는 본 계약 조건에 따라 사용자에게 비독점적이고 양도 불가능한 소프트웨어 사용 권한을 
    부여합니다.
 2. 개인 사용자 및 기업, 교육기관, 공공기관은 정식 라이선스 범위 내에서 Windows 운영체제 
-   기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 50개 핵심 정화 모듈, 클린 환경 인수인계, 
+   기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 51개 핵심 정화 모듈, 클린 환경 인수인계, 
    실시간 모니터링, 자동 스케줄러, 세이프포인트 백업 및 복원 기능을 자유롭게 사용할 수 있습니다.
 3. Unpacked Multi-File 정식 설치 또는 Portable 단독 실행 패키지 형태로 허가된 시스템에 
    배포하여 사용할 수 있습니다.
@@ -197,7 +196,7 @@ INSTALLING, OR USING WINPURIFY PRO.
 This End User License Agreement ("EULA") is a legal agreement between you (either an 
 individual or a single legal entity, hereinafter "User") and Lead Developer AhBiYout ("Licensor", 
 developer of WinPurify Pro) regarding the use of "WinPurify Pro" (including the 
-50-module optimization and clean handover suite, native C++ acceleration core PurifyEngineCore.dll, 
+51-module optimization and clean handover suite, native C++ acceleration core PurifyEngineCore.dll, 
 built-in Central Commander multi-PC fleet management console, opt-in WinPurifyAgentService 
 bench service, and associated documentation).
 
@@ -215,7 +214,7 @@ AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 1.2 You may deploy the Software in Unpacked Multi-File directory installation mode or 
     Standalone Portable mode for personal, educational, corporate, and commercial system 
     maintenance purposes.
-1.3 All features including 50 curated optimization modules, clean handover engine, real-time 
+1.3 All features including 51 curated optimization modules, clean handover engine, real-time 
     hardware telemetry, automation scheduler, and Live Safepoint registry backup are 
     authorized for operation under this license.
 
@@ -623,15 +622,62 @@ const App: React.FC = () => {
   const [showScheduleModal, setShowScheduleModal] = useState<boolean>(false);
   const [showCommanderModal, setShowCommanderModal] = useState<boolean>(false);
   const [isCommanderRunning, setIsCommanderRunning] = useState<boolean>(false);
-  const [showCommanderConflictModal, setShowCommanderConflictModal] = useState<boolean>(false);
   const [commanderPreset, setCommanderPreset] = useState<string>('Safe (권장 기본)');
   const [showDefaultProfileWarningModal, setShowDefaultProfileWarningModal] = useState<boolean>(false);
+  const [defaultProfileRiskAck, setDefaultProfileRiskAck] = useState<boolean>(false);
+  const [hasDefaultProfileBackup, setHasDefaultProfileBackup] = useState<boolean>(false);
   const [executionReports, setExecutionReports] = useState<ExecutionReportRecord[]>(() => loadExecutionReportsFromStorage());
   const [showResultsReporterModal, setShowResultsReporterModal] = useState<boolean>(false);
   const [selectedReporterId, setSelectedReporterId] = useState<string | null>(null);
-  const [showTelemetryModal, setShowTelemetryModal] = useState<boolean>(false);
-  const [telemetryHorizon, setTelemetryHorizon] = useState<'7d' | '30d' | '90d' | 'all'>('7d');
-  const [telemetryCopied, setTelemetryCopied] = useState<boolean>(false);
+
+  interface RiskConfirmModalState {
+    isOpen: boolean;
+    title: string;
+    subtitle: string;
+    severity: 'critical' | 'high';
+    severityLabel: string;
+    targetsSummary: string;
+    impactBullets: string[];
+    safepointNote: string;
+    ackLabel: string;
+    confirmLabel: string;
+    onConfirm: (() => void) | null;
+  }
+
+  const [riskConfirmModal, setRiskConfirmModal] = useState<RiskConfirmModalState>({
+    isOpen: false,
+    title: '',
+    subtitle: '',
+    severity: 'critical',
+    severityLabel: '',
+    targetsSummary: '',
+    impactBullets: [],
+    safepointNote: '',
+    ackLabel: '위 위험 내용 및 영구 삭제 영향을 확인했습니다.',
+    confirmLabel: '확인 후 실행',
+    onConfirm: null
+  });
+  const [riskConfirmAck, setRiskConfirmAck] = useState<boolean>(false);
+
+  const openRiskConfirmModal = (payload: Omit<RiskConfirmModalState, 'isOpen'>) => {
+    setRiskConfirmAck(false);
+    playAlertSound('warning');
+    setRiskConfirmModal({ ...payload, isOpen: true });
+  };
+
+  const closeRiskConfirmModal = () => {
+    setRiskConfirmAck(false);
+    setRiskConfirmModal(prev => ({ ...prev, isOpen: false, onConfirm: null }));
+    addLog('[안전 가드] 사용자가 고위험 작업 실행을 취소했습니다.');
+  };
+
+  const confirmAndRunRiskModal = () => {
+    if (!riskConfirmAck || !riskConfirmModal.onConfirm) return;
+    const fn = riskConfirmModal.onConfirm;
+    setRiskConfirmAck(false);
+    setRiskConfirmModal(prev => ({ ...prev, isOpen: false, onConfirm: null }));
+    fn();
+  };
 
   const appendExecutionReport = (record: ExecutionReportRecord) => {
     setExecutionReports(prev => {
@@ -1131,7 +1177,6 @@ const App: React.FC = () => {
   const [isHwScanning, setIsHwScanning] = useState<boolean>(false);
   const [hwScanProgress, setHwScanProgress] = useState<number>(0);
   const [hwScanStep, setHwScanStep] = useState<string>('');
-  const [hwDriftSimulated, setHwDriftSimulated] = useState<boolean>(false);
   const [hwReportCopied, setHwReportCopied] = useState<boolean>(false);
   const [hwAuditLogs, setHwAuditLogs] = useState<string[]>([
     `[2026-10-09 10:00:00] [HW-BASELINE] 기준 하드웨어 핑거프린트 최초 등록 완료 (SHA256:7b1d9c...)`,
@@ -1191,39 +1236,6 @@ const App: React.FC = () => {
     }, 500);
   };
 
-  const handleSimulateDrift = () => {
-    if (hwDriftSimulated) {
-      // Revert to original baseline
-      setCurrentSpec(DEFAULT_BASELINE_SPEC);
-      setRamGb({ used: 5.4, total: 16.0 });
-      setHwDriftSimulated(false);
-      const msg = '[HW-DRIFT-SIM] 하드웨어 상태를 순정 기준 스펙(16GB DDR5 / 1TB NVMe)으로 복원하였습니다.';
-      setHwAuditLogs(prev => [msg, ...prev]);
-      addLog(msg);
-      dispatchTrayNotification('하드웨어 원상태 복원', '시뮬레이션 하드웨어가 기본 기준치로 복원되었습니다.', 'info');
-    } else {
-      // Simulate hardware upgrade (e.g., RAM 16GB -> 32GB, Samsung 990 PRO 2TB NVMe)
-      const upgradedSpec: HardwareSpecInfo = {
-        ...DEFAULT_BASELINE_SPEC,
-        ramTotalGb: 32,
-        ramChannel: 'Dual-Channel (DDR5 6000 MT/s, 32GB Upgraded)',
-        storageModel: 'Samsung SSD 990 PRO 2TB (PCIe 4.0 x4 NVMe)',
-        storageCapacityGb: 2000,
-        storageFreeGb: 1420,
-        fingerprintHash: 'SHA256:c842b10f5e7182ab93d64023fa81944810e7b99c824f114ea025c8d00921fb94',
-        verifiedAt: new Date().toLocaleString('ko-KR') + ' (Hardware Drift Detected)'
-      };
-      setCurrentSpec(upgradedSpec);
-      setRamGb({ used: 7.2, total: 32.0 });
-      setHwDriftSimulated(true);
-      playAlertSound('warning');
-      const msg = '[HW-DRIFT-SIM] ⚡ 하드웨어 스펙 변경 발생: 물리 RAM 16GB → 32GB 확장 & 2TB NVMe SSD 교체 감지됨!';
-      setHwAuditLogs(prev => [msg, ...prev]);
-      addLog(msg);
-      dispatchTrayNotification('⚠️ 하드웨어 드리프트 감지!', '물리 RAM이 32GB로 증설되고 스토리지가 변경되었습니다. 신규 기준치 승인이 필요합니다.', 'warning');
-    }
-  };
-
   const handleRenewBaselineAndRetune = () => {
     setBaselineSpec(currentSpec);
     setHasSafepoint(true);
@@ -1248,13 +1260,12 @@ const App: React.FC = () => {
   const handleResetHwVerifyDefaults = () => {
     setBaselineSpec(DEFAULT_BASELINE_SPEC);
     setCurrentSpec(DEFAULT_BASELINE_SPEC);
-    setHwDriftSimulated(false);
     setRamGb({ used: 5.4, total: 16.0 });
     setHwVerifyActiveTab('status');
     setIsHwScanning(false);
     setHwScanProgress(0);
     setHwScanStep('');
-    const msg = '[HW-RESET] 하드웨어 스펙 기준치 및 시뮬레이션 상태가 순정 기본값(16GB DDR5 / 1TB NVMe)으로 복원되었습니다.';
+    const msg = '[HW-RESET] 하드웨어 스펙 기준치가 순정 기본값(16GB DDR5 / 1TB NVMe)으로 복원되었습니다.';
     setHwAuditLogs(prev => [msg, ...prev]);
     addLog(msg);
   };
@@ -2007,10 +2018,10 @@ const App: React.FC = () => {
       icon: '👥',
       serviceName: '협업 도구 (Slack / Zoom / New Teams) 로그인 세션 소거',
       category: '업무 & 협업',
-      description: '기업용 메신저 Slack의 워크스페이스 세션, Zoom 회의 계정 데이터, New Teams(UWP) 로컬 캐시를 일괄 소거하여 사내 세션을 안전하게 정리합니다.',
-      targetSummary: '%APPDATA%\\Slack | %APPDATA%\\Zoom\\data | %LOCALAPPDATA%\\Packages\\MSTeams_*',
+      description: '기업용 메신저 Slack의 워크스페이스/IndexedDB/Cookies 세션, Zoom 회의 계정 데이터, New Teams(UWP) 로컬 캐시를 일괄 소거하여 사내 세션을 안전하게 정리합니다.',
+      targetSummary: '%APPDATA%\\Slack | %APPDATA%\\Zoom\\data | %LOCALAPPDATA%\\Packages\\MSTeams_*\\LocalCache',
       isDetected: true,
-      detectedSummary: '활성 세션 감지됨 (협업 툴 캐시)',
+      detectedSummary: '활성 세션 감지됨 (Slack/Zoom/New Teams)',
       selected: false
     },
     {
@@ -2040,21 +2051,21 @@ const App: React.FC = () => {
       icon: '🕹️',
       serviceName: '게임 플랫폼 세션 (Steam, Riot Games, Epic Games)',
       category: '게임 & 엔터테인먼트',
-      description: 'Steam Guard 인증 토큰(ssfn*) 및 자동로그인 vdf/레지스트리, Riot Games Client 로그인 토큰, Epic Games Launcher 인증 세션을 일괄 해제합니다.',
-      targetSummary: 'Steam\\config\\loginusers.vdf | ssfn* | Riot Client\\Data | EpicGamesLauncher',
+      description: '레지스트리 SteamPath 및 기본 경로의 Steam Guard(ssfn*)/loginusers.vdf, Riot Games Client 토큰, Epic Games Launcher Config·webcache*를 일괄 해제합니다.',
+      targetSummary: 'HKCU\\Steam\\SteamPath (loginusers.vdf, ssfn*) | Riot Client\\Data | EpicGamesLauncher\\Saved\\webcache*',
       isDetected: true,
-      detectedSummary: '게임 런처 세션 감지됨',
+      detectedSummary: '게임 런처 세션 감지됨 (Steam/Riot/Epic)',
       selected: false
     },
     {
       id: 'developer-creds',
       icon: '💻',
-      serviceName: '개발자 자격 증명 (Git/GitHub, SSH 개인키, AWS/GCloud CLI)',
+      serviceName: '개발자 & AI CLI 자격 증명 (Git/SSH, AWS/GCloud/Kube/Docker/NPM, AI)',
       category: '개발자 & 엔지니어링',
-      description: 'GitHub Desktop 토큰, Windows Credential의 git:https:// 자격 증명, SSH 개인키(id_rsa, id_ed25519), AWS/GCloud CLI 인증 캐시를 안전하게 소거합니다.',
-      targetSummary: '%APPDATA%\\GitHub Desktop | %USERPROFILE%\\.ssh | .aws | %APPDATA%\\gcloud',
+      description: 'GitHub Desktop·git Credential, SSH 키, AWS·GCloud·Azure·Kube·Docker·NPM 토큰 및 Claude·Codex·Gemini·Cursor·Windsurf 인증 캐시를 안전하게 소거합니다.',
+      targetSummary: 'GitHub Desktop | .ssh | .aws | gcloud | .kube | .npmrc | .docker | .azure | Claude/Codex/Gemini/Cursor/Windsurf',
       isDetected: true,
-      detectedSummary: '개발자 키 & CLI 토큰 감지됨',
+      detectedSummary: '개발자 & AI CLI 세션 감지됨',
       selected: false
     },
     {
@@ -2080,70 +2091,6 @@ const App: React.FC = () => {
       selected: false
     }
   ]);
-
-  interface CommanderConfirmationRecord {
-    id: string;
-    timestamp: string;
-    commanderIp: string;
-    commandType: string;
-    commandTitle: string;
-    details: string;
-    executionTimeMs: number;
-    scenario: string;
-    targetsPurged: number;
-    hmacVerified: boolean;
-  }
-
-  const [commanderConfirmations, setCommanderConfirmations] = useState<CommanderConfirmationRecord[]>([
-    {
-      id: 'conf-init',
-      timestamp: '16:12:08',
-      commanderIp: '192.168.1.100 (Central Commander)',
-      commandType: 'AccountPurge',
-      commandTitle: '원격 업무 PC 반납 정화 (Zero-Trace)',
-      details: '[실시간 확인] 8개 타깃 서비스 토큰 무복구 파쇄 및 세션 프로세스 강제 종료 완료 (HMAC-SHA256 서명 검증됨)',
-      executionTimeMs: 342,
-      scenario: 'workplace',
-      targetsPurged: 8,
-      hmacVerified: true
-    }
-  ]);
-  const [latestCommanderStatus, setLatestCommanderStatus] = useState<string>('🟢 원격 관제 채널 대기 중 (Opt-In TLS:9874 / UDP:9871 | 평문 9870 비활성)');
-  const [isSimulatingConfirmation, setIsSimulatingConfirmation] = useState<boolean>(false);
-
-  const handleSimulateCommanderConfirmation = (preset: 'workplace' | 'full' | 'public' | 'developer' = 'workplace') => {
-    setIsSimulatingConfirmation(true);
-    setLatestCommanderStatus('⚡ [수신 중] Central Commander로부터 원격 정화 명령 수신 중...');
-    playAlertSound('warning');
-
-    setTimeout(() => {
-      let title = '🏢 업무 PC 반납 정화';
-      let count = 8;
-      if (preset === 'full') { title = '💻 PC 양도/판매 (Zero-Trace 전체)'; count = 13; }
-      else if (preset === 'public') { title = '☕ 공용/PC방 이용 후 세션 정화'; count = 7; }
-      else if (preset === 'developer') { title = '👨‍💻 개발자/보안 점검 정화'; count = 5; }
-
-      const elapsed = Math.floor(Math.random() * 150 + 250);
-      const newRec: CommanderConfirmationRecord = {
-        id: `conf-${Date.now()}`,
-        timestamp: new Date().toLocaleTimeString('ko-KR', { hour12: false }),
-        commanderIp: '192.168.1.100 (Central Commander)',
-        commandType: 'AccountPurge',
-        commandTitle: `원격 ${title}`,
-        details: `[실시간 확인] ${count}개 대상 서비스 토큰 무복구 파쇄 및 세션 프로세스 강제 종료 완료 (HMAC-SHA256 서명 검증됨)`,
-        executionTimeMs: elapsed,
-        scenario: preset,
-        targetsPurged: count,
-        hmacVerified: true
-      };
-
-      setCommanderConfirmations(prev => [newRec, ...prev.slice(0, 20)]);
-      setLatestCommanderStatus(`✅ [Commander 원격 확인 완료] 192.168.1.100 -> ${title} (${elapsed}ms)`);
-      setIsSimulatingConfirmation(false);
-      playAlertSound('complete');
-      addLog(`[Commander 확인 수신] 중앙 관제 콘솔(${newRec.commanderIp})로부터 '${title}' 원격 정화 완료 영수증을 수신하였습니다.`);
-    }, 600);
-  };
 
   const handleOpenAccountPurgeModal = () => {
     accountPurgeSnapshotRef.current = {
@@ -2198,18 +2145,46 @@ const App: React.FC = () => {
     addLog(`[계정 정화] 시나리오 프리셋 적용: ${presetName} (${selectedIds.length}개 대상 선택)`);
   };
 
+  const DEFAULT_ACCOUNT_DETECTED_SUMMARIES: Record<string, string> = {
+    'ms-account': '활성 세션 감지됨 (WAM 토큰)',
+    'adobe-session': '활성 세션 감지됨 (OOBE 세션)',
+    'autodesk-session': '활성 세션 감지됨 (LoginState)',
+    'edge-session': '활성 세션 감지됨 (Edge 쿠키/세션)',
+    'chrome-session': '활성 세션 감지됨 (Google 계정 동기화)',
+    'kakaotalk-session': '활성 세션 감지됨 (카카오톡 프로필)',
+    'discord-session': '활성 세션 감지됨 (Discord LevelDB)',
+    'telegram-session': '활성 세션 감지됨 (tdata 세션 키)',
+    'collab-session': '활성 세션 감지됨 (Slack/Zoom/New Teams)',
+    'npki-cert': '공동인증서 보관함 감지됨',
+    'cloud-drive': '동기화 세션 감지됨',
+    'gaming-platform': '게임 런처 세션 감지됨 (Steam/Riot/Epic)',
+    'developer-creds': '개발자 & AI CLI 세션 감지됨',
+    'wincred-generic': '자격 증명 보관함 감지됨',
+    'netshares-session': '활성 공유 세션 감지됨',
+  };
+
   const handleScanAccountTargets = () => {
     setAccountPurgeStatus('시스템 계정 및 로그인 세션 검사 중...');
+    const detectedTotal = accountTargets.length;
     setTimeout(() => {
-      setAccountTargets(prev => prev.map(t => ({ ...t, isDetected: true })));
-      const count = accountTargets.length;
-      setAccountPurgeStatus(`검사 완료: ${count}개 서비스에서 활성 자격 증명 및 세션이 감지되었습니다.`);
-      addLog(`[계정 정화] 계정 세션 스캔 완료 (${count}개 서비스 감지됨)`);
+      setAccountTargets(prev =>
+        prev.map(t => ({
+          ...t,
+          isDetected: true,
+          detectedSummary: DEFAULT_ACCOUNT_DETECTED_SUMMARIES[t.id] || '활성 세션 감지됨'
+        }))
+      );
+      setAccountPurgeStatus(`검사 완료: ${detectedTotal}개 서비스에서 활성 자격 증명 및 세션이 감지되었습니다.`);
+      addLog(`[계정 정화] 계정 세션 스캔 완료 (${detectedTotal}개 서비스 감지됨)`);
     }, 450);
   };
 
-  const handlePurgeSelectedAccounts = () => {
+  const executePurgeSelectedAccounts = () => {
     if (isAccountPurging) return;
+    const capturedTargets = accountTargets.filter(t => t.selected);
+    if (capturedTargets.length === 0) return;
+
+    const purgeStartedAt = Date.now();
     accountPurgeSnapshotRef.current = null;
     setIsAccountPurging(true);
     setAccountPurgeStatus('선택된 계정 강제 로그아웃 및 자격 증명 정화 진행 중...');
@@ -2220,13 +2195,49 @@ const App: React.FC = () => {
     }
 
     setTimeout(() => {
-      const selectedCount = accountTargets.filter(t => t.selected).length;
-      setAccountTargets(prev => prev.map(t => t.selected ? { ...t, isDetected: false, detectedSummary: '정화 완료 (로그아웃됨)' } : t));
+      const selectedCount = capturedTargets.length;
+      const capturedIds = new Set(capturedTargets.map(t => t.id));
+      setAccountTargets(prev => prev.map(t => (capturedIds.has(t.id) ? { ...t, isDetected: false, detectedSummary: '정화 완료 (로그아웃됨)' } : t)));
       setIsAccountPurging(false);
       setAccountPurgeStatus(`정화 완료: 총 ${selectedCount}개 계정/브라우저 세션이 성공적으로 로그아웃되었습니다.`);
       playAlertSound('complete');
       addLog(`[계정 정화 완료] 총 ${selectedCount}개 계정 세션 및 자격 증명 정화 완료 (Zero-Trace)`);
+      void createAccountPurgeExecutionReport(
+        capturedTargets,
+        terminateProcessesBeforePurge,
+        Date.now() - purgeStartedAt
+      ).then(appendExecutionReport);
     }, 1200);
+  };
+
+  const handlePurgeSelectedAccounts = () => {
+    if (isAccountPurging) return;
+    const capturedTargets = accountTargets.filter(t => t.selected);
+    if (capturedTargets.length === 0) return;
+
+    const bullets = capturedTargets
+      .slice(0, 10)
+      .map(t => `🔐 [${t.category}] ${t.serviceName} — ${t.targetSummary}`);
+    if (capturedTargets.length > 10) {
+      bullets.push(`🔐 ... 외 ${capturedTargets.length - 10}개 계정/세션 타깃 추가`);
+    }
+    if (terminateProcessesBeforePurge) {
+      bullets.push('⚡ [프로세스 선종료 활성] 실행 중인 Chrome·Edge·메신저·개발 IDE·클라우드 앱이 저장 없이 즉시 강제 종료됩니다.');
+    }
+    bullets.push('💥 [복구 불가] Windows DPAPI & CredDeleteW 자격증명·토큰·쿠키·SSH/Git 키가 영구 파쇄됩니다.');
+
+    openRiskConfirmModal({
+      title: '통합 계정 강제 로그아웃 & 자격 증명 영구 파쇄 경고',
+      subtitle: '선택한 서비스의 활성 세션, 저장 암호, 토큰 및 Windows 자격 증명을 즉시 영구 소거합니다.',
+      severity: 'critical',
+      severityLabel: `CRITICAL · ${capturedTargets.length}개 계정/세션 영구 파쇄`,
+      targetsSummary: `소거 대상 ${capturedTargets.length}개 서비스 · 프로세스 선행 종료: ${terminateProcessesBeforePurge ? 'ON (강제 종료)' : 'OFF'}`,
+      impactBullets: bullets,
+      safepointNote: '⚠️ 경고: 파쇄된 인증 토큰·비밀번호·브라우저 세션은 Live Safepoint로 복원할 수 없으며, 실행 후 재로그인이 필요합니다.',
+      ackLabel: '실행 중 앱 강제 종료 및 계정/자격증명의 복구 불가능한 소거에 동의합니다.',
+      confirmLabel: `🚨 ${capturedTargets.length}개 계정 일괄 파쇄 실행`,
+      onConfirm: executePurgeSelectedAccounts
+    });
   };
 
   const playAlertSound = (type: 'warning' | 'complete') => {
@@ -2461,6 +2472,7 @@ const App: React.FC = () => {
     if (id === 'spc-sync-default-user-profile') {
       const current = modules.find(m => m.id === id);
       if (current && !current.selected) {
+        setDefaultProfileRiskAck(false);
         setShowDefaultProfileWarningModal(true);
         return;
       }
@@ -2469,24 +2481,32 @@ const App: React.FC = () => {
   };
 
   const handleConfirmDefaultProfile = () => {
+    if (!defaultProfileRiskAck) return;
     setModules(prev => prev.map(m => m.id === 'spc-sync-default-user-profile' ? { ...m, selected: true } : m));
+    setDefaultProfileRiskAck(false);
     setShowDefaultProfileWarningModal(false);
     addLog('[경고 승인] Windows 기본 프로필(Default) 덮어쓰기 복제 특수 모듈이 활성화되었습니다.');
   };
 
   const handleCancelDefaultProfile = () => {
+    setDefaultProfileRiskAck(false);
     setShowDefaultProfileWarningModal(false);
   };
 
   const handleSelectAll = (select: boolean) => {
     setModules(prev => prev.map(m => {
-      // Special category tasks are never selected in bulk unless viewed under Special category
-      if (select && m.category === 'Special' && selectedCategory !== 'Special') {
+      // Special category tasks are never selected in bulk unless viewed under Special category.
+      // spc-sync-default-user-profile always requires individual click + warning confirmation modal.
+      if (select && (m.id === 'spc-sync-default-user-profile' || (m.category === 'Special' && selectedCategory !== 'Special'))) {
         return { ...m, selected: false };
       }
       return { ...m, selected: select };
     }));
-    addLog(`모듈 일괄 ${select ? '선택' : '해제'} 완료.`);
+    if (select && selectedCategory === 'Special') {
+      addLog("[안전 가드] 'Windows 기본 프로필 덮어쓰기 복제(spc-sync-default-user-profile)'는 경고 확인을 위해 전체 선택에서 자동 제외됩니다.");
+    } else {
+      addLog(`모듈 일괄 ${select ? '선택' : '해제'} 완료.`);
+    }
   };
 
   const handlePreset = (risk: 'Safe' | 'Deep') => {
@@ -2576,7 +2596,7 @@ const App: React.FC = () => {
     startFullScan();
   };
 
-  const handleOptimize = () => {
+  const executeOptimizeNow = () => {
     if (isProcessing || selectedCount === 0) return;
     if (isCommanderRunning) {
       addLog(`[동시 실행 모드] Central Commander와 동시 구동 중 - WinPurify Pro 로컬 엔진 최적화를 정상 수행합니다.`);
@@ -2603,6 +2623,9 @@ const App: React.FC = () => {
       addLog(`[엔진 파이프라인] Pre-flight UAC 검사 완료 (고권한 모듈 ${adminMods}개, 최대 동적 타임아웃 ${maxTimeout}s 적용)`);
       addLog(`[Failover Trace] Native C++ -> Fast CLI -> PowerShell Core (async stdout/stderr) 계층 실행 추적 완료.`);
       const capturedIdSet = new Set(capturedMods.map(m => m.id));
+      if (capturedIdSet.has('spc-sync-default-user-profile')) {
+        setHasDefaultProfileBackup(true);
+      }
       setModules(prev => prev.map(m => (capturedIdSet.has(m.id) ? { ...m, status: 'Done', estimatedKb: 0 } : m)));
       setIsProcessing(false);
       const freed = formatSize(capturedReclaimableBytes);
@@ -2615,6 +2638,53 @@ const App: React.FC = () => {
         true
       ).then(appendExecutionReport);
     }, 550);
+  };
+
+  const handleOptimize = () => {
+    if (isProcessing || selectedCount === 0) return;
+    const selectedMods = modules.filter(m => m.selected);
+    const criticalMods = selectedMods.filter(m => m.risk === 'Risky' || m.category === 'Special');
+    const deepMods = selectedMods.filter(m => m.risk === 'Deep' && m.category !== 'Special');
+
+    if (criticalMods.length === 0 && deepMods.length === 0) {
+      executeOptimizeNow();
+      return;
+    }
+
+    const isCritical = criticalMods.length > 0;
+    const bullets: string[] = [];
+    criticalMods.slice(0, 8).forEach(m => {
+      const tag = m.category === 'Special' ? '특수/고위험' : '위험(Risky)';
+      bullets.push(`🚨 [${tag}] ${m.name} — ${m.description}`);
+    });
+    if (criticalMods.length > 8) {
+      bullets.push(`🚨 ... 외 고위험/특수 모듈 ${criticalMods.length - 8}개 추가 선택됨`);
+    }
+    deepMods.slice(0, isCritical ? 3 : 6).forEach(m => {
+      bullets.push(`⚠️ [심층(Deep)] ${m.name} — ${m.description}`);
+    });
+    if (deepMods.length > (isCritical ? 3 : 6)) {
+      bullets.push(`⚠️ ... 외 심층(Deep) 모듈 ${deepMods.length - (isCritical ? 3 : 6)}개 추가 선택됨`);
+    }
+
+    openRiskConfirmModal({
+      title: isCritical ? '고위험 · 특수 모듈 정화 실행 경고' : '심층(Deep) 정화 모듈 실행 확인',
+      subtitle: isCritical
+        ? '선택된 항목에 영구 데이터 파기 또는 OS 템플릿을 변경하는 고위험·특수 모듈이 포함되어 있습니다.'
+        : '선택된 심층(Deep) 모듈이 시스템 캐시, 인증 토큰 또는 고급 Windows 설정을 변경합니다.',
+      severity: isCritical ? 'critical' : 'high',
+      severityLabel: isCritical
+        ? `CRITICAL · 고위험/특수 모듈 ${criticalMods.length}개 포함`
+        : `HIGH WARNING · 심층(Deep) 정화 모듈 ${deepMods.length}개 포함`,
+      targetsSummary: `전체 선택 ${selectedMods.length}개 모듈 (고위험/특수 ${criticalMods.length}개 · 심층 ${deepMods.length}개 · 예상 회수 ${formatSize(totalReclaimableBytes)})`,
+      impactBullets: bullets,
+      safepointNote: isCritical
+        ? '🛡️ 실행 직전 Live Safepoint 레지스트리 스냅샷이 생성되지만, 삭제된 파일·브라우저 User Data·자격증명·치환된 시스템 파일은 레지스트리 롤백으로 복구되지 않습니다.'
+        : '🛡️ 실행 직전 Live Safepoint 레지스트리 스냅샷이 자동 생성됩니다. 단, 캐시/임시파일/로그 삭제분은 휴지통을 거치지 않고 영구 제거됩니다.',
+      ackLabel: '포함된 고위험/심층 모듈 목록과 영구 삭제·시스템 변경 영향을 확인했습니다.',
+      confirmLabel: `확인 후 ${selectedMods.length}개 모듈 실행`,
+      onConfirm: executeOptimizeNow
+    });
   };
 
   const handleRollback = () => {
@@ -2633,6 +2703,41 @@ const App: React.FC = () => {
     dispatchTrayNotification('🧹 고속 유지보수 완료', '임시 파일(%TEMP%) · DNS 캐시(ipconfig /flushdns) · 휴지통 정리가 즉시 완료되었습니다.', 'success');
     addLog(`[고속 유지보수] Windows Temp · DNS 리졸버 캐시 플러시 · 휴지통 고속 정리 완료.`);
     void createQuickMaintenanceExecutionReport(140).then(appendExecutionReport);
+  };
+
+  const executeRestoreDefaultProfileNow = () => {
+    if (!hasDefaultProfileBackup || isProcessing) return;
+    const restoreStartedAt = Date.now();
+    setIsProcessing(true);
+    addLog(`[기본 프로필 롤백] %SystemDrive%\\Users\\Default_Backup_WinPurify 원본을 Default 프로필로 복원 중...`);
+
+    setTimeout(() => {
+      setIsProcessing(false);
+      dispatchTrayNotification('↩️ 기본 프로필 원본 복원 완료', '순정 Windows Default 프로필과 최소 권한 SID ACL이 안전하게 복구되었습니다.', 'success');
+      addLog(`[기본 프로필 롤백 완료] Default_Backup_WinPurify → Default 복원 및 최소 권한 SID ACL(*S-1-5-18/*S-1-5-32-544/*S-1-5-32-545) 적용 완료.`);
+      void createDefaultProfileExecutionReport('restore', Date.now() - restoreStartedAt).then(appendExecutionReport);
+    }, 420);
+  };
+
+  const handleRestoreDefaultProfile = () => {
+    if (!hasDefaultProfileBackup || isProcessing) return;
+    openRiskConfirmModal({
+      title: 'Windows 기본 프로필(Default) 원본 롤백 복원 확인',
+      subtitle: '시스템 신규 계정 생성용 공용 템플릿(C:\\Users\\Default)을 순정 백업본으로 덮어씁니다.',
+      severity: 'high',
+      severityLabel: 'HIGH RISK · OS 공용 템플릿 덮어쓰기',
+      targetsSummary: 'C:\\Users\\Default_Backup_WinPurify → C:\\Users\\Default (NTUSER.DAT + SID ACL)',
+      impactBullets: [
+        '📂 원본 백업 경로: %SystemDrive%\\Users\\Default_Backup_WinPurify',
+        '🎯 덮어쓰기 대상 경로: %SystemDrive%\\Users\\Default (NTUSER.DAT 포함)',
+        '🔐 복원 후 SYSTEM(*S-1-5-18) · Administrators(*S-1-5-32-544) · Users(*S-1-5-32-545 RX) 최소 권한 SID ACL이 재적용됩니다.',
+        '⚠️ 현재 Default 템플릿에 적용해 둔 사용자 지정 설정은 백업 시점 상태로 대체됩니다.'
+      ],
+      safepointNote: 'ℹ️ 기존에 생성되어 있는 사용자 계정에는 영향을 주지 않으며 향후 새로 생성되는 계정부터 적용됩니다.',
+      ackLabel: '현재 Default 프로필 템플릿이 백업본으로 덮어써짐을 확인했습니다.',
+      confirmLabel: '↩️ 확인 후 원본 복원 실행',
+      onConfirm: executeRestoreDefaultProfileNow
+    });
   };
 
   const scheduleSnapshotRef = useRef<{
@@ -3394,35 +3499,6 @@ const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Central Commander Simultaneous Execution Status Banner */}
-      {isCommanderRunning && (
-        <div className="bg-emerald-950/80 border-b border-emerald-500/40 px-6 py-2.5 flex items-center justify-between gap-4 text-xs text-emerald-200 animate-in fade-in duration-200">
-          <div className="flex items-center gap-2.5">
-            <span className="p-1 rounded bg-emerald-500/20 text-emerald-400 font-bold">🟢 동시 실행 중</span>
-            <span>
-              <strong>Central Commander(중앙 관제 콘솔)와 WinPurify Pro가 한 PC에서 동시에 실행 중입니다.</strong> 로컬 PC 최적화와 다중 PC 원격 관제를 충돌 없이 나란히 수행할 수 있습니다. (SO_REUSEADDR 소켓 공유 &amp; C++ 커널 가속 활성화)
-            </span>
-          </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <button
-              onClick={() => setShowCommanderModal(true)}
-              className="px-2.5 py-1 rounded bg-emerald-900/80 hover:bg-emerald-800 text-emerald-100 font-bold border border-emerald-600/50 transition cursor-pointer"
-            >
-              관제 콘솔 보기
-            </button>
-            <button
-              onClick={() => {
-                setIsCommanderRunning(false);
-                addLog('[Central Commander] 사용자가 중앙 관제 콘솔을 종료하였습니다. (WinPurify Pro 메인 단독 실행 유지)');
-              }}
-              className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold border border-slate-700 transition cursor-pointer"
-            >
-              커맨더만 종료
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Main Dashboard Layout */}
       <div id="dashboard-body" className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-5 p-5">
         
@@ -3509,19 +3585,11 @@ const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Diagnostics, Fleet & Rollback Tools */}
+          {/* Diagnostics, Security & Maintenance Tools */}
           <div id="tools-sidebar-box" className={`p-3 rounded-lg ${currentTheme.card} border space-y-1.5`}>
             <h3 className={`text-[11px] font-semibold ${currentTheme.panelSub} tracking-wider uppercase px-1 mb-1`}>
               보안 · 관제 · 도구
             </h3>
-            <button
-              type="button"
-              onClick={handleQuickMaintenance}
-              className="w-full text-left px-2.5 py-1.5 rounded-md border border-emerald-700/70 bg-emerald-950/30 hover:bg-emerald-900/50 text-emerald-300 text-xs font-medium flex items-center gap-2 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>고속 유지보수 (Temp·DNS)</span>
-            </button>
             <button
               type="button"
               onClick={handleOpenAccountPurgeModal}
@@ -3577,14 +3645,6 @@ const App: React.FC = () => {
               <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">
                 {executionReports.length}
               </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowTelemetryModal(true)}
-              className="w-full text-left px-2.5 py-1.5 rounded-md border border-slate-700/70 hover:bg-slate-800/60 text-xs font-medium flex items-center gap-2 cursor-pointer"
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>효율 텔레메트리 분석</span>
             </button>
             <button
               type="button"
@@ -3841,27 +3901,48 @@ const App: React.FC = () => {
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">Zero-Trace &amp; Template</span>
                   </div>
                   <p className="text-xs text-rose-300/80 mt-1 leading-relaxed max-w-2xl">
-                    Microsoft Live/Office WAM 토큰 강제 로그아웃, Chrome/Edge/Whale/Firefox 브라우저 완전 공장 초기화(User Data 소거), Windows 기본 프로필(C:\Users\Default) 덮어쓰기 복제 등 시스템 원본에 중대한 영향을 미치는 특수 모듈을 안전하게 제어합니다.
+                    Microsoft Live/Office WAM 토큰 강제 로그아웃, Chrome/Edge/Whale/Brave/Firefox 브라우저 완전 공장 초기화(User Data 소거), Windows 기본 프로필(%SystemDrive%\Users\Default) 덮어쓰기 복제 및 원본 복원 등 특수 모듈을 안전하게 제어합니다.
                   </p>
                   <p className="text-[11px] text-amber-400/90 mt-1.5 font-medium flex items-center gap-1">
                     <span>※ 특수 기능 모듈은 시스템 템플릿 변경 및 데이터 영구 소거 방지를 위해 일반 최적화의 자동 선택에서 기본 제외됩니다.</span>
                   </p>
                 </div>
               </div>
-              <button
-                id="open-account-purge-from-special-banner"
-                onClick={handleOpenAccountPurgeModal}
-                className="self-start sm:self-center px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-lg shadow-rose-600/30 transition flex items-center gap-2 shrink-0 cursor-pointer"
-              >
-                <Lock className="w-4 h-4" />
-                <span>계정 정화 센터 열기</span>
-              </button>
+              <div className="flex flex-col sm:flex-row sm:flex-col gap-2 shrink-0 self-start sm:self-center">
+                <button
+                  id="open-account-purge-from-special-banner"
+                  onClick={handleOpenAccountPurgeModal}
+                  className="px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-lg shadow-rose-600/30 transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Lock className="w-4 h-4" />
+                  <span>계정 정화 센터 열기</span>
+                </button>
+                <button
+                  id="restore-default-profile-from-special-banner"
+                  onClick={handleRestoreDefaultProfile}
+                  disabled={!hasDefaultProfileBackup || isProcessing}
+                  title={showDetailTooltips ? 'Default_Backup_WinPurify 백업본으로 Windows Default 사용자 프로필을 즉시 롤백 복원합니다.' : undefined}
+                  className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-600 disabled:bg-slate-800 disabled:text-slate-500 text-white text-[11px] font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>기본 프로필 원본 복원</span>
+                </button>
+              </div>
             </div>
           )}
 
           {/* Special Category Sub-Category Tabs (Option A) */}
           {selectedCategory === 'Special' && (
-            <div id="special-subcategories-bar" className="p-1.5 rounded-xl bg-slate-900/90 border border-slate-700/80 shadow-inner flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+            <div
+              id="special-subcategories-bar"
+              className={`p-1.5 rounded-xl border shadow-inner flex flex-wrap sm:flex-nowrap items-center gap-1.5 ${
+                theme === 'white'
+                  ? 'bg-slate-100 border-slate-300'
+                  : theme === 'beige'
+                    ? 'bg-[#EFE9DC] border-[#DDD5C7]'
+                    : 'bg-slate-900/90 border-slate-700/80'
+              }`}
+            >
               <button
                 id="special-subtab-all"
                 type="button"
@@ -3869,13 +3950,19 @@ const App: React.FC = () => {
                 className={`flex-1 min-w-[100px] px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
                   specialSubCategory === 'All'
                     ? 'bg-gradient-to-r from-fuchsia-900 to-purple-900 text-fuchsia-100 border border-fuchsia-500/60 shadow-md shadow-fuchsia-950/40'
-                    : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white border border-transparent'
+                    : theme === 'white' || theme === 'beige'
+                      ? 'bg-white/80 hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300/70'
+                      : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white border border-transparent'
                 }`}
               >
                 <span>📑</span>
                 <span>전체 보기</span>
                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                  specialSubCategory === 'All' ? 'bg-fuchsia-500/30 text-fuchsia-200' : 'bg-slate-700 text-slate-400'
+                  specialSubCategory === 'All'
+                    ? 'bg-fuchsia-500/30 text-fuchsia-200'
+                    : theme === 'white' || theme === 'beige'
+                      ? 'bg-slate-200 text-slate-700'
+                      : 'bg-slate-700 text-slate-400'
                 }`}>
                   {specialCountAll}
                 </span>
@@ -3888,13 +3975,19 @@ const App: React.FC = () => {
                 className={`flex-1 min-w-[110px] px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
                   specialSubCategory === 'Account'
                     ? 'bg-gradient-to-r from-rose-900 to-pink-900 text-rose-100 border border-rose-500/60 shadow-md shadow-rose-950/40'
-                    : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white border border-transparent'
+                    : theme === 'white' || theme === 'beige'
+                      ? 'bg-white/80 hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300/70'
+                      : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white border border-transparent'
                 }`}
               >
                 <span>🔐</span>
                 <span>계정 &amp; 세션</span>
                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                  specialSubCategory === 'Account' ? 'bg-rose-500/30 text-rose-200' : 'bg-slate-700 text-slate-400'
+                  specialSubCategory === 'Account'
+                    ? 'bg-rose-500/30 text-rose-200'
+                    : theme === 'white' || theme === 'beige'
+                      ? 'bg-slate-200 text-slate-700'
+                      : 'bg-slate-700 text-slate-400'
                 }`}>
                   {specialCountAccount}
                 </span>
@@ -3907,13 +4000,19 @@ const App: React.FC = () => {
                 className={`flex-1 min-w-[110px] px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
                   specialSubCategory === 'FactoryReset'
                     ? 'bg-gradient-to-r from-red-900 to-orange-950 text-red-100 border border-red-500/60 shadow-md shadow-red-950/40'
-                    : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white border border-transparent'
+                    : theme === 'white' || theme === 'beige'
+                      ? 'bg-white/80 hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300/70'
+                      : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white border border-transparent'
                 }`}
               >
                 <span>🌐</span>
                 <span>공장 초기화</span>
                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                  specialSubCategory === 'FactoryReset' ? 'bg-red-500/30 text-red-200' : 'bg-slate-700 text-slate-400'
+                  specialSubCategory === 'FactoryReset'
+                    ? 'bg-red-500/30 text-red-200'
+                    : theme === 'white' || theme === 'beige'
+                      ? 'bg-slate-200 text-slate-700'
+                      : 'bg-slate-700 text-slate-400'
                 }`}>
                   {specialCountFactoryReset}
                 </span>
@@ -3926,13 +4025,19 @@ const App: React.FC = () => {
                 className={`flex-1 min-w-[110px] px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
                   specialSubCategory === 'Profile'
                     ? 'bg-gradient-to-r from-purple-900 to-indigo-900 text-purple-100 border border-purple-500/60 shadow-md shadow-purple-950/40'
-                    : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white border border-transparent'
+                    : theme === 'white' || theme === 'beige'
+                      ? 'bg-white/80 hover:bg-white text-slate-700 hover:text-slate-900 border border-slate-300/70'
+                      : 'bg-slate-800/60 hover:bg-slate-800 text-slate-300 hover:text-white border border-transparent'
                 }`}
               >
                 <span>👥</span>
                 <span>프로필 복제</span>
                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
-                  specialSubCategory === 'Profile' ? 'bg-purple-500/30 text-purple-200' : 'bg-slate-700 text-slate-400'
+                  specialSubCategory === 'Profile'
+                    ? 'bg-purple-500/30 text-purple-200'
+                    : theme === 'white' || theme === 'beige'
+                      ? 'bg-slate-200 text-slate-700'
+                      : 'bg-slate-700 text-slate-400'
                 }`}>
                   {specialCountProfile}
                 </span>
@@ -3947,13 +4052,17 @@ const App: React.FC = () => {
               <span>모듈 목록: <strong className={currentTheme.moduleTitle}>{filteredModules.length}개 표시 중</strong> (전체 {modules.length}개)</span>
               <button
                 onClick={() => setShowCustomModuleModal(true)}
-                className="px-2 py-0.5 rounded-md bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-bold text-[10px] transition cursor-pointer"
+                className={`px-2 py-0.5 rounded-md border font-bold text-[10px] transition cursor-pointer ${
+                  theme === 'white' || theme === 'beige'
+                    ? 'bg-sky-100 hover:bg-sky-200 border-sky-400 text-sky-800'
+                    : 'bg-sky-500/15 hover:bg-sky-500/25 border-sky-500/40 text-sky-300'
+                }`}
                 title={showDetailTooltips ? '작업실 전용 커스텀 정화 모듈(JSON Manifest)을 즉시 등록합니다.' : undefined}
               >
                 ➕ 커스텀 모듈 등록
               </button>
             </span>
-            <span className="text-[11px] font-mono opacity-70">선택됨: <strong className="text-sky-400">{selectedCount}</strong>개</span>
+            <span className="text-[11px] font-mono opacity-80">선택됨: <strong className={currentTheme.sizeText}>{selectedCount}</strong>개</span>
           </div>
 
           <div id="module-cards-container" onScroll={hideCardTooltip} className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-[460px] overflow-y-auto pr-1">
@@ -4010,14 +4119,20 @@ const App: React.FC = () => {
                   </span>
                   {item.requiresAdmin && (
                     <span
-                      className="text-[9px] px-1.5 py-0.2 rounded border hidden sm:inline-block shrink-0 bg-amber-500/10 text-amber-300 border-amber-500/30"
+                      className={`text-[9px] px-1.5 py-0.2 rounded border hidden sm:inline-block shrink-0 ${currentTheme.riskDeep}`}
                       title={showDetailTooltips ? '관리자 권한 필요 (Pre-flight UAC 점검)' : undefined}
                     >
                       UAC
                     </span>
                   )}
                   {(item.timeoutSeconds || 15) > 20 && (
-                    <span className="text-[9px] px-1.5 py-0.2 rounded border hidden sm:inline-block shrink-0 bg-sky-500/10 text-sky-300 border-sky-500/30 font-mono">
+                    <span
+                      className={`text-[9px] px-1.5 py-0.2 rounded border hidden sm:inline-block shrink-0 font-mono ${
+                        theme === 'white' || theme === 'beige'
+                          ? 'bg-sky-100 text-sky-800 border-sky-300'
+                          : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                      }`}
+                    >
                       {item.timeoutSeconds}s
                     </span>
                   )}
@@ -4893,15 +5008,6 @@ const App: React.FC = () => {
               </div>
             </div>
 
-            {/* Coexistence & Simultaneous Execution Status Notice */}
-            <div className="px-6 py-2 bg-emerald-950/40 border-b border-emerald-500/30 flex items-center justify-between text-[11px] text-emerald-300">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <strong>단일 WPF 통합 아키텍처 &amp; Opt-In TLS 9874 보안:</strong> 평문 HTTP 9870은 비활성화되었으며, 에이전트 활성화 시에만 TLS:9874 TOFU / UDP:9871 채널이 개방됩니다.
-              </span>
-              <span className="text-[10px] text-emerald-400/90 font-mono">TLS 9874 + TOFU Active</span>
-            </div>
-
             {/* Extracted Security & Control Strip */}
             <CommanderSecurityStrip
               clusterKey={clusterKey}
@@ -4951,25 +5057,6 @@ const App: React.FC = () => {
                 >
                   <History className="w-3.5 h-3.5" />
                   <span>원격 실행 감사 기록 ({remoteAuditHistory.length}건)</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    triggerRemoteActionHud(
-                      '🚨 중앙 관제(Commander) 원격 명령 동작 중',
-                      '고속 유지보수 (Temp · DNS · 휴지통)',
-                      '192.168.1.100 (Central Commander Console)',
-                      '[성공] 원격 노드 임시 파일·DNS 캐시·휴지통 고속 정리 완료 (48ms)',
-                      'QuickMaintenance'
-                    );
-                  }}
-                  className="px-2.5 py-1 rounded bg-blue-900/60 hover:bg-blue-800 text-blue-300 border border-blue-700/50 text-[11px] font-bold flex items-center gap-1.5 transition"
-                  title="원격 관제 콘솔에서 로컬 PC로 명령이 전달되었을 때의 실시간 알람 사운드 및 모달 동작을 테스트합니다."
-                >
-                  <Bell className="w-3 h-3 text-blue-400 animate-bounce" />
-                  <span>원격 알람/모달 수신 테스트</span>
                 </button>
               </div>
             </div>
@@ -5069,20 +5156,36 @@ const App: React.FC = () => {
                           </button>
                           <button
                             onClick={() => {
-                              setCommanderLogs(prev => [
-                                `[Single 긴급] [${node.name}] (${node.ip}) 4-Tier 시스템 강제 재부팅(/r /f /t 3) 명령 하달`,
-                                `  └ [SystemPower] Tier 1(shutdown.exe /r /f /t 0), Tier 2(SeShutdownPrivilege + ExitWindowsEx) 4단계 Failover 대기`,
-                                ...prev
-                              ]);
-                              triggerRemoteActionHud(
-                                '🚨 중앙 관제 원격 시스템 재부팅 명령 수신',
-                                `원격 시스템 강제 재부팅 (/r /f /t 3) - ${node.name}`,
-                                '192.168.1.100 (Central Commander Console)',
-                                `[성공] 원격 시스템 강제 재부팅이 예약되었습니다. 3초 후 /r /f 안전 재시작이 수행됩니다. (4-Tier Failover 엔진 활성화)`,
-                                'Reboot'
-                              );
+                              openRiskConfirmModal({
+                                title: `단일 노드 원격 강제 재부팅 경고 (${node.name})`,
+                                subtitle: '대상 PC에서 실행 중인 모든 작업이 저장 없이 강제 종료되고 3초 후 재부팅됩니다.',
+                                severity: 'critical',
+                                severityLabel: 'CRITICAL · 단일 원격 전원 제어',
+                                targetsSummary: `${node.name} (${node.ip}:9874)`,
+                                impactBullets: [
+                                  '⚡ 4-Tier SystemPower 엔진: shutdown.exe /r /f /t 0 + ExitWindowsEx 강제 재부팅',
+                                  '💥 저장하지 않은 문서·작업 파일이 즉시 유실될 수 있습니다.'
+                                ],
+                                safepointNote: 'ℹ️ 재부팅 완료 후 에이전트가 다시 시작되어야 원격 연결이 복구됩니다.',
+                                ackLabel: `원격 PC '${node.name}'의 즉시 강제 재부팅 실행에 동의합니다.`,
+                                confirmLabel: '🔄 확인 후 강제 재부팅',
+                                onConfirm: () => {
+                                  setCommanderLogs(prev => [
+                                    `[Single 긴급] [${node.name}] (${node.ip}) 4-Tier 시스템 강제 재부팅(/r /f /t 3) 명령 하달`,
+                                    `  └ [SystemPower] Tier 1(shutdown.exe /r /f /t 0), Tier 2(SeShutdownPrivilege + ExitWindowsEx) 4단계 Failover 대기`,
+                                    ...prev
+                                  ]);
+                                  triggerRemoteActionHud(
+                                    '🚨 중앙 관제 원격 시스템 재부팅 명령 수신',
+                                    `원격 시스템 강제 재부팅 (/r /f /t 3) - ${node.name}`,
+                                    '192.168.1.100 (Central Commander Console)',
+                                    `[성공] 원격 시스템 강제 재부팅이 예약되었습니다. 3초 후 /r /f 안전 재시작이 수행됩니다. (4-Tier Failover 엔진 활성화)`,
+                                    'Reboot'
+                                  );
+                                }
+                              });
                             }}
-                            className="px-2 py-1 rounded bg-rose-600/80 hover:bg-rose-500 text-white text-[10px] font-semibold transition flex items-center gap-0.5"
+                            className="px-2 py-1 rounded bg-rose-600/80 hover:bg-rose-500 text-white text-[10px] font-semibold transition flex items-center gap-0.5 cursor-pointer"
                             title="해당 PC 원격 강제 재부팅 (/r /f /t 3)"
                           >
                             <RotateCcw className="w-2.5 h-2.5" />
@@ -5090,20 +5193,36 @@ const App: React.FC = () => {
                           </button>
                           <button
                             onClick={() => {
-                              setCommanderLogs(prev => [
-                                `[Single 긴급] [${node.name}] (${node.ip}) 4-Tier 시스템 강제 종료(/s /f /t 3) 명령 하달`,
-                                `  └ [SystemPower] Tier 1(shutdown.exe /s /f /t 0), Tier 2(SeShutdownPrivilege + ExitWindowsEx EWX_SHUTDOWN) 4단계 Failover 대기`,
-                                ...prev
-                              ]);
-                              triggerRemoteActionHud(
-                                '🚨 중앙 관제 원격 시스템 종료 명령 수신',
-                                `원격 윈도우 강제 종료 (/s /f /t 3) - ${node.name}`,
-                                '192.168.1.100 (Central Commander Console)',
-                                `[성공] 원격 시스템 강제 종료가 예약되었습니다. 3초 후 /s /f 전원 차단이 수행됩니다. (4-Tier Failover 엔진 활성화)`,
-                                'Shutdown'
-                              );
+                              openRiskConfirmModal({
+                                title: `단일 노드 원격 강제 종료(전원 차단) 경고 (${node.name})`,
+                                subtitle: '대상 PC의 모든 앱이 강제 종료되고 전원이 완전히 꺼집니다.',
+                                severity: 'critical',
+                                severityLabel: 'CRITICAL · 단일 원격 전원 차단',
+                                targetsSummary: `${node.name} (${node.ip}:9874)`,
+                                impactBullets: [
+                                  '🔌 4-Tier SystemPower 엔진: shutdown.exe /s /f /t 0 + EWX_SHUTDOWN 강제 전원 차단',
+                                  '🚫 전원 차단 후에는 물리적으로 다시 켜기 전까지 Central Commander에서 재연결할 수 없습니다.'
+                                ],
+                                safepointNote: '⚠️ 경고: 저장하지 않은 모든 작업이 유실되며 원격 관제 연결이 즉시 끊어집니다.',
+                                ackLabel: `원격 PC '${node.name}'의 전원 강제 차단에 동의합니다.`,
+                                confirmLabel: '🔌 확인 후 강제 종료',
+                                onConfirm: () => {
+                                  setCommanderLogs(prev => [
+                                    `[Single 긴급] [${node.name}] (${node.ip}) 4-Tier 시스템 강제 종료(/s /f /t 3) 명령 하달`,
+                                    `  └ [SystemPower] Tier 1(shutdown.exe /s /f /t 0), Tier 2(SeShutdownPrivilege + ExitWindowsEx EWX_SHUTDOWN) 4단계 Failover 대기`,
+                                    ...prev
+                                  ]);
+                                  triggerRemoteActionHud(
+                                    '🚨 중앙 관제 원격 시스템 종료 명령 수신',
+                                    `원격 윈도우 강제 종료 (/s /f /t 3) - ${node.name}`,
+                                    '192.168.1.100 (Central Commander Console)',
+                                    `[성공] 원격 시스템 강제 종료가 예약되었습니다. 3초 후 /s /f 전원 차단이 수행됩니다. (4-Tier Failover 엔진 활성화)`,
+                                    'Shutdown'
+                                  );
+                                }
+                              });
                             }}
-                            className="px-2 py-1 rounded bg-red-800/80 hover:bg-red-700 text-white text-[10px] font-semibold transition flex items-center gap-0.5"
+                            className="px-2 py-1 rounded bg-red-800/80 hover:bg-red-700 text-white text-[10px] font-semibold transition flex items-center gap-0.5 cursor-pointer"
                             title="해당 PC 원격 윈도우 강제 종료 (/s /f /t 3)"
                           >
                             <Power className="w-2.5 h-2.5" />
@@ -5147,17 +5266,45 @@ const App: React.FC = () => {
                       </select>
                       <button
                         onClick={() => {
-                          const selCount = remoteNodes.filter(n => n.selected).length;
-                          setCommanderLogs(prev => [`[Batch Preset] ${selCount}대 대상 PC에 '${commanderPreset}' 최적화 프로필 일괄 적용 및 배포 완료`, ...prev]);
-                          triggerRemoteActionHud(
-                            '🚨 중앙 관제(Commander) 원격 명령 동작 중',
-                            `최적화 프로필 일괄 배포 [${commanderPreset}]`,
-                            '192.168.1.100 (Central Commander Console)',
-                            `[성공] ${selCount}대 원격 노드 대상 '${commanderPreset}' 정책 배포 완료`,
-                            'DeployPreset'
-                          );
+                          const selectedNodes = remoteNodes.filter(n => n.selected);
+                          const selCount = selectedNodes.length;
+                          if (selCount === 0) return;
+                          const dispatchPreset = () => {
+                            setCommanderLogs(prev => [`[Batch Preset] ${selCount}대 대상 PC에 '${commanderPreset}' 최적화 프로필 일괄 적용 및 배포 완료`, ...prev]);
+                            triggerRemoteActionHud(
+                              '🚨 중앙 관제(Commander) 원격 명령 동작 중',
+                              `최적화 프로필 일괄 배포 [${commanderPreset}]`,
+                              '192.168.1.100 (Central Commander Console)',
+                              `[성공] ${selCount}대 원격 노드 대상 '${commanderPreset}' 정책 배포 완료`,
+                              'DeployPreset'
+                            );
+                          };
+                          if (commanderPreset.includes('Zero-Trace') || commanderPreset.includes('Deep')) {
+                            const isZero = commanderPreset.includes('Zero-Trace');
+                            openRiskConfirmModal({
+                              title: `원격 클러스터 [${commanderPreset}] 일괄 배포 경고 (${selCount}대 PC)`,
+                              subtitle: isZero
+                                ? 'Zero-Trace 프리셋은 모든 대상 PC의 계정·세션·쿠키·히스토리를 영구 소거합니다.'
+                                : 'Deep 프리셋은 고립 레지스트리 및 심층 시스템 캐시를 일괄 정화합니다.',
+                              severity: isZero ? 'critical' : 'high',
+                              severityLabel: `${isZero ? 'CRITICAL' : 'HIGH WARNING'} · ${selCount}대 원격 프리셋 배포`,
+                              targetsSummary: `대상 ${selCount}대: ${selectedNodes.map(n => `${n.name} (${n.ip})`).join(', ')}`,
+                              impactBullets: [
+                                `📋 선택 프리셋: ${commanderPreset}`,
+                                isZero
+                                  ? '🚨 브라우저 세션·개인정보·보안 로그·덤프/휴지통 등 사용자 흔적이 영구 삭제됩니다.'
+                                  : '⚠️ 심층 시스템 캐시 및 고급 최적화 설정이 원격 PC에 일괄 적용됩니다.'
+                              ],
+                              safepointNote: '🛡️ Live Safepoint 레지스트리 스냅샷이 생성되지만, 삭제된 파일·쿠키·세션은 복구되지 않습니다.',
+                              ackLabel: `선택된 ${selCount}대 PC에 [${commanderPreset}] 정책을 일괄 배포함을 확인했습니다.`,
+                              confirmLabel: `확인 후 [${commanderPreset}] 배포`,
+                              onConfirm: dispatchPreset
+                            });
+                            return;
+                          }
+                          dispatchPreset();
                         }}
-                        className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-sm transition flex items-center gap-1"
+                        className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-sm transition flex items-center gap-1 cursor-pointer"
                         title="선택한 최적화 프로필을 선택된 PC들에 일괄 적용합니다"
                       >
                         <span>📋 프로필 배포</span>
@@ -5206,14 +5353,32 @@ const App: React.FC = () => {
                       onClick={() => {
                         const selectedNodes = remoteNodes.filter(n => n.selected);
                         const selCount = selectedNodes.length;
-                        setCommanderLogs(prev => [`[Batch FreshHandover] ${selCount}대 대상 PC에 '${handoverPreset}' 새 사용자 초기화 명령(TLS:9874) 배포 완료 (웹 미리보기)`, ...prev]);
-                        triggerRemoteActionHud(
-                          '🚨 중앙 관제(Commander) 새 사용자 클린 초기화 원격 배포',
-                          `새 사용자 클린 환경 초기화 [${handoverPreset}]`,
-                          '192.168.1.100 (Central Commander Console)',
-                          `[성공] 선택된 ${selCount}대 LAN PC 대상 이전 사용자·로그인 세션 일괄 소거 명령 전달 완료`,
-                          'FreshHandover'
-                        );
+                        if (selCount === 0) return;
+                        openRiskConfirmModal({
+                          title: `원격 일괄 클린 인수인계 배포 경고 (${selCount}대 PC)`,
+                          subtitle: `선택된 ${selCount}대 LAN PC의 이전 사용자 프로필 및 로그인 세션을 동시에 영구 초기화합니다.`,
+                          severity: 'critical',
+                          severityLabel: `CRITICAL · ${selCount}대 원격 인수인계 소거`,
+                          targetsSummary: `대상 ${selCount}대: ${selectedNodes.map(n => `${n.name} (${n.ip})`).join(', ')}`,
+                          impactBullets: [
+                            `🧹 적용 정책: [${handoverPreset}]`,
+                            '💥 선택된 LAN PC의 이전 사용자 프로필·브라우저·메신저·자격증명 세션이 복구 불가 삭제됩니다.',
+                            '⚡ 잠금 방지를 위해 실행 중인 대상 앱 프로세스가 강제 종료될 수 있습니다.'
+                          ],
+                          safepointNote: '⚠️ 경고: 원격 배포 후 삭제되는 사용자 계정 데이터와 인증 토큰은 복구할 수 없습니다.',
+                          ackLabel: `선택된 ${selCount}대 PC에 대한 클린 환경 초기화 일괄 배포를 승인합니다.`,
+                          confirmLabel: `🚨 ${selCount}대 일괄 초기화 실행`,
+                          onConfirm: () => {
+                            setCommanderLogs(prev => [`[Batch FreshHandover] ${selCount}대 대상 PC에 '${handoverPreset}' 새 사용자 초기화 명령(TLS:9874) 배포 완료 (웹 미리보기)`, ...prev]);
+                            triggerRemoteActionHud(
+                              '🚨 중앙 관제(Commander) 새 사용자 클린 초기화 원격 배포',
+                              `새 사용자 클린 환경 초기화 [${handoverPreset}]`,
+                              '192.168.1.100 (Central Commander Console)',
+                              `[성공] 선택된 ${selCount}대 LAN PC 대상 이전 사용자·로그인 세션 일괄 소거 명령 전달 완료`,
+                              'FreshHandover'
+                            );
+                          }
+                        });
                       }}
                       className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
                       title="선택된 LAN PC 전체의 이전 사용자 프로필 및 로그인 세션을 원격으로 일괄 초기화합니다."
@@ -5242,21 +5407,39 @@ const App: React.FC = () => {
 
                     <button 
                       onClick={() => {
-                        const selCount = remoteNodes.filter(n => n.selected).length;
-                        setCommanderLogs(prev => [
-                          `[Batch 긴급] ${selCount}대 원격 노드에 4-Tier 시스템 강제 재부팅(/r /f /t 3) 명령 일괄 하달`,
-                          `  └ [SystemPower] Tier 1(shutdown.exe /r /f /t 0), Tier 2(SeShutdownPrivilege + ExitWindowsEx) 4단계 Failover 가동`,
-                          ...prev
-                        ]);
-                        triggerRemoteActionHud(
-                          '🚨 중앙 관제 원격 시스템 재부팅 명령 수신',
-                          `선택된 ${selCount}대 PC 원격 강제 재부팅 (/r /f /t 3)`,
-                          '192.168.1.100 (Central Commander Console)',
-                          `[성공] 원격 시스템 강제 재부팅이 예약되었습니다. 3초 후 /r /f 안전 재시작이 수행됩니다. (4-Tier Failover 엔진 활성화)`,
-                          'Reboot'
-                        );
+                        const selectedNodes = remoteNodes.filter(n => n.selected);
+                        const selCount = selectedNodes.length;
+                        if (selCount === 0) return;
+                        openRiskConfirmModal({
+                          title: `원격 클러스터 강제 재부팅 경고 (${selCount}대 PC)`,
+                          subtitle: '대상 PC에서 실행 중인 모든 프로그램이 저장 없이 강제 종료되고 3초 후 재부팅됩니다.',
+                          severity: 'critical',
+                          severityLabel: `CRITICAL · ${selCount}대 원격 강제 재부팅`,
+                          targetsSummary: `대상 ${selCount}대: ${selectedNodes.map(n => `${n.name} (${n.ip})`).join(', ')}`,
+                          impactBullets: [
+                            '⚡ 4-Tier SystemPower 엔진: shutdown.exe /r /f /t 0 및 커널 ExitWindowsEx 강제 재부팅',
+                            '💥 저장하지 않은 작업 파일 및 열려 있는 원격 세션이 즉시 끊어집니다.'
+                          ],
+                          safepointNote: 'ℹ️ 재부팅 완료 후 에이전트 복구 상태를 확인하세요.',
+                          ackLabel: `${selCount}대 PC의 즉시 강제 재부팅 실행에 동의합니다.`,
+                          confirmLabel: `🔄 ${selCount}대 강제 재부팅`,
+                          onConfirm: () => {
+                            setCommanderLogs(prev => [
+                              `[Batch 긴급] ${selCount}대 원격 노드에 4-Tier 시스템 강제 재부팅(/r /f /t 3) 명령 일괄 하달`,
+                              `  └ [SystemPower] Tier 1(shutdown.exe /r /f /t 0), Tier 2(SeShutdownPrivilege + ExitWindowsEx) 4단계 Failover 가동`,
+                              ...prev
+                            ]);
+                            triggerRemoteActionHud(
+                              '🚨 중앙 관제 원격 시스템 재부팅 명령 수신',
+                              `선택된 ${selCount}대 PC 원격 강제 재부팅 (/r /f /t 3)`,
+                              '192.168.1.100 (Central Commander Console)',
+                              `[성공] 원격 시스템 강제 재부팅이 예약되었습니다. 3초 후 /r /f 안전 재시작이 수행됩니다. (4-Tier Failover 엔진 활성화)`,
+                              'Reboot'
+                            );
+                          }
+                        });
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-lg shadow-rose-600/20 transition flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-lg shadow-rose-600/20 transition flex items-center gap-1.5 cursor-pointer"
                       title="선택된 모든 PC에 4-Tier 시스템 강제 재부팅(/r /f /t 3) 명령 하달"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
@@ -5265,21 +5448,39 @@ const App: React.FC = () => {
 
                     <button 
                       onClick={() => {
-                        const selCount = remoteNodes.filter(n => n.selected).length;
-                        setCommanderLogs(prev => [
-                          `[Batch 긴급] ${selCount}대 원격 노드에 4-Tier 시스템 강제 종료(/s /f /t 3) 명령 일괄 하달`,
-                          `  └ [SystemPower] Tier 1(shutdown.exe /s /f /t 0), Tier 2(SeShutdownPrivilege + ExitWindowsEx EWX_SHUTDOWN) 4단계 Failover 가동`,
-                          ...prev
-                        ]);
-                        triggerRemoteActionHud(
-                          '🚨 중앙 관제 원격 시스템 종료 명령 수신',
-                          `선택된 ${selCount}대 PC 원격 윈도우 강제 종료 (/s /f /t 3)`,
-                          '192.168.1.100 (Central Commander Console)',
-                          `[성공] 원격 시스템 강제 종료가 예약되었습니다. 3초 후 /s /f 전원 차단이 수행됩니다. (4-Tier Failover 엔진 활성화)`,
-                          'Shutdown'
-                        );
+                        const selectedNodes = remoteNodes.filter(n => n.selected);
+                        const selCount = selectedNodes.length;
+                        if (selCount === 0) return;
+                        openRiskConfirmModal({
+                          title: `원격 클러스터 전원 강제 종료 경고 (${selCount}대 PC)`,
+                          subtitle: '대상 PC의 모든 앱이 강제 종료되고 전원이 완전히 차단됩니다.',
+                          severity: 'critical',
+                          severityLabel: `CRITICAL · ${selCount}대 원격 전원 차단`,
+                          targetsSummary: `대상 ${selCount}대: ${selectedNodes.map(n => `${n.name} (${n.ip})`).join(', ')}`,
+                          impactBullets: [
+                            '🔌 4-Tier SystemPower 엔진: shutdown.exe /s /f /t 0 및 EWX_SHUTDOWN 강제 전원 차단',
+                            '🚫 전원 차단 이후에는 물리적으로 다시 켜기 전까지 Central Commander에서 재연결할 수 없습니다.'
+                          ],
+                          safepointNote: '⚠️ 경고: 저장하지 않은 모든 작업이 손실되며 원격 관제 연결이 즉시 차단됩니다.',
+                          ackLabel: `${selCount}대 PC의 전원 강제 차단에 동의합니다.`,
+                          confirmLabel: `🔌 ${selCount}대 강제 종료`,
+                          onConfirm: () => {
+                            setCommanderLogs(prev => [
+                              `[Batch 긴급] ${selCount}대 원격 노드에 4-Tier 시스템 강제 종료(/s /f /t 3) 명령 일괄 하달`,
+                              `  └ [SystemPower] Tier 1(shutdown.exe /s /f /t 0), Tier 2(SeShutdownPrivilege + ExitWindowsEx EWX_SHUTDOWN) 4단계 Failover 가동`,
+                              ...prev
+                            ]);
+                            triggerRemoteActionHud(
+                              '🚨 중앙 관제 원격 시스템 종료 명령 수신',
+                              `선택된 ${selCount}대 PC 원격 윈도우 강제 종료 (/s /f /t 3)`,
+                              '192.168.1.100 (Central Commander Console)',
+                              `[성공] 원격 시스템 강제 종료가 예약되었습니다. 3초 후 /s /f 전원 차단이 수행됩니다. (4-Tier Failover 엔진 활성화)`,
+                              'Shutdown'
+                            );
+                          }
+                        });
                       }}
-                      className="px-3 py-1.5 rounded-lg bg-red-900 hover:bg-red-800 text-white font-bold text-xs shadow-lg shadow-red-900/30 transition flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg bg-red-900 hover:bg-red-800 text-white font-bold text-xs shadow-lg shadow-red-900/30 transition flex items-center gap-1.5 cursor-pointer"
                       title="선택된 모든 PC에 4-Tier 시스템 강제 종료(/s /f /t 3) 명령 하달"
                     >
                       <Power className="w-3.5 h-3.5" />
@@ -5520,63 +5721,6 @@ const App: React.FC = () => {
               </label>
             </div>
 
-            {/* Central Commander Real-time Confirmation Status Log Stream */}
-            <div className="px-6 py-2.5 bg-slate-950/90 border-b border-slate-800 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-sky-950 text-sky-400 border border-sky-600/50 flex items-center gap-1 shrink-0">
-                    <Radio className="w-3 h-3 text-sky-400 animate-pulse" />
-                    <span>COMMANDER CONFIRMATION STREAM</span>
-                  </span>
-                  <span className="text-xs font-semibold text-sky-300 truncate">
-                    {latestCommanderStatus}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleSimulateCommanderConfirmation('workplace')}
-                    disabled={isSimulatingConfirmation}
-                    className="px-2.5 py-1 rounded bg-slate-900 hover:bg-sky-950/80 border border-sky-500/60 text-sky-300 font-semibold text-[11px] transition flex items-center gap-1 disabled:opacity-50"
-                  >
-                    <Zap className="w-3 h-3 text-sky-400" />
-                    <span>원격 정화 수신 시뮬레이션</span>
-                  </button>
-                  <button
-                    onClick={() => setCommanderConfirmations([])}
-                    className="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-400 text-[11px] transition"
-                  >
-                    로그 비우기
-                  </button>
-                </div>
-              </div>
-
-              {/* Scrollable Live Confirmation Receipts Box */}
-              <div className="bg-slate-950 rounded-lg border border-slate-800/80 p-2 max-h-20 overflow-y-auto space-y-1.5 font-mono text-[11px]">
-                {commanderConfirmations.length === 0 ? (
-                  <div className="text-slate-500 text-center py-1 font-sans text-xs">
-                    대기 중인 원격 정화 확인 영수증이 없습니다.
-                  </div>
-                ) : (
-                  commanderConfirmations.map(conf => (
-                    <div key={conf.id} className="flex items-center justify-between gap-2 py-0.5 border-b border-slate-900/60 last:border-b-0">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-slate-500 text-[10px] shrink-0">[{conf.timestamp}]</span>
-                        <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 text-[9px] font-bold shrink-0">
-                          CONFIRMED
-                        </span>
-                        <span className="text-slate-300 truncate">{conf.details}</span>
-                      </div>
-                      <div className="flex items-center gap-1 text-[10px] text-slate-400 shrink-0">
-                        <span>{conf.executionTimeMs}ms</span>
-                        <span className="text-slate-600">|</span>
-                        <span className="text-sky-400">{conf.commanderIp.split(' ')[0]}</span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
             {/* Toolbar (Scenario Presets & Actions) */}
             <div className="px-6 py-3 bg-slate-950/50 border-b border-slate-800 space-y-2.5">
               {/* Scenario Quick Presets */}
@@ -5803,7 +5947,7 @@ const App: React.FC = () => {
                 <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
                   <div className="font-bold text-purple-400 mb-1">4. 새 계정 보안 권한(ACL) 자동 정제 및 임시 프로필 오류 차단</div>
                   <p className="text-slate-300 leading-relaxed">
-                    신규 사용자가 로그인할 때 '임시 프로필(Temporary Profile)' 오류나 액세스 거부가 발생하지 않도록, 복사 완료 후 <code className="px-1.5 py-0.5 rounded bg-slate-800 text-purple-300 font-mono">Everyone</code> 및 <code className="px-1.5 py-0.5 rounded bg-slate-800 text-purple-300 font-mono">Users</code> 보안 식별자 상속 권한(icacls)이 자동으로 부여됩니다.
+                    신규 사용자가 로그인할 때 '임시 프로필(Temporary Profile)' 오류나 액세스 거부가 발생하지 않도록, 복사 완료 후 <code className="px-1.5 py-0.5 rounded bg-slate-800 text-purple-300 font-mono">SYSTEM(*S-1-5-18)</code> · <code className="px-1.5 py-0.5 rounded bg-slate-800 text-purple-300 font-mono">Administrators(*S-1-5-32-544)</code> · <code className="px-1.5 py-0.5 rounded bg-slate-800 text-purple-300 font-mono">Users(*S-1-5-32-545 RX)</code> 최소 권한 SID 상속 권한(icacls)이 자동으로 부여됩니다.
                   </p>
                 </div>
 
@@ -5814,85 +5958,36 @@ const App: React.FC = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-[11px] text-amber-400/90 font-medium">
-                ※ 특수 기능 항목으로 일반 최적화 프리셋에서 자동 선택되지 않습니다.
-              </span>
-              <div className="flex items-center gap-2.5">
-                <button
-                  onClick={handleCancelDefaultProfile}
-                  className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition cursor-pointer"
-                >
-                  취소 (선택 안 함)
-                </button>
-                <button
-                  onClick={handleConfirmDefaultProfile}
-                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-lg shadow-amber-600/30 transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>위험성을 확인했으며 활성화</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Central Commander & WinPurify Pro Simultaneous Execution Guidance Modal */}
-      {showCommanderConflictModal && (
-        <div id="commander-conflict-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-slate-900 border border-emerald-500/80 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col">
-            <div className="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-bold text-lg">
-                  🟢
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">동시 실행 모드 안내 (Coexistence Active)</h3>
-                  <p className="text-xs text-emerald-300">Central Commander와 WinPurify Pro 한 PC 동시 실행</p>
+            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 space-y-3">
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-950/70 border border-amber-500/50 text-xs font-bold text-amber-100 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={defaultProfileRiskAck}
+                  onChange={e => setDefaultProfileRiskAck(e.target.checked)}
+                  className="w-4 h-4 rounded accent-amber-500 cursor-pointer shrink-0"
+                />
+                <span>시스템 Default 프로필 덮어쓰기 영향과 백업 경로(Default_Backup_WinPurify)를 모두 확인했습니다.</span>
+              </label>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-[11px] text-amber-400/90 font-medium">
+                  ※ 특수 기능 항목으로 일반 최적화 프리셋에서 자동 선택되지 않습니다.
+                </span>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    onClick={handleCancelDefaultProfile}
+                    className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs border border-slate-700 transition cursor-pointer"
+                  >
+                    취소 (선택 안 함)
+                  </button>
+                  <button
+                    disabled={!defaultProfileRiskAck}
+                    onClick={handleConfirmDefaultProfile}
+                    className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-lg shadow-amber-600/30 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <span>위험성을 확인했으며 활성화</span>
+                  </button>
                 </div>
               </div>
-              <button
-                onClick={() => setShowCommanderConflictModal(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-6 space-y-4 text-xs text-slate-300 leading-relaxed">
-              <div className="p-3.5 rounded-xl bg-emerald-950/40 border border-emerald-800/40 text-emerald-200">
-                <p className="font-semibold text-emerald-300 mb-1">✨ 한 PC 동시 실행을 지원합니다</p>
-                <p>
-                  현재 시스템에서 <strong>WinPurify Pro 메인 애플리케이션</strong>과 <strong>Central Commander(중앙 관제 콘솔)</strong>가 충돌 없이 동시에 함께 실행되도록 구성되어 있습니다.
-                </p>
-              </div>
-              <div className="space-y-2 text-slate-300">
-                <p className="font-semibold text-slate-200">📌 동시 실행 보장 기술 원칙:</p>
-                <ul className="list-disc pl-5 space-y-1 text-slate-400">
-                  <li><strong>소켓 포트 정책 (Opt-In TLS):</strong> 에이전트 Opt-In 활성화 시에만 TCP 9874(TLS 1.3) 및 UDP 9871 포트를 바인딩하며 평문 9870은 비활성화</li>
-                  <li><strong>단일 WPF 프로세스 통합:</strong> <code>WinPurifyPro.exe --commander</code> 인자로 메인 앱과 관제 콘솔을 경량 통합 실행</li>
-                  <li><strong>Native C++ 커널 가속 무경합:</strong> 다중 스레드 안전 핸들링 기반 파일 정리·레지스트리 가드 파이프라인</li>
-                </ul>
-              </div>
-              <p className="text-slate-400 bg-slate-950 p-3 rounded-xl border border-slate-800">
-                💡 로컬 PC의 {modules.length}개 정선 모듈 최적화와 함께, 작업실·사내 LAN 다중 PC의 원격 배치 관제를 동시에 안전하게 진행하실 수 있습니다.
-              </p>
-            </div>
-            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2.5">
-              <button
-                onClick={() => {
-                  setShowCommanderConflictModal(false);
-                  setShowCommanderModal(true);
-                }}
-                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs transition cursor-pointer"
-              >
-                중앙 관제 콘솔 열기
-              </button>
-              <button
-                onClick={() => setShowCommanderConflictModal(false)}
-                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs transition cursor-pointer"
-              >
-                확인
-              </button>
             </div>
           </div>
         </div>
@@ -6853,228 +6948,6 @@ const App: React.FC = () => {
       />
 
       {/* ================================================================= */}
-      {/* 📈 Live Execution Analytics Dashboard Modal                       */}
-      {/* ================================================================= */}
-      {showTelemetryModal && (() => {
-        const executedRuns = executionReports.filter(r => !r.isSnapshotOnly);
-        const totalReclaimedBytesSum = executedRuns.reduce((acc, r) => acc + (r.reclaimedBytes || 0), 0);
-        const totalItemsCount = executedRuns.reduce((acc, r) => acc + (r.totalCount || 0), 0);
-        const totalSuccessCount = executedRuns.reduce((acc, r) => acc + (r.successCount || 0), 0);
-        const avgSuccessPct = totalItemsCount > 0 ? Number(((totalSuccessCount * 100) / totalItemsCount).toFixed(1)) : 0;
-        const avgDurationMs = executedRuns.length > 0
-          ? Math.round(executedRuns.reduce((acc, r) => acc + (r.durationMs || 0), 0) / executedRuns.length)
-          : 0;
-        const horizonLimit = telemetryHorizon === '7d' ? 7 : telemetryHorizon === '30d' ? 14 : telemetryHorizon === '90d' ? 24 : 30;
-        const chartRuns = [...executedRuns].slice(0, horizonLimit).reverse();
-        let runningMb = 0;
-        const chartSeries = chartRuns.map((r, idx) => {
-          const runMb = Number(((r.reclaimedBytes || 0) / (1024 * 1024)).toFixed(1));
-          runningMb = Number((runningMb + runMb).toFixed(1));
-          const eff = r.totalCount > 0 ? Number(((r.successCount * 100) / r.totalCount).toFixed(1)) : (r.isFullyVerified ? 100 : 0);
-          return {
-            date: `#${idx + 1} ${r.categoryBadge}`,
-            reclaimedMB: runningMb,
-            runCleanedMB: runMb,
-            efficiencyScore: eff
-          };
-        });
-
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-200">
-            <div className="w-full max-w-5xl bg-slate-900 border-2 border-cyan-500/70 rounded-2xl shadow-2xl shadow-cyan-500/25 flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh]">
-              {/* Header */}
-              <div className="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-2xl bg-cyan-500/20 border border-cyan-400 text-cyan-300 flex items-center justify-center text-xl shadow-lg">
-                    <BarChart3 className="w-6 h-6 text-cyan-400" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <h3 className="font-bold text-slate-100 text-base">실행 이력 기반 누적 회수 &amp; 최적화 효율 분석</h3>
-                      <span className="text-[10px] px-2.5 py-0.5 rounded font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                        v{APP_VERSION} · {executedRuns.length} Runs
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      로컬 실행 이력({executedRuns.length}건)의 실제 회수 용량, 처리 성공률 및 소요 시간 추이를 집계합니다.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setShowTelemetryModal(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-                  title="닫기"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Sub-Header Toolbar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 bg-slate-950/70 border-b border-slate-800 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-400 font-bold">표시 범위:</span>
-                  <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
-                    {[
-                      { id: '7d', label: '최근 7회' },
-                      { id: '30d', label: '최근 14회' },
-                      { id: '90d', label: '최근 24회' },
-                      { id: 'all', label: '전체 이력' }
-                    ].map(h => (
-                      <button
-                        key={h.id}
-                        onClick={() => setTelemetryHorizon(h.id as any)}
-                        className={`px-3 py-1 rounded-lg font-bold text-xs transition cursor-pointer ${
-                          telemetryHorizon === h.id
-                            ? 'bg-cyan-600 text-white shadow-sm shadow-cyan-600/30'
-                            : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        {h.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 font-mono text-[11px] text-slate-300">
-                  <span>총 회수: <strong className="text-emerald-400">{formatSize(totalReclaimedBytesSum)}</strong></span>
-                  <span className="text-slate-700">|</span>
-                  <span>평균 성공률: <strong className="text-sky-400">{avgSuccessPct}%</strong></span>
-                </div>
-              </div>
-
-              {/* Modal Body */}
-              <div className="p-6 space-y-5 max-h-[68vh] overflow-y-auto">
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                    <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
-                      <span>누적 회수 스토리지</span>
-                      <HardDrive className="w-3.5 h-3.5 text-emerald-400" />
-                    </div>
-                    <div className="text-2xl font-extrabold text-emerald-400 font-mono">{formatSize(totalReclaimedBytesSum)}</div>
-                    <div className="text-[10px] text-slate-400 font-mono">예정 선택 {formatSize(totalReclaimableBytes)}</div>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                    <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
-                      <span>실행 항목 성공률</span>
-                      <Zap className="w-3.5 h-3.5 text-sky-400" />
-                    </div>
-                    <div className="text-2xl font-extrabold text-sky-400 font-mono">{avgSuccessPct}%</div>
-                    <div className="text-[10px] text-slate-400 font-mono">{totalSuccessCount}/{totalItemsCount} 항목</div>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                    <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
-                      <span>평균 실행 시간</span>
-                      <TrendingUp className="w-3.5 h-3.5 text-purple-400" />
-                    </div>
-                    <div className="text-2xl font-extrabold text-purple-400 font-mono">
-                      {avgDurationMs >= 1000 ? `${(avgDurationMs / 1000).toFixed(2)}s` : `${avgDurationMs}ms`}
-                    </div>
-                    <div className="text-[10px] text-slate-400 font-mono">실행 이력 {executedRuns.length}회 기준</div>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
-                    <div className="text-[11px] text-slate-400 font-bold flex items-center justify-between">
-                      <span>저장된 리포트</span>
-                      <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                    </div>
-                    <div className="text-2xl font-extrabold text-amber-400 font-mono">{executionReports.length}건</div>
-                    <div className="text-[10px] text-slate-400 font-mono">스냅샷 {executionReports.length - executedRuns.length}건 포함</div>
-                  </div>
-                </div>
-
-                {chartSeries.length === 0 ? (
-                  <div className="p-8 rounded-xl bg-slate-950 border border-slate-800 text-center space-y-2">
-                    <div className="text-sm font-semibold text-slate-200">아직 기록된 최적화·인수인계 실행 이력이 없습니다</div>
-                    <p className="text-xs text-slate-400">
-                      모듈 최적화, 고속 유지보수 또는 클린 인수인계를 1회 이상 실행하면 실제 회수 용량 및 성공률 추이 차트가 여기에 표시됩니다.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="p-4.5 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <HardDrive className="w-4 h-4 text-emerald-400" />
-                        <span className="font-bold text-xs text-slate-100">실행별 회수 용량(MB) 및 누적 추이</span>
-                      </div>
-                      <span className="text-[10px] font-mono text-slate-500">Local Execution History</span>
-                    </div>
-                    <div className="h-60 w-full pt-2">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <ComposedChart data={chartSeries} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                          <defs>
-                            <linearGradient id="reclaimedGbGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="#10B981" stopOpacity={0.8}/>
-                              <stop offset="95%" stopColor="#10B981" stopOpacity={0.05}/>
-                            </linearGradient>
-                          </defs>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" vertical={false} />
-                          <XAxis dataKey="date" stroke="#94A3B8" fontSize={10} tickLine={false} />
-                          <YAxis yAxisId="left" stroke="#34D399" fontSize={10} tickLine={false} unit=" MB" />
-                          <YAxis yAxisId="right" orientation="right" stroke="#38BDF8" fontSize={10} tickLine={false} unit="%" domain={[0, 100]} />
-                          <Tooltip
-                            contentStyle={{ backgroundColor: '#020617', borderColor: '#334155', borderRadius: '0.75rem', fontSize: '11px', color: '#F8FAFC' }}
-                            itemStyle={{ color: '#F8FAFC' }}
-                          />
-                          <Legend wrapperStyle={{ fontSize: '11px', paddingTop: '4px' }} />
-                          <Area yAxisId="left" type="monotone" dataKey="reclaimedMB" name="누적 회수 용량 (MB)" stroke="#10B981" strokeWidth={2.5} fillOpacity={1} fill="url(#reclaimedGbGrad)" />
-                          <Bar yAxisId="left" dataKey="runCleanedMB" name="실행별 회수 (MB)" fill="#38BDF8" radius={[4, 4, 0, 0]} opacity={0.75} />
-                          <Line yAxisId="right" type="monotone" dataKey="efficiencyScore" name="성공률 (%)" stroke="#C084FC" strokeWidth={2} dot={{ r: 3 }} />
-                        </ComposedChart>
-                      </ResponsiveContainer>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Footer Toolbar */}
-              <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="text-slate-400 text-xs">
-                  Zero-Telemetry: 모든 실행 집계는 외부 전송 없이 로컬 브라우저 저장소에만 기록됩니다.
-                </div>
-                <div className="flex items-center gap-2.5">
-                  <button
-                    onClick={() => {
-                      setShowTelemetryModal(false);
-                      setShowResultsReporterModal(true);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-600 text-white font-bold transition cursor-pointer"
-                  >
-                    상세 결과 리포터 열기
-                  </button>
-                  <button
-                    onClick={() => {
-                      const dataStr = JSON.stringify({
-                        horizon: telemetryHorizon,
-                        executedRuns: executedRuns.length,
-                        totalReclaimedBytes: totalReclaimedBytesSum,
-                        avgSuccessPct,
-                        timestamp: new Date().toISOString()
-                      }, null, 2);
-                      void navigator.clipboard.writeText(dataStr);
-                      setTelemetryCopied(true);
-                      setTimeout(() => setTelemetryCopied(false), 2000);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold transition flex items-center gap-1.5 cursor-pointer"
-                  >
-                    {telemetryCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{telemetryCopied ? '복사 완료!' : '집계 JSON 복사'}</span>
-                  </button>
-                  <button
-                    onClick={() => setShowTelemetryModal(false)}
-                    className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition shadow-md cursor-pointer"
-                  >
-                    닫기
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* ================================================================= */}
       {/* 🛡️ Hardware Spec Verification Center & Rule Declaration Modal     */}
       {/* ================================================================= */}
       {showHwVerifyModal && (
@@ -7351,14 +7224,6 @@ const App: React.FC = () => {
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${isHwScanning ? 'animate-spin' : ''}`} />
                         <span>{isHwScanning ? '스펙 진단 중...' : '⚡ 하드웨어 스펙 정밀 검증'}</span>
-                      </button>
-                      <button
-                        onClick={handleSimulateDrift}
-                        className="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
-                        title={showDetailTooltips ? '물리 RAM 16GB -> 32GB 확장 및 2TB NVMe SSD 교체 시뮬레이션을 실행하여 드리프트 감지 엔진을 테스트합니다.' : undefined}
-                      >
-                        <span>🧪</span>
-                        <span>{hwDriftSimulated ? '순정 기준 스펙으로 원복' : '스펙 변경(32GB RAM/NVMe) 시뮬레이션'}</span>
                       </button>
                     </div>
 
@@ -8410,86 +8275,6 @@ const App: React.FC = () => {
                 )}
               </div>
 
-              {/* 2. Creator & Official Channels Card */}
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="text-xs font-bold text-sky-400 flex items-center justify-between">
-                  <span>👤 제작자 및 공식 채널 안내</span>
-                  <span className="text-[10px] text-slate-400">Official Channel</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400 text-[11px] block">개발자:</span>
-                    <span className="font-semibold text-slate-200">AhBiYout</span>
-                  </div>
-                  <div className="p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400 text-[11px] block">저작권:</span>
-                    <span className="font-semibold text-sky-400">AhBiYout</span>
-                  </div>
-                  <div className="p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400 text-[11px] block">소속회사:</span>
-                    <span className="font-semibold text-emerald-300">(주)청운정보시스템</span>
-                  </div>
-                  <div className="p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400 text-[11px] block">소속:</span>
-                    <a href="https://www.cisnet.co.kr" target="_blank" rel="noreferrer" className="text-emerald-400 hover:underline font-semibold break-all">
-                      https://www.cisnet.co.kr
-                    </a>
-                  </div>
-                  <div className="col-span-2 p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400 text-[11px] block">GitHub 저장소:</span>
-                    <a href="https://github.com/AhBiYout-all" target="_blank" rel="noreferrer" className="text-sky-400 hover:underline font-semibold break-all">
-                      https://github.com/AhBiYout-all
-                    </a>
-                  </div>
-                  <div className="col-span-2 p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400 text-[11px] block">공식 구글 블로그:</span>
-                    <a href="https://ahbiyoutvibe.blogspot.com/" target="_blank" rel="noreferrer" className="text-amber-400 hover:underline font-semibold break-all">
-                      https://ahbiyoutvibe.blogspot.com/
-                    </a>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. GitHub Repository Path Card */}
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
-                <div className="text-xs font-bold text-slate-300">📂 공식 GitHub 경로 (Repository Path)</div>
-                <div className="space-y-1.5 text-xs font-mono">
-                  <div className="flex items-center justify-between p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400">GitHub 조직/계정:</span>
-                    <a
-                      href="https://github.com/AhBiYout-all"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sky-400 hover:underline truncate max-w-[280px]"
-                    >
-                      https://github.com/AhBiYout-all
-                    </a>
-                  </div>
-                  <div className="flex items-center justify-between p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400">프로젝트 저장소:</span>
-                    <a
-                      href="https://github.com/AhBiYout-all/WinPurifyPro"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-sky-400 hover:underline truncate max-w-[280px]"
-                    >
-                      https://github.com/AhBiYout-all/WinPurifyPro
-                    </a>
-                  </div>
-                  <div className="flex items-center justify-between p-2 rounded bg-slate-900 border border-slate-850">
-                    <span className="text-slate-400">GitHub 릴리스:</span>
-                    <a
-                      href="https://github.com/AhBiYout-all/WinPurifyPro/releases"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-emerald-400 hover:underline truncate max-w-[280px]"
-                    >
-                      https://github.com/AhBiYout-all/WinPurifyPro/releases
-                    </a>
-                  </div>
-                </div>
-              </div>
-
               <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none px-1">
                 <input
                   type="checkbox"
@@ -8630,6 +8415,131 @@ const App: React.FC = () => {
               >
                 닫기
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* Unified High-Risk Operation Warning & Explicit Confirmation Modal */}
+      {/* ================================================================= */}
+      {riskConfirmModal.isOpen && (
+        <div
+          id="unified-risk-confirm-modal-backdrop"
+          className="fixed inset-0 z-[1350] flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-150"
+        >
+          <div
+            className={`w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-slate-900 border-2 shadow-2xl overflow-hidden ${
+              riskConfirmModal.severity === 'critical'
+                ? 'border-rose-500 shadow-rose-950/50'
+                : 'border-amber-500 shadow-amber-950/50'
+            }`}
+          >
+            {/* Header */}
+            <div
+              className={`px-6 py-4 border-b flex items-start justify-between gap-3 ${
+                riskConfirmModal.severity === 'critical'
+                  ? 'bg-gradient-to-r from-rose-950/90 via-slate-900 to-slate-950 border-rose-500/40'
+                  : 'bg-gradient-to-r from-amber-950/90 via-slate-900 to-slate-950 border-amber-500/40'
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0 border ${
+                    riskConfirmModal.severity === 'critical'
+                      ? 'bg-rose-500/20 border-rose-500/40'
+                      : 'bg-amber-500/20 border-amber-500/40'
+                  }`}
+                >
+                  🚨
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                        riskConfirmModal.severity === 'critical'
+                          ? 'bg-rose-950 text-rose-200 border-rose-500/50'
+                          : 'bg-amber-950 text-amber-200 border-amber-500/50'
+                      }`}
+                    >
+                      {riskConfirmModal.severityLabel}
+                    </span>
+                    <span className="text-[11px] text-slate-400">WinPurify Pro 안전 실행 가드</span>
+                  </div>
+                  <h3 className="text-base font-bold text-white">{riskConfirmModal.title}</h3>
+                  <p className="text-xs text-rose-200/80 mt-0.5">{riskConfirmModal.subtitle}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeRiskConfirmModal}
+                className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center text-sm font-bold transition cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 overflow-y-auto space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800">
+                <div className="font-bold text-sky-400 mb-1">🎯 실행 영향 요약</div>
+                <div className="text-slate-100 font-semibold">{riskConfirmModal.targetsSummary}</div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="font-bold text-slate-200">📋 실제 변경 및 영구 삭제 예정 상세 항목</div>
+                <div className="max-h-56 overflow-y-auto space-y-1.5 p-2.5 rounded-xl bg-slate-950/90 border border-slate-800">
+                  {riskConfirmModal.impactBullets.map((item, idx) => (
+                    <div key={idx} className="p-2.5 rounded-lg bg-slate-900 border border-slate-800/80 text-slate-200 leading-relaxed">
+                      {item}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-rose-950/30 border border-rose-500/30 text-amber-200 leading-relaxed">
+                {riskConfirmModal.safepointNote}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 space-y-3">
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-950/70 border border-rose-500/60 text-xs font-bold text-white cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={riskConfirmAck}
+                  onChange={e => setRiskConfirmAck(e.target.checked)}
+                  className="w-4 h-4 rounded accent-rose-500 cursor-pointer shrink-0"
+                />
+                <span>{riskConfirmModal.ackLabel}</span>
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-[11px] text-slate-400">
+                  ⚠️ 위 확인란에 체크해야 실행 버튼이 활성화됩니다.
+                </span>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={closeRiskConfirmModal}
+                    className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition cursor-pointer"
+                  >
+                    취소 (실행 안 함)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!riskConfirmAck}
+                    onClick={confirmAndRunRiskModal}
+                    className={`px-4 py-2 rounded-lg text-white font-bold text-xs shadow-lg transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      riskConfirmModal.severity === 'critical'
+                        ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-600/30'
+                        : 'bg-amber-600 hover:bg-amber-500 shadow-amber-600/30'
+                    }`}
+                  >
+                    {riskConfirmModal.confirmLabel}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

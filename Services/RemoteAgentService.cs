@@ -8,6 +8,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -493,6 +494,7 @@ namespace WinPurifyPro.Services
                 else if (path.EndsWith("/zero-trace-reset")) cmdType = "ZeroTraceReset";
                 else if (path.EndsWith("/account-purge")) cmdType = "AccountPurge";
                 else if (path.EndsWith("/profile-sync")) cmdType = "ProfileSync";
+                else if (path.EndsWith("/profile-restore")) cmdType = "ProfileRestore";
                 else if (path.EndsWith("/browser-factory-reset")) cmdType = "BrowserFactoryReset";
                 else if (path.EndsWith("/fresh-handover")) cmdType = "FreshHandover";
                 else if (path.EndsWith("/shutdown")) cmdType = "Shutdown";
@@ -521,6 +523,7 @@ namespace WinPurifyPro.Services
                 "FreshHandover" => $"새 사용자 클린 환경 인수인계 초기화 ({req.PresetName ?? req.Preset ?? "PreviousUsersAndSessions"})",
                 "AccountPurge" or "ZeroTraceAccountPurge" or "AccountSessionPurge" => "통합 계정 & 세션 토큰 정화 (Zero-Trace)",
                 "ProfileSync" or "DefaultProfileReplication" => "Windows 기본 프로필(Default) 덮어쓰기 복제 배포",
+                "ProfileRestore" or "DefaultProfileRestore" => "Windows 기본 프로필(Default) 순정 원본 롤백 복원",
                 "BrowserFactoryReset" => $"브라우저 공장 초기화 ({req.BrowserTarget ?? "All"})",
                 _ => $"원격 명령 실행 ({cmdType})"
             };
@@ -822,11 +825,27 @@ namespace WinPurifyPro.Services
                 }
                 else if (path.EndsWith("/profile-sync") || string.Equals(req.CommandType, "ProfileSync", StringComparison.OrdinalIgnoreCase) || string.Equals(req.CommandType, "DefaultProfileReplication", StringComparison.OrdinalIgnoreCase))
                 {
+                    bool isLocalSystem = false;
+                    try
+                    {
+                        using var identity = WindowsIdentity.GetCurrent();
+                        isLocalSystem = identity.User?.IsWellKnown(WellKnownSidType.LocalSystemSid) == true;
+                    }
+                    catch { }
+
                     string sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
                     string defaultUserDir = Path.Combine(sysRoot, "Users", "Default");
                     string defaultBackupDir = Path.Combine(sysRoot, "Users", "Default_Backup_WinPurify");
 
-                    if (!Directory.Exists(defaultUserDir))
+                    if (isLocalSystem)
+                    {
+                        sw.Stop();
+                        response.Success = false;
+                        response.Message = "LocalSystem 서비스 세션에서는 현재 사용자의 HKCU 하이브를 복제할 수 없습니다. 대화형 관리자 계정에서 실행하십시오.";
+                        response.ExecutionDetails = "Blocked: LocalSystem (S-1-5-18) HKCU replication rejected";
+                        response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    }
+                    else if (!Directory.Exists(defaultUserDir))
                     {
                         sw.Stop();
                         response.Success = false;
@@ -839,7 +858,7 @@ namespace WinPurifyPro.Services
                             ? $@"if not exist ""{defaultBackupDir}"" (robocopy ""{defaultUserDir}"" ""{defaultBackupDir}"" /E /ZB /R:1 /W:1 >nul 2>&1 & copy /y ""{defaultUserDir}\NTUSER.DAT"" ""{defaultBackupDir}\NTUSER.DAT"" >nul 2>&1) & "
                             : string.Empty;
 
-                        string cmdArgs = $@"/c ""{backupStep}reg save HKCU ""%TEMP%\winpurify_ntuser.dat"" /y & attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""%TEMP%\winpurify_ntuser.dat"" ""{defaultUserDir}\NTUSER.DAT"" & set ""CPERR=%ERRORLEVEL%"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" 2>nul & del /f /q ""%TEMP%\winpurify_ntuser.dat"" 2>nul & robocopy ""%APPDATA%\Microsoft\Windows\Themes"" ""{defaultUserDir}\AppData\Roaming\Microsoft\Windows\Themes"" /E /ZB /R:1 /W:1 >nul 2>&1 & icacls ""{defaultUserDir}"" /grant ""SYSTEM:(OI)(CI)F"" /grant ""BUILTIN\Administrators:(OI)(CI)F"" /grant ""BUILTIN\Users:(OI)(CI)RX"" /inheritance:e /T /C /Q >nul 2>&1 & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""SYSTEM:F"" /grant ""BUILTIN\Administrators:F"" /grant ""BUILTIN\Users:R"" /inheritance:e /C /Q >nul 2>&1 & exit /b %CPERR%""";
+                        string cmdArgs = $@"/c ""{backupStep}reg save HKCU ""%TEMP%\winpurify_ntuser.dat"" /y && attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""%TEMP%\winpurify_ntuser.dat"" ""{defaultUserDir}\NTUSER.DAT"" & set ""CPERR=%ERRORLEVEL%"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" 2>nul & del /f /q ""%TEMP%\winpurify_ntuser.dat"" 2>nul & robocopy ""%APPDATA%\Microsoft\Windows\Themes"" ""{defaultUserDir}\AppData\Roaming\Microsoft\Windows\Themes"" /E /ZB /R:1 /W:1 >nul 2>&1 & icacls ""{defaultUserDir}"" /grant ""*S-1-5-18:(OI)(CI)F"" /grant ""*S-1-5-32-544:(OI)(CI)F"" /grant ""*S-1-5-32-545:(OI)(CI)RX"" /inheritance:e /T /C /Q >nul 2>&1 & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""*S-1-5-18:F"" /grant ""*S-1-5-32-544:F"" /grant ""*S-1-5-32-545:R"" /inheritance:e /C /Q >nul 2>&1 & exit /b %CPERR%""";
 
                         var psi = new ProcessStartInfo
                         {
@@ -859,6 +878,46 @@ namespace WinPurifyPro.Services
                             ? "Windows 기본 프로필(Default) 복제 및 권한 상속 완료"
                             : $"Windows 기본 프로필(Default) 복제 실패 (ExitCode: {exitCode})";
                         response.ExecutionDetails = $"Backup: {(req.BackupExistingDefaultProfile ? defaultBackupDir : "Skipped")}, Hive: NTUSER.DAT, ExitCode: {exitCode}";
+                        response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    }
+                }
+                else if (path.EndsWith("/profile-restore") || string.Equals(req.CommandType, "ProfileRestore", StringComparison.OrdinalIgnoreCase) || string.Equals(req.CommandType, "DefaultProfileRestore", StringComparison.OrdinalIgnoreCase))
+                {
+                    string sysRoot = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
+                    string defaultUserDir = Path.Combine(sysRoot, "Users", "Default");
+                    string defaultBackupDir = Path.Combine(sysRoot, "Users", "Default_Backup_WinPurify");
+                    string backupNtuser = Path.Combine(defaultBackupDir, "NTUSER.DAT");
+
+                    if (!Directory.Exists(defaultBackupDir) || !File.Exists(backupNtuser))
+                    {
+                        sw.Stop();
+                        response.Success = false;
+                        response.Message = $"원본 백업({defaultBackupDir})을 찾을 수 없어 복원할 수 없습니다.";
+                        response.ExecutionDetails = $"MissingBackup: {defaultBackupDir}";
+                        response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    }
+                    else
+                    {
+                        string cmdArgs = $@"/c ""robocopy ""{defaultBackupDir}"" ""{defaultUserDir}"" /E /IS /IT /ZB /R:1 /W:1 >nul 2>&1 & attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""{backupNtuser}"" ""{defaultUserDir}\NTUSER.DAT"" & set ""CPERR=%ERRORLEVEL%"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" 2>nul & icacls ""{defaultUserDir}"" /grant ""*S-1-5-18:(OI)(CI)F"" /grant ""*S-1-5-32-544:(OI)(CI)F"" /grant ""*S-1-5-32-545:(OI)(CI)RX"" /inheritance:e /T /C /Q >nul 2>&1 & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""*S-1-5-18:F"" /grant ""*S-1-5-32-544:F"" /grant ""*S-1-5-32-545:R"" /inheritance:e /C /Q >nul 2>&1 & exit /b %CPERR%""";
+
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                            Arguments = cmdArgs,
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+
+                        using var p = Process.Start(psi);
+                        bool exited = p != null && p.WaitForExit(30000);
+                        int exitCode = (p != null && exited) ? p.ExitCode : -1;
+                        sw.Stop();
+
+                        response.Success = exited && exitCode == 0;
+                        response.Message = response.Success
+                            ? $"순정 기본 프로필({defaultBackupDir} → {defaultUserDir}) 원본 복원 완료"
+                            : $"순정 기본 프로필 원본 복원 실패 (ExitCode: {exitCode})";
+                        response.ExecutionDetails = $"Source: {defaultBackupDir}, Target: {defaultUserDir}, ExitCode: {exitCode}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     }
                 }

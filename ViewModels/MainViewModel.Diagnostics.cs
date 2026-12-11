@@ -15,7 +15,14 @@ namespace WinPurifyPro.ViewModels
     {
         private async void CheckScheduleStatus()
         {
-            IsScheduled = await AutoSchedulerService.IsTaskScheduledAsync();
+            try
+            {
+                IsScheduled = await AutoSchedulerService.IsTaskScheduledAsync();
+            }
+            catch
+            {
+                IsScheduled = false;
+            }
         }
 
         private DispatcherTimer? _remoteActionCloseTimer;
@@ -523,19 +530,26 @@ namespace WinPurifyPro.ViewModels
 
         public async void OpenCredentialPurgeModal()
         {
-            if (AccountTargets.Count == 0)
+            try
             {
-                foreach (var t in AccountCredentialPurgeService.CreateDefaultTargets())
+                if (AccountTargets.Count == 0)
                 {
-                    AccountTargets.Add(t);
+                    foreach (var t in AccountCredentialPurgeService.CreateDefaultTargets())
+                    {
+                        AccountTargets.Add(t);
+                    }
                 }
+                _credentialPurgeSnapshot = (
+                    TerminateProcessesBeforePurge,
+                    AccountTargets.ToDictionary(t => t.Id, t => t.IsSelected)
+                );
+                IsCredentialPurgeModalOpen = true;
+                await ScanAccountTargetsAsync();
             }
-            _credentialPurgeSnapshot = (
-                TerminateProcessesBeforePurge,
-                AccountTargets.ToDictionary(t => t.Id, t => t.IsSelected)
-            );
-            IsCredentialPurgeModalOpen = true;
-            await ScanAccountTargetsAsync();
+            catch (Exception ex)
+            {
+                AddLog($"[계정 정화 모달 오류] {ex.Message}");
+            }
         }
 
         public void CancelCredentialPurgeModal()
@@ -586,18 +600,61 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
+        public void RequestPurgeAccountsWithWarning()
+        {
+            if (IsCredentialPurging) return;
+            var selectedList = AccountTargets.Where(t => t.IsSelected).ToList();
+            if (selectedList.Count == 0) return;
+
+            var bullets = selectedList
+                .Take(10)
+                .Select(t => $"🔐 [{t.Category}] {t.ServiceName} — {t.TargetSummary}")
+                .ToList();
+            if (selectedList.Count > 10)
+            {
+                bullets.Add($"🔐 ... 외 {selectedList.Count - 10}개 계정/세션 타깃 추가");
+            }
+            if (TerminateProcessesBeforePurge)
+            {
+                bullets.Add("⚡ [프로세스 선종료 활성] 실행 중인 Chrome·Edge·메신저·개발 IDE·클라우드 동기화 앱이 저장 없이 즉시 강제 종료됩니다.");
+            }
+            bullets.Add("💥 [복구 불가] CredDeleteW 네이티브 API 및 DPAPI 자격증명·토큰·쿠키·SSH/Git 키가 영구 파쇄됩니다.");
+
+            OpenRiskConfirmationModal(
+                title: "통합 계정 강제 로그아웃 & 자격 증명 영구 파쇄 경고",
+                subtitle: "선택한 서비스의 활성 세션, 저장 암호, 토큰 및 Windows 자격 증명을 즉시 영구 소거합니다.",
+                severityText: $"CRITICAL · {selectedList.Count}개 계정/세션 영구 파쇄",
+                isCritical: true,
+                targetsSummary: $"소거 대상 {selectedList.Count}개 서비스 · 프로세스 선행 종료: {(TerminateProcessesBeforePurge ? "ON (강제 종료)" : "OFF")}",
+                impactBullets: bullets,
+                safepointNotice: "⚠️ 경고: 파쇄된 인증 토큰·비밀번호·브라우저 세션은 Live Safepoint로 복원할 수 없으며, 실행 후 해당 서비스에 다시 로그인해야 합니다.",
+                ackText: "실행 중 앱 강제 종료 및 계정/자격증명의 복구 불가능한 소거에 동의합니다.",
+                confirmButtonText: $"🚨 {selectedList.Count}개 계정 일괄 파쇄 실행",
+                onConfirmed: async () => await PurgeSelectedAccountsAsync());
+        }
+
         public async Task PurgeSelectedAccountsAsync()
         {
             if (IsCredentialPurging) return;
+            var selectedList = AccountTargets.Where(t => t.IsSelected).ToList();
+            if (selectedList.Count == 0) return;
+
             IsCredentialPurging = true;
             CredentialPurgeStatus = "선택된 계정 강제 로그아웃 및 자격 증명 정화 진행 중...";
+            var sw = Stopwatch.StartNew();
 
             try
             {
                 try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
 
                 int purged = await AccountCredentialPurgeService.PurgeTargetsAsync(AccountTargets, TerminateProcessesBeforePurge, msg => AddLog(msg));
+                sw.Stop();
                 _credentialPurgeSnapshot = null;
+
+                RecordExecutionReport(ResultsReporterService.CreateFromAccountPurge(
+                    selectedList,
+                    TerminateProcessesBeforePurge,
+                    sw.ElapsedMilliseconds));
 
                 try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
 
@@ -616,30 +673,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private void SimulateCommanderPurgeConfirmation()
-        {
-            var record = new RemoteExecutionRecord
-            {
-                CommanderIp = "192.168.1.100 (Central Commander TLS)",
-                CommandType = "AccountPurge",
-                CommandTitle = "통합 계정 & 세션 토큰 정화 (Zero-Trace)",
-                Details = "[원격 확인 영수증] 15개 타깃 계정 세션 토큰 파쇄 및 선행 프로세스 종료 완료 (TLS 1.3 + HMAC-SHA256 검증)",
-                ExecutionTimeMs = 345,
-                IsSuccess = true,
-                Timestamp = DateTime.Now
-            };
-
-            HasCommanderConfirmation = true;
-            LastCommanderConfirmationTime = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-            LatestCommanderConfirmationStatus = "✅ [Commander 실시간 확인] TLS 1.3 -> 통합 계정 & 세션 정화 완료 (345ms)";
-            CommanderZeroTraceLogs.Insert(0, record);
-
-            try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
-            AddLog("[Commander 원격 확인] 중앙 관제 콘솔로부터 원격 정화 완료 영수증을 실시간 수신하였습니다.");
-        }
-
         public void ConfirmDefaultProfileWarning()
         {
+            if (!IsDefaultProfileRiskAcknowledged) return;
             var task = AllTasks.FirstOrDefault(t => t.Id == "spc-sync-default-user-profile");
             if (task != null)
             {
@@ -649,6 +685,7 @@ namespace WinPurifyPro.ViewModels
                 OnPropertyChanged(nameof(SelectedCount));
                 CalculateTotalReclaimable();
             }
+            IsDefaultProfileRiskAcknowledged = false;
             IsDefaultProfileWarningModalOpen = false;
             AddLog("[경고 승인] Windows 기본 프로필(Default) 덮어쓰기 복제 특수 모듈이 활성화되었습니다.");
         }
@@ -664,7 +701,156 @@ namespace WinPurifyPro.ViewModels
                 OnPropertyChanged(nameof(SelectedCount));
                 CalculateTotalReclaimable();
             }
+            IsDefaultProfileRiskAcknowledged = false;
             IsDefaultProfileWarningModalOpen = false;
+        }
+
+        public void RequestRestoreDefaultProfileWithWarning()
+        {
+            if (IsBusy) return;
+            string sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
+            if (string.IsNullOrWhiteSpace(sysDrive)) sysDrive = "C:";
+            string defaultDir = Path.Combine(sysDrive + @"\", "Users", "Default");
+            string backupDir = Path.Combine(sysDrive + @"\", "Users", "Default_Backup_WinPurify");
+
+            var bullets = new[]
+            {
+                $"📂 원본 백업 경로: {backupDir}",
+                $"🎯 덮어쓰기 대상 경로: {defaultDir} (NTUSER.DAT 포함)",
+                "🔐 복원 후 SYSTEM(*S-1-5-18) · Administrators(*S-1-5-32-544) · Users(*S-1-5-32-545 RX) 최소 권한 SID ACL이 재적용됩니다.",
+                "⚠️ 현재 Default 템플릿에 적용해 둔 사용자 지정 설정은 백업 시점 상태로 대체되며, 기존 생성 계정에는 영향이 없습니다."
+            };
+
+            OpenRiskConfirmationModal(
+                title: "Windows 기본 프로필(Default) 원본 롤백 복원 확인",
+                subtitle: "시스템 신규 계정 생성용 공용 템플릿(C:\\Users\\Default)을 순정 백업본으로 덮어씁니다.",
+                severityText: "HIGH RISK · OS 공용 템플릿 덮어쓰기",
+                isCritical: false,
+                targetsSummary: $"{backupDir} → {defaultDir} (Robocopy + NTUSER.DAT + SID ACL)",
+                impactBullets: bullets,
+                safepointNotice: "ℹ️ 기존에 로그인 이력이 있는 사용자 프로필에는 영향이 없으며, 향후 새로 생성되는 계정부터 복원된 템플릿이 적용됩니다.",
+                ackText: "현재 Default 프로필 템플릿이 백업본으로 덮어써짐을 확인했습니다.",
+                confirmButtonText: "↩️ 확인 후 원본 복원 실행",
+                onConfirmed: async () => await RestoreDefaultUserProfileAsync());
+        }
+
+        public async Task RestoreDefaultUserProfileAsync()
+        {
+            if (IsBusy) return;
+            string sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
+            if (string.IsNullOrWhiteSpace(sysDrive)) sysDrive = "C:";
+            string defaultDir = Path.Combine(sysDrive + @"\", "Users", "Default");
+            string backupDir = Path.Combine(sysDrive + @"\", "Users", "Default_Backup_WinPurify");
+            string backupNtUser = Path.Combine(backupDir, "NTUSER.DAT");
+
+            if (!File.Exists(backupNtUser))
+            {
+                StatusText = "기본 프로필 원본 백업(Default_Backup_WinPurify)을 찾을 수 없습니다.";
+                AddLog($"[프로필 복원] 백업 파일이 없습니다: {backupNtUser}");
+                OnPropertyChanged(nameof(HasDefaultProfileBackup));
+                return;
+            }
+
+            IsBusy = true;
+            StatusText = "순정 Windows 기본 프로필(Default) 복원 중...";
+            AddLog($"[기본 프로필 롤백] '{backupDir}' 원본을 '{defaultDir}'(으)로 복원 시작...");
+            var sw = Stopwatch.StartNew();
+            bool ok = false;
+            string detail = string.Empty;
+
+            try
+            {
+                (ok, detail) = await Task.Run(() =>
+                {
+                    try
+                    {
+                        var roboPsi = new ProcessStartInfo("robocopy.exe")
+                        {
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        };
+                        foreach (var arg in new[] { backupDir, defaultDir, "/E", "/IS", "/IT", "/ZB", "/R:1", "/W:1", "/NFL", "/NDL", "/NJH", "/NJS" })
+                        {
+                            roboPsi.ArgumentList.Add(arg);
+                        }
+                        using var roboProc = Process.Start(roboPsi);
+                        roboProc?.WaitForExit(30000);
+                        int rc = roboProc?.ExitCode ?? 16;
+                        if (rc >= 8)
+                        {
+                            return (false, $"Robocopy 복원 오류 (ExitCode: {rc})");
+                        }
+
+                        string targetNtUser = Path.Combine(defaultDir, "NTUSER.DAT");
+                        if (File.Exists(targetNtUser))
+                        {
+                            File.SetAttributes(targetNtUser, FileAttributes.Normal);
+                        }
+                        File.Copy(backupNtUser, targetNtUser, overwrite: true);
+                        File.SetAttributes(targetNtUser, FileAttributes.Hidden | FileAttributes.System);
+
+                        RunAclProcess("icacls.exe", defaultDir, "/grant", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-32-545:(OI)(CI)RX", "/T", "/C", "/Q");
+                        RunAclProcess("icacls.exe", targetNtUser, "/grant", "*S-1-5-18:F", "*S-1-5-32-544:F", "*S-1-5-32-545:R", "/C", "/Q");
+
+                        return (true, $"'{backupDir}' 백업에서 '{defaultDir}' 및 NTUSER.DAT·최소 권한 SID ACL(*S-1-5-18/*S-1-5-32-544/*S-1-5-32-545) 복원 완료");
+                    }
+                    catch (Exception ex)
+                    {
+                        return (false, $"기본 프로필 복원 예외: {ex.Message}");
+                    }
+                });
+
+                sw.Stop();
+                RecordExecutionReport(ResultsReporterService.CreateFromProfileOperation(
+                    "Windows 기본 프로필(Default) 원본 복원",
+                    "DefaultProfileRestore",
+                    ok,
+                    detail,
+                    sw.ElapsedMilliseconds));
+
+                if (ok)
+                {
+                    StatusText = "Windows 기본 프로필(Default) 원본 복원 완료";
+                    AddLog($"[기본 프로필 롤백 완료] {detail}");
+                    SystemTrayService.Instance.ShowTrayNotification("↩️ 기본 프로필 복원 완료", "순정 Windows Default 프로필이 안전하게 복구되었습니다.", TrayNotificationType.Success);
+                }
+                else
+                {
+                    StatusText = $"기본 프로필 복원 실패: {detail}";
+                    AddLog($"[기본 프로필 롤백 오류] {detail}");
+                    SystemTrayService.Instance.ShowTrayNotification("⚠️ 기본 프로필 복원 실패", detail, TrayNotificationType.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"기본 프로필 복원 중 오류: {ex.Message}";
+                AddLog($"[기본 프로필 롤백 예외] {ex.Message}");
+            }
+            finally
+            {
+                IsBusy = false;
+                OnPropertyChanged(nameof(HasDefaultProfileBackup));
+                System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+            }
+        }
+
+        private static void RunAclProcess(string fileName, params string[] arguments)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(fileName)
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                };
+                foreach (var arg in arguments)
+                {
+                    psi.ArgumentList.Add(arg);
+                }
+                using var proc = Process.Start(psi);
+                proc?.WaitForExit(15000);
+            }
+            catch { }
         }
 
         private void InitializeLicenseTexts()

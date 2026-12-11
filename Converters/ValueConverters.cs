@@ -172,6 +172,11 @@ namespace WinPurifyPro.Converters
         private static bool IsCategoryMatch(object value, object parameter)
         {
             if (value == null && (parameter == null || parameter.ToString() == "All")) return true;
+            if (value is string strVal && string.Equals(strVal, "All", StringComparison.OrdinalIgnoreCase) &&
+                (parameter == null || string.Equals(parameter.ToString(), "All", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
             if (value is TaskCategory selectedCat)
             {
                 if (parameter is TaskCategory targetCat) return selectedCat == targetCat;
@@ -214,6 +219,11 @@ namespace WinPurifyPro.Converters
         private static bool IsCategoryMatch(object value, object parameter)
         {
             if (value == null && (parameter == null || parameter.ToString() == "All")) return true;
+            if (value is string strVal && string.Equals(strVal, "All", StringComparison.OrdinalIgnoreCase) &&
+                (parameter == null || string.Equals(parameter.ToString(), "All", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
             if (value is TaskCategory selectedCat)
             {
                 if (parameter is TaskCategory targetCat) return selectedCat == targetCat;
@@ -255,6 +265,11 @@ namespace WinPurifyPro.Converters
         private static bool IsCategoryMatch(object value, object parameter)
         {
             if (value == null && (parameter == null || parameter.ToString() == "All")) return true;
+            if (value is string strVal && string.Equals(strVal, "All", StringComparison.OrdinalIgnoreCase) &&
+                (parameter == null || string.Equals(parameter.ToString(), "All", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
             if (value is TaskCategory selectedCat)
             {
                 if (parameter is TaskCategory targetCat) return selectedCat == targetCat;
@@ -324,7 +339,7 @@ namespace WinPurifyPro.Converters
                     _ => new SolidColorBrush(Color.FromRgb(76, 29, 149))              // Purple-900 (#4C1D95) - All
                 };
             }
-            return new SolidColorBrush(Color.FromRgb(15, 23, 42)); // Slate-900 (#0F172A)
+            return Application.Current?.TryFindResource("BgCardItem") as Brush ?? new SolidColorBrush(Color.FromRgb(15, 23, 42));
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
@@ -348,7 +363,7 @@ namespace WinPurifyPro.Converters
                     _ => new SolidColorBrush(Color.FromRgb(245, 208, 254))               // Fuchsia-200
                 };
             }
-            return new SolidColorBrush(Color.FromRgb(148, 163, 184)); // Slate-400
+            return Application.Current?.TryFindResource("TextSecondary") as Brush ?? new SolidColorBrush(Color.FromRgb(148, 163, 184));
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
@@ -372,7 +387,7 @@ namespace WinPurifyPro.Converters
                     _ => new SolidColorBrush(Color.FromRgb(192, 38, 211))              // Fuchsia-600
                 };
             }
-            return new SolidColorBrush(Color.FromRgb(51, 65, 85)); // Slate-700 (#334155)
+            return Application.Current?.TryFindResource("BorderDark") as Brush ?? new SolidColorBrush(Color.FromRgb(51, 65, 85));
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
@@ -399,7 +414,7 @@ namespace WinPurifyPro.Converters
             string target = parameter?.ToString() ?? "All";
             return string.Equals(current, target, StringComparison.OrdinalIgnoreCase)
                 ? new SolidColorBrush(Color.FromRgb(14, 116, 144)) // Cyan-700
-                : new SolidColorBrush(Color.FromRgb(15, 23, 42));  // Slate-900
+                : Application.Current?.TryFindResource("BgDark") as Brush ?? new SolidColorBrush(Color.FromRgb(15, 23, 42));
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
@@ -413,7 +428,7 @@ namespace WinPurifyPro.Converters
             string target = parameter?.ToString() ?? "All";
             return string.Equals(current, target, StringComparison.OrdinalIgnoreCase)
                 ? new SolidColorBrush(Color.FromRgb(255, 255, 255))
-                : new SolidColorBrush(Color.FromRgb(148, 163, 184));
+                : Application.Current?.TryFindResource("TextSecondary") as Brush ?? new SolidColorBrush(Color.FromRgb(148, 163, 184));
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();
@@ -427,7 +442,7 @@ namespace WinPurifyPro.Converters
             string target = parameter?.ToString() ?? "All";
             return string.Equals(current, target, StringComparison.OrdinalIgnoreCase)
                 ? new SolidColorBrush(Color.FromRgb(56, 189, 248))  // Sky-400
-                : new SolidColorBrush(Color.FromRgb(51, 65, 85));   // Slate-700
+                : Application.Current?.TryFindResource("BorderDark") as Brush ?? new SolidColorBrush(Color.FromRgb(51, 65, 85));
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotImplementedException();

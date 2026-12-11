@@ -1,8 +1,8 @@
 # 🛡️ WinPurify Pro - 종합 보안 점검 및 아키텍처 강화 보고서
 # (Security Audit & Vulnerability Assessment Report)
 
-> **문서 버전**: `v4.76.4`  
-> **최종 점검 일자**: 2026-12-10  
+> **문서 버전**: `v4.76.8`  
+> **최종 점검 일자**: 2026-12-11  
 > **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `ResultsReporterService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`, `AutoSchedulerService`, `SingleInstanceService`), 원격 에이전트(`RemoteAgentService`, `RemoteCommanderManager`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 UI/개발 서버(`index.tsx`, `ResultsReporterModal.tsx`, `dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
 > **개발 총괄**: AhBiYout  
 > **소속회사**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
@@ -12,7 +12,7 @@
 
 ## 📌 1. 개요 및 점검 목적 (Executive Summary)
 
-WinPurify Pro(`v4.76.4`)는 PC 양도·초기화를 위한 **이전 사용자 프로필 및 로그인 세션 완전 소거(Clean Handover)** 기능과 Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web UI 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
+WinPurify Pro(`v4.76.8`)는 PC 양도·초기화를 위한 **이전 사용자 프로필 및 로그인 세션 완전 소거(Clean Handover)** 기능과 Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, **최소 권한 SID ACL + `LocalSystem` 차단 기반 Default 프로필 복제/롤백**, **WPF·Central Commander·웹 전반의 고위험 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web UI 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
 
 ---
 
@@ -75,11 +75,13 @@ WinPurify Pro(`v4.76.4`)는 PC 양도·초기화를 위한 **이전 사용자 �
   - `^[a-zA-Z0-9._-]{2,20}$` 계정명 Allowlist, 끝 점(`.`) 및 Windows 예약 계정 차단, `net.exe` `ArgumentList` 실행, `S-1-5-32-544` SID 조회를 적용하며 비밀번호는 메모리·로그·디스크 어디에도 영구 저장하지 않습니다.
   - Fleet CSV 수식 인젝션 방어(`=`, `+`, `-`, `@`, `\t`, `\r` 이스케이프) 및 canonical `VerificationDigest` (SHA-256)를 생성합니다.
 
-### ✅ 9. 통합 실행 결과 리포터 출력 살균 · 로컬 격리 & 실측 텔레메트리 (`v4.76.0` ~ `v4.76.4`)
-- **적용 위치**: `Services/ResultsReporterService.cs`, `Models/ReporterModels.cs`, `src/reporterData.ts`, `src/components/ResultsReporterModal.tsx`, `index.tsx`
+### ✅ 9. 통합 실행 결과 리포터 출력 살균 · 로컬 격리 · 실측 텔레메트리 · Default 프로필 SID ACL & 고위험 확인 게이트 (`v4.76.0` ~ `v4.76.8`)
+- **적용 위치**: `Services/ResultsReporterService.cs`, `Models/ReporterModels.cs`, `Services/RemoteAgentService.cs`, `Services/RemoteCommanderManager.cs`, `src/reporterData.ts`, `src/components/ResultsReporterModal.tsx`, `index.tsx`
 - **구현 내용**:
-  - **로컬 완결 저장 & 이력 상한 관리**: 모든 실행 결과 리포트는 외부 서버 전송 없이 `%LocalAppData%\WinPurifyPro\execution_reports_history.json` 및 브라우저 `localStorage`에만 최대 50건 상한으로 저장됩니다.
+  - **로컬 완결 저장 & 이력 상한 관리**: 모든 실행 결과 리포트는 외부 서버 전송 없이 `%LocalAppData%\WinPurifyPro\execution_reports_history.json` 및 브라우저 `localStorage`에만 최대 50건 상한으로 저장되며, `v4.76.6`에서 로컬 계정 정화·Default 프로필 동기화/롤백 및 원격 특수 작업까지 자동 기록합니다.
   - **내보내기 데이터 안전 변환**: HTML 리포트 내 모든 파일명·경로·진단 메시지에 `WebUtility.HtmlEncode` / `escapeHtml`을 일관 적용하고, CSV 내보내기 시 UTF-8 BOM과 함께 `=`, `+`, `-`, `@`, `\t`, `\r` 접두 문자를 무해화하며, Markdown 코드/테이블 구조 분리를 유지합니다.
+  - **Default 프로필 동기화/롤백 최소 권한 SID ACL & Challenge 보호 (`v4.76.6`)**: `LocalSystem`(`S-1-5-18`) 컨텍스트 실행 차단 가드, `%SystemDrive%` 동적 경로, `reg save &&` 단락 평가, 최소 권한 SID ACL(`*S-1-5-18`, `*S-1-5-32-544`, `*S-1-5-32-545`), 백업 기반 원본 롤백(`/api/v1/batch/profile-restore`) 및 `ProfileSync`/`ProfileRestore`/`BrowserFactoryReset` Challenge-Response 서명을 적용했습니다.
+  - **고위험·파괴적 작업 통합 경고 및 명시적 확인 게이트 (`v4.76.7` ~ `v4.76.8`)**: WPF(`IsRiskConfirmModalOpen`, `IsHandoverRiskAcknowledged`, `IsDefaultProfileRiskAcknowledged` + `CommandManager.InvalidateRequerySuggested()` 실시간 재평가), Central Commander(`IsFleetRiskConfirmOpen`, 15종 일괄/단일 위험 명령 + 단일 노드 배치 잠금 가드), Web UI(`riskConfirmModal`, `HandoverWorkspace` `riskAck`, `HandoverFleetModal` `fleetRiskAck`) 전반에 위험 등급·영향 대상·세이프포인트 한계 안내 및 체크박스 기반 확인 게이트를 적용하고 `async void` 예외 가드까지 보강해 안정성을 확보했습니다.
   - **실측 기반 실행 통계**: 웹 텔레메트리 요약 모달이 정적 샘플 수치 대신 실제 누적된 `executionReports` 이력만 집계하도록 정비했습니다.
 
 ---

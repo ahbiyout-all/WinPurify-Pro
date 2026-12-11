@@ -84,7 +84,7 @@ export const CommanderSecurityStrip: React.FC<CommanderSecurityStripProps> = ({
             title="TLS 1.2/1.3 (TCP 9874), ECDSA P-256 TOFU 인증서 피닝, HMAC-SHA256 무결성 검증, Zero Plaintext Secret 전송이 적용되어 있습니다."
           >
             <span className="text-emerald-400">🛡️</span>
-            <span>보안 아키텍처: <strong>TLS 9874 (TOFU 피닝) • DPAPI 금고 • HMAC-SHA256 (평문 키 미전송)</strong></span>
+            <span><strong>TLS 9874 · TOFU · DPAPI · HMAC-SHA256</strong></span>
           </div>
         </div>
 

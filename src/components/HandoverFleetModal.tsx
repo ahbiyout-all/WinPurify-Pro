@@ -58,6 +58,7 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
   const [skipAutostartWipe, setSkipAutostartWipe] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<FleetHandoverNodeResult[]>([]);
+  const [fleetRiskAck, setFleetRiskAck] = useState(false);
 
   const applyPolicySelection = (nextKey: string, initialLanSafeDefault = false) => {
     setSelectedPolicyKey(nextKey);
@@ -85,6 +86,7 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
   const handleResetDefaults = () => {
     applyPolicySelection('PreviousUsersAndSessions', true);
     setDryRunOnly(false);
+    setFleetRiskAck(false);
     setSelectedIds(new Set());
     setResults([]);
   };
@@ -95,11 +97,16 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     if (isOpen && !wasOpenRef.current) {
       applyPolicySelection(defaultPreset, true);
       setDryRunOnly(false);
+      setFleetRiskAck(false);
       setSelectedIds(new Set(nodes.filter(n => n.online && n.selected).map(n => n.id)));
       setResults([]);
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, defaultPreset, nodes]);
+
+  useEffect(() => {
+    setFleetRiskAck(false);
+  }, [dryRunOnly, selectedPolicyKey, selectedIds]);
 
   const isLight = theme === 'white' || theme === 'beige';
 
@@ -477,6 +484,25 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
               </div>
             </div>
           )}
+          {/* Non-Dry-Run Fleet Danger Acknowledgement Box */}
+          {!dryRunOnly && targetNodes.length > 0 && (
+            <div className="p-3.5 rounded-lg bg-rose-950/70 border border-rose-500/60 space-y-2 text-xs">
+              <div className="font-semibold text-rose-200 leading-relaxed">
+                🚨 실제 원격 일괄 소거 경고: 선택된 {targetNodes.length}대 PC ({targetNodes.slice(0, 3).map(n => n.name).join(', ')}{targetNodes.length > 3 ? ` 외 ${targetNodes.length - 3}대` : ''})에 [{resolvedPolicyLabel}] 정책을 배포합니다.
+                {includeWlanReset ? ' (Wi-Fi 소거 포함 — 무선 연결 해제 주의!)' : ''}
+              </div>
+              <label className="flex items-center gap-2 font-bold text-white cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={fleetRiskAck}
+                  disabled={isRunning}
+                  onChange={e => setFleetRiskAck(e.target.checked)}
+                  className="w-4 h-4 rounded accent-rose-500 cursor-pointer shrink-0"
+                />
+                <span>원격 LAN PC {targetNodes.length}대의 이전 사용자·세션 데이터 영구 소거를 확인했으며 실행에 동의합니다.</span>
+              </label>
+            </div>
+          )}
         </div>
 
         {/* Footer */}
@@ -528,9 +554,9 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
             </button>
             <button
               type="button"
-              disabled={isRunning || targetNodes.length === 0}
+              disabled={isRunning || targetNodes.length === 0 || (!dryRunOnly && !fleetRiskAck)}
               onClick={() => void handleDispatchFleetHandover()}
-              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-45 ${
+              className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 dryRunOnly ? 'bg-sky-600 hover:bg-sky-500' : 'bg-rose-600 hover:bg-rose-500'
               }`}
             >

@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Microsoft.Win32;
 
 namespace WinPurifyPro.Services
 {
@@ -241,11 +242,11 @@ namespace WinPurifyPro.Services
                 new AccountSessionTarget
                 {
                     Id = "developer",
-                    Name = "개발자 자격 증명 (Git/GitHub, SSH 개인키, AWS/GCloud CLI)",
+                    Name = "개발자 & AI CLI 자격 증명 (Git/SSH, AWS/GCloud/Kube/Docker/NPM, AI)",
                     Category = "개발자 & 엔지니어링",
                     IconEmoji = "💻",
-                    Description = "GitHub Desktop 토큰, Windows Credential의 git:https:// 자격 증명, SSH 개인키(id_rsa, id_ed25519), AWS/GCloud CLI 인증 캐시를 안전하게 소거합니다.",
-                    TechnicalPaths = @"%APPDATA%\GitHub Desktop, %USERPROFILE%\.ssh, %USERPROFILE%\.aws, %APPDATA%\gcloud",
+                    Description = "GitHub Desktop·git Credential, SSH 키, AWS·GCloud·Azure·Kube·Docker·NPM 토큰 및 Claude·Codex·Gemini·Cursor·Windsurf 인증 캐시를 안전하게 소거합니다.",
+                    TechnicalPaths = @"GitHub Desktop, .ssh, .aws, gcloud, .kube, .npmrc, .docker, .azure, Claude/Codex/Gemini/Cursor/Windsurf",
                     AssociatedProcessNames = new[] { "GitHubDesktop" },
                     IsSelected = false
                 },
@@ -444,6 +445,13 @@ namespace WinPurifyPro.Services
                             if (Directory.Exists(Path.Combine(appData, "Slack"))) { details.Add("Slack 캐시"); collabItems++; }
                             if (Directory.Exists(Path.Combine(appData, "Zoom", "data"))) { details.Add("Zoom 데이터"); collabItems++; }
                             if (Directory.Exists(Path.Combine(appData, "Microsoft", "Teams"))) { details.Add("Teams 클래식"); collabItems++; }
+                            var collabPackagesDir = Path.Combine(localAppData, "Packages");
+                            if (Directory.Exists(collabPackagesDir))
+                            {
+                                var newTeamsCount = Directory.GetDirectories(collabPackagesDir, "MSTeams_*")
+                                    .Count(d => Directory.Exists(Path.Combine(d, "LocalCache")));
+                                if (newTeamsCount > 0) { details.Add("New Teams(UWP)"); collabItems += newTeamsCount; }
+                            }
                             detectedCount = collabItems;
                             break;
 
@@ -462,7 +470,9 @@ namespace WinPurifyPro.Services
                                 details.Add("행정전자서명(GPKI) 키");
                                 certsFound++;
                             }
-                            if (Directory.Exists(@"C:\NPKI")) { details.Add("C:\\NPKI 루트 인증서"); certsFound++; }
+                            var sysDriveScan = Environment.GetEnvironmentVariable("SystemDrive");
+                            if (string.IsNullOrWhiteSpace(sysDriveScan)) sysDriveScan = "C:";
+                            if (Directory.Exists(Path.Combine(sysDriveScan + @"\", "NPKI"))) { details.Add($"{sysDriveScan}\\NPKI 루트 인증서"); certsFound++; }
                             detectedCount = certsFound;
                             break;
 
@@ -477,12 +487,23 @@ namespace WinPurifyPro.Services
 
                         case "gaming":
                             int gameCount = 0;
-                            var progFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-                            if (string.IsNullOrWhiteSpace(progFilesX86)) progFilesX86 = @"C:\Program Files (x86)";
-                            var steamVdf = Path.Combine(progFilesX86, "Steam", "config", "loginusers.vdf");
-                            if (File.Exists(steamVdf)) { details.Add("Steam 로그인 세션"); gameCount++; }
+                            bool steamFound = false;
+                            foreach (var steamRoot in GetSteamInstallDirectories())
+                            {
+                                var steamVdf = Path.Combine(steamRoot, "config", "loginusers.vdf");
+                                bool hasSsfn = Directory.Exists(steamRoot) && Directory.GetFiles(steamRoot, "ssfn*").Length > 0;
+                                if (File.Exists(steamVdf) || hasSsfn)
+                                {
+                                    steamFound = true;
+                                    break;
+                                }
+                            }
+                            if (steamFound) { details.Add("Steam 로그인 세션"); gameCount++; }
                             if (Directory.Exists(Path.Combine(localAppData, "Riot Games", "Riot Client", "Data"))) { details.Add("Riot Client"); gameCount++; }
-                            if (Directory.Exists(Path.Combine(localAppData, "EpicGamesLauncher"))) { details.Add("Epic Games"); gameCount++; }
+                            var epicSaved = Path.Combine(localAppData, "EpicGamesLauncher", "Saved");
+                            bool hasEpicCache = Directory.Exists(Path.Combine(epicSaved, "Config")) ||
+                                                (Directory.Exists(epicSaved) && Directory.GetDirectories(epicSaved, "webcache*").Length > 0);
+                            if (hasEpicCache) { details.Add("Epic Games"); gameCount++; }
                             detectedCount = gameCount;
                             break;
 
@@ -490,10 +511,25 @@ namespace WinPurifyPro.Services
                             int devCount = 0;
                             int gitCreds = credentials.Count(c => c.Contains("git", StringComparison.OrdinalIgnoreCase) || c.Contains("github", StringComparison.OrdinalIgnoreCase));
                             if (gitCreds > 0) { details.Add($"Git 자격증명 {gitCreds}건"); devCount += gitCreds; }
+                            if (Directory.Exists(Path.Combine(appData, "GitHub Desktop"))) { details.Add("GitHub Desktop"); devCount++; }
                             var sshDir = Path.Combine(userProfile, ".ssh");
                             if (Directory.Exists(sshDir) && Directory.GetFiles(sshDir).Length > 0) { details.Add("SSH 키 세트"); devCount++; }
-                            if (Directory.Exists(Path.Combine(userProfile, ".aws"))) { details.Add("AWS CLI 인증"); devCount++; }
+                            if (Directory.Exists(Path.Combine(userProfile, ".aws"))) { details.Add("AWS CLI"); devCount++; }
                             if (Directory.Exists(Path.Combine(appData, "gcloud"))) { details.Add("GCloud CLI"); devCount++; }
+                            if (File.Exists(Path.Combine(userProfile, ".kube", "config"))) { details.Add("Kubernetes(.kube)"); devCount++; }
+                            if (File.Exists(Path.Combine(userProfile, ".npmrc"))) { details.Add("NPM(.npmrc)"); devCount++; }
+                            if (File.Exists(Path.Combine(userProfile, ".docker", "config.json"))) { details.Add("Docker 인증"); devCount++; }
+                            if (Directory.Exists(Path.Combine(userProfile, ".azure"))) { details.Add("Azure CLI"); devCount++; }
+                            if (File.Exists(Path.Combine(userProfile, ".claude", ".credentials.json")) ||
+                                File.Exists(Path.Combine(userProfile, ".claude.json")) ||
+                                File.Exists(Path.Combine(userProfile, ".codex", "auth.json")) ||
+                                File.Exists(Path.Combine(userProfile, ".gemini", "oauth_creds.json")) ||
+                                File.Exists(Path.Combine(appData, "Cursor", "User", "globalStorage", "state.vscdb")) ||
+                                File.Exists(Path.Combine(appData, "Windsurf", "User", "globalStorage", "state.vscdb")))
+                            {
+                                details.Add("AI CLI/에디터 세션");
+                                devCount++;
+                            }
                             detectedCount = devCount;
                             break;
 
@@ -504,8 +540,9 @@ namespace WinPurifyPro.Services
                             break;
 
                         case "netshares":
-                            details.Add("활성 네트워크 드라이브 및 SMB 인증 캐시");
-                            detectedCount = 1;
+                            int activeShares = CountActiveNetworkShares();
+                            if (activeShares > 0) details.Add($"활성 SMB/네트워크 연결 {activeShares}건");
+                            detectedCount = activeShares;
                             break;
                     }
 
@@ -685,6 +722,10 @@ namespace WinPurifyPro.Services
                             case "collab":
                                 NativeEngineService.TryPurifyAppSession(11);
                                 SafeDeleteDirectory(Path.Combine(appData, "Slack", "Local Storage"));
+                                SafeDeleteDirectory(Path.Combine(appData, "Slack", "IndexedDB"));
+                                SafeDeleteDirectory(Path.Combine(appData, "Slack", "Session Storage"));
+                                SafeDeleteFile(Path.Combine(appData, "Slack", "Cookies"));
+                                SafeDeleteFile(Path.Combine(appData, "Slack", "Network", "Cookies"));
                                 SafeDeleteDirectory(Path.Combine(appData, "Zoom", "data"));
                                 SafeDeleteDirectory(Path.Combine(appData, "Microsoft", "Teams"));
                                 var packagesDir = Path.Combine(localAppData, "Packages");
@@ -720,20 +761,29 @@ namespace WinPurifyPro.Services
 
                             case "gaming":
                                 NativeEngineService.TryPurifyAppSession(14);
-                                var pfX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-                                if (string.IsNullOrWhiteSpace(pfX86)) pfX86 = @"C:\Program Files (x86)";
-                                var steamDir = Path.Combine(pfX86, "Steam");
-                                SafeDeleteFile(Path.Combine(steamDir, "config", "loginusers.vdf"));
-                                if (Directory.Exists(steamDir))
+                                foreach (var steamDir in GetSteamInstallDirectories())
                                 {
-                                    foreach (var ssfnFile in Directory.GetFiles(steamDir, "ssfn*"))
+                                    SafeDeleteFile(Path.Combine(steamDir, "config", "loginusers.vdf"));
+                                    if (Directory.Exists(steamDir))
                                     {
-                                        SafeDeleteFile(ssfnFile);
+                                        foreach (var ssfnFile in Directory.GetFiles(steamDir, "ssfn*"))
+                                        {
+                                            SafeDeleteFile(ssfnFile);
+                                        }
                                     }
                                 }
                                 RunDirectProcess("reg.exe", "delete", @"HKCU\Software\Valve\Steam", "/v", "AutoLoginUser", "/f");
+                                RunDirectProcess("reg.exe", "delete", @"HKCU\Software\Valve\Steam", "/v", "RememberPassword", "/f");
                                 SafeDeleteDirectory(Path.Combine(localAppData, "Riot Games", "Riot Client", "Data"));
-                                SafeDeleteDirectory(Path.Combine(localAppData, "EpicGamesLauncher", "Saved", "Config"));
+                                var epicSavedDir = Path.Combine(localAppData, "EpicGamesLauncher", "Saved");
+                                SafeDeleteDirectory(Path.Combine(epicSavedDir, "Config"));
+                                if (Directory.Exists(epicSavedDir))
+                                {
+                                    foreach (var webcacheDir in Directory.GetDirectories(epicSavedDir, "webcache*"))
+                                    {
+                                        SafeDeleteDirectory(webcacheDir);
+                                    }
+                                }
                                 totalPurged++;
                                 break;
 
@@ -753,6 +803,16 @@ namespace WinPurifyPro.Services
                                 }
                                 SafeDeleteDirectory(Path.Combine(userProfile, ".aws"));
                                 SafeDeleteDirectory(Path.Combine(appData, "gcloud"));
+                                SafeDeleteFile(Path.Combine(userProfile, ".kube", "config"));
+                                SafeDeleteFile(Path.Combine(userProfile, ".npmrc"));
+                                SafeDeleteFile(Path.Combine(userProfile, ".docker", "config.json"));
+                                SafeDeleteDirectory(Path.Combine(userProfile, ".azure"));
+                                SafeDeleteFile(Path.Combine(userProfile, ".claude", ".credentials.json"));
+                                SafeDeleteFile(Path.Combine(userProfile, ".claude.json"));
+                                SafeDeleteFile(Path.Combine(userProfile, ".codex", "auth.json"));
+                                SafeDeleteFile(Path.Combine(userProfile, ".gemini", "oauth_creds.json"));
+                                SafeDeleteFile(Path.Combine(appData, "Cursor", "User", "globalStorage", "state.vscdb"));
+                                SafeDeleteFile(Path.Combine(appData, "Windsurf", "User", "globalStorage", "state.vscdb"));
                                 totalPurged++;
                                 break;
 
@@ -1009,6 +1069,53 @@ namespace WinPurifyPro.Services
                 p?.WaitForExit(4000);
             }
             catch { }
+        }
+
+        private static List<string> GetSteamInstallDirectories()
+        {
+            var dirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+                var regPath = key?.GetValue("SteamPath") as string;
+                if (!string.IsNullOrWhiteSpace(regPath))
+                {
+                    var normalized = regPath.Replace('/', Path.DirectorySeparatorChar).Trim();
+                    if (Directory.Exists(normalized)) dirs.Add(normalized);
+                }
+            }
+            catch { }
+
+            var pfX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            if (string.IsNullOrWhiteSpace(pfX86)) pfX86 = @"C:\Program Files (x86)";
+            var fallback = Path.Combine(pfX86, "Steam");
+            if (Directory.Exists(fallback)) dirs.Add(fallback);
+
+            return dirs.ToList();
+        }
+
+        private static int CountActiveNetworkShares()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("net.exe", "use")
+                {
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using var proc = Process.Start(psi);
+                if (proc == null) return 0;
+                string output = proc.StandardOutput.ReadToEnd();
+                proc.WaitForExit(2500);
+                var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                return lines.Count(l => l.Contains(@"\\", StringComparison.Ordinal));
+            }
+            catch
+            {
+                return 0;
+            }
         }
     }
 }

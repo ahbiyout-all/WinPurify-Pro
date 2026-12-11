@@ -121,11 +121,13 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   const [customPresetFeedback, setCustomPresetFeedback] = useState<string | null>(null);
   const confirmSnapshotRef = useRef<HandoverExecutionOptions | null>(null);
   const wasConfirmOpenRef = useRef(false);
+  const [riskAck, setRiskAck] = useState(false);
 
   useEffect(() => {
     if (isConfirmModalOpen && !wasConfirmOpenRef.current) {
       confirmSnapshotRef.current = { ...executionOptions };
       setDryRunTab('targets');
+      setRiskAck(false);
     }
     wasConfirmOpenRef.current = isConfirmModalOpen;
   }, [isConfirmModalOpen, executionOptions]);
@@ -1324,50 +1326,86 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               </label>
             </div>
 
-            <div className={`flex flex-wrap items-center justify-between gap-2 pt-3 border-t ${tokens.rowBorder}`}>
-              <span className={`inline-flex items-center gap-1.5 text-[11px] ${tokens.muted}`}>
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-                <span>비파괴 드라이런 + Live SafePoint 백업 후 실행</span>
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const activeCustom = activeCustomPresetId
-                      ? customPresets.find(p => p.id === activeCustomPresetId)
-                      : undefined;
-                    onChangeExecutionOptions(
-                      activeCustom
-                        ? normalizeHandoverExecutionOptions(activeCustom.executionOptions)
-                        : getPresetDefaultExecutionOptions(preset)
-                    );
-                  }}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
-                >
-                  정책 기본값 복원
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const snap = confirmSnapshotRef.current;
-                    if (snap) {
-                      onChangeExecutionOptions(snap);
-                    }
-                    onCloseConfirmModal();
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
-                >
-                  취소
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onExecutePurge(executionOptions)}
-                  className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer"
-                >
-                  세이프포인트 백업 후 초기화 실행
-                </button>
-              </div>
-            </div>
+            {(() => {
+              const profilesCount = dryRunReport ? dryRunReport.profilesToRemoveCount : selectedProfilesCount;
+              const artifactsCount = dryRunReport ? dryRunReport.artifactsToPurgeCount : selectedArtifactsCount;
+              const needsAck =
+                profilesCount > 0 ||
+                artifactsCount > 0 ||
+                executionOptions.includeWlanReset ||
+                preset === 'FullMachineReset' ||
+                preset === 'ResaleFactoryClean';
+
+              return (
+                <>
+                  {needsAck && (
+                    <div className="p-3 rounded-lg bg-rose-950/70 border border-rose-500/60 space-y-1.5 text-xs">
+                      <div className="font-semibold text-rose-200 leading-relaxed">
+                        ⚠️ 영구 영향 범위: {profilesCount > 0 ? `이전 사용자 프로필 ${profilesCount}개 영구 삭제 · ` : ''}
+                        소거 영역 {artifactsCount}건{executionOptions.includeWlanReset ? ' · Wi-Fi(WLAN) 프로파일 초기화' : ''}
+                        {executionOptions.terminateProcesses ? ' · 잠금 프로세스 강제 종료' : ''} (삭제된 데이터·자격증명은 복구 불가)
+                      </div>
+                      <label className="flex items-center gap-2 font-bold text-white cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={riskAck}
+                          onChange={e => setRiskAck(e.target.checked)}
+                          className="w-4 h-4 rounded accent-rose-500 cursor-pointer shrink-0"
+                        />
+                        <span>위 드라이런 소거 목록과 영구 삭제·자격증명 파기 영향을 모두 확인했으며 실행에 동의합니다.</span>
+                      </label>
+                    </div>
+                  )}
+
+                  <div className={`flex flex-wrap items-center justify-between gap-2 pt-3 border-t ${tokens.rowBorder}`}>
+                    <span className={`inline-flex items-center gap-1.5 text-[11px] ${tokens.muted}`}>
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>비파괴 드라이런 + Live SafePoint 백업 후 실행</span>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const activeCustom = activeCustomPresetId
+                            ? customPresets.find(p => p.id === activeCustomPresetId)
+                            : undefined;
+                          onChangeExecutionOptions(
+                            activeCustom
+                              ? normalizeHandoverExecutionOptions(activeCustom.executionOptions)
+                              : getPresetDefaultExecutionOptions(preset)
+                          );
+                        }}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
+                      >
+                        정책 기본값 복원
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const snap = confirmSnapshotRef.current;
+                          if (snap) {
+                            onChangeExecutionOptions(snap);
+                          }
+                          setRiskAck(false);
+                          onCloseConfirmModal();
+                        }}
+                        className={`px-3.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${tokens.btnSecondary}`}
+                      >
+                        취소
+                      </button>
+                      <button
+                        type="button"
+                        disabled={needsAck && !riskAck}
+                        onClick={() => onExecutePurge(executionOptions)}
+                        className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        세이프포인트 백업 후 초기화 실행
+                      </button>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

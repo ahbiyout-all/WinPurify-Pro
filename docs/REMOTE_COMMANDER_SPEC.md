@@ -1,6 +1,6 @@
-# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.76.4`)
+# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.76.8`)
 
-**Version**: `v4.76.4`  
+**Version**: `v4.76.8`  
 **Target Platform**: Windows 10 / 11 (x64) — Unified Desktop Controller (`WinPurifyPro.exe --commander`)  
 **Classification**: Small Workshop & Multi-PC LAN Handover Architecture (Opt-In Zero-Trust TLS 1.3)
 
@@ -43,7 +43,7 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 소규모 �
 | **Layer 1: 암호화 전송 채널** | ECDSA P-256 TLS 1.2/1.3 (:9874) | `RemoteTlsServer.cs` 내장 `SslStream` 서버만 허용(평문 HTTP `9870` 영구 폐지)하며, Commander는 최초 접속 지문을 고정(TOFU)합니다. |
 | **Layer 2: 암호화 키 금고** | Win32 DPAPI | 256-bit 난수 마스터 키(`WPP-STD-...`)를 DPAPI(LocalMachine)로 암호화 보관하며 평문 `secretKey` 전송 시 `401` 거부합니다. |
 | **Layer 3: 1-Click 6자리 PIN 페어링** | `POST /api/v1/auth/pair` | 암호화된 TLS 9874 채널 또는 루프백에서만 6자리 일회용 PIN을 검증하여 안전하게 클러스터 키와 TLS 지문을 동기화합니다. |
-| **Layer 4: Challenge + Nonce + IP 바인딩** | HMAC-SHA256 + IP 검증 | 모든 요청에 ±300초 시계 오차 보정 타임스탬프·필수 1회용 `X-WinPurify-Nonce`(≥8자, 360초 리플레이 차단)·헤더/본문 Nonce/Timestamp 일치를 검증하며, 고위험 명령(`FreshHandover`, `AccountPurge`, `ZeroTraceReset`, `Reboot`, `Shutdown`, `Rollback`, `ForensicsWipe`)은 발급 IP와 일치하는 60초 유효 1회용 `ChallengeNonce`를 필수로 요구합니다. |
+| **Layer 4: Challenge + Nonce + IP 바인딩** | HMAC-SHA256 + IP 검증 | 모든 요청에 ±300초 시계 오차 보정 타임스탬프·필수 1회용 `X-WinPurify-Nonce`(≥8자, 360초 리플레이 차단)·헤더/본문 Nonce/Timestamp 일치를 검증하며, 고위험 명령(`FreshHandover`, `AccountPurge`, `ZeroTraceReset`, `BrowserFactoryReset`, `ProfileSync`, `ProfileRestore`, `Reboot`, `Shutdown`, `Rollback`, `ForensicsWipe`)은 발급 IP와 일치하는 60초 유효 1회용 `ChallengeNonce`를 필수로 요구합니다. |
 
 ---
 
@@ -57,7 +57,7 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 소규모 �
 ## 4. 🛠️ 핵심 API 엔드포인트 사양 (`RemoteAgentService.cs`)
 
 ### 4.1 인증 및 상태 조회
-- **`GET /api/v1/telemetry`**: HMAC-SHA256 서명 인증을 거쳐 CPU/RAM/Disk, 50개 정선 모듈 적용 카운트, TLS 포트(`node.TlsPort`) 및 인증서 지문 반환
+- **`GET /api/v1/telemetry`**: HMAC-SHA256 서명 인증을 거쳐 CPU/RAM/Disk, 51개 정선 모듈 적용 카운트, TLS 포트(`node.TlsPort`) 및 인증서 지문 반환
 - **`GET /api/v1/auth/challenge`**: 클라이언트 IP에 바인딩된 60초 유효 일회용 `ChallengeNonce` 발급
 - **`POST /api/v1/auth/pair`**: TLS 채널에서 6자리 PIN 검증 후 클러스터 키 및 TLS 지문 동기화
 
@@ -71,5 +71,6 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 소규모 �
 - **`/api/v1/batch/apply-preset`** (`ApplyPreset`): `Safe`, `Deep`, `Performance` (작업실·성능) 프리셋 배포
 - **`/api/v1/batch/schedule`** / **`/unschedule`**: 자동 유지보수 작업 스케줄러 등록/해제
 - **`/api/v1/batch/restore-point`** / **`/rollback`**: Live Safepoint 생성 및 롤백
-- **`/api/v1/batch/browser-factory-reset`** / **`/forensics-wipe`** / **`/profile-sync`**: 셸 호출 없는 직접 프로세스 트리 종료(`Kill(true)` + `taskkill /F /T`) 및 정션 안전 삭제(`ForceDeleteDirectory`)로 Chromium `User Data`/`Local State`/Firefox `profiles.ini`/PWA 앱 폴더까지 완전 초기화하며 `SHChangeNotify`로 셸 아이콘을 갱신합니다. (`CommanderMainWindow.xaml` 및 `HandoverFleetModal.tsx`는 조건부 상세 툴팁과 모달 스냅샷 복원/기본값 복원을 지원)
+- **`/api/v1/batch/browser-factory-reset`** / **`/forensics-wipe`** / **`/profile-sync`** / **`/profile-restore`** (Challenge 필수): 셸 호출 없는 직접 프로세스 트리 종료(`Kill(true)` + `taskkill /F /T`) 및 정션 안전 삭제(`ForceDeleteDirectory`)로 Chromium `User Data`/`Local State`(Chrome·Edge·Whale·Brave)/Firefox `profiles.ini`/PWA 앱 폴더까지 완전 초기화하고, `Default` 프로필 동기화는 `LocalSystem` 차단 + 최소 권한 SID ACL(`*S-1-5-18`, `*S-1-5-32-544`, `*S-1-5-32-545`) 적용 및 `/profile-restore` 원본 롤백과 `ResultsReporterService` 자동 기록을 지원합니다. (`CommanderMainWindow.xaml` 및 `HandoverFleetModal.tsx`는 조건부 상세 툴팁과 모달 스냅샷 복원/기본값 복원 및 위험 확인 게이트를 지원)
 - **`/api/v1/batch/reboot`** / **`/shutdown`** (Challenge 필수): 4-Tier 강제 재부팅/종료
+- **플릿 위험 작업 확인 게이트 (`v4.76.7` ~ `v4.76.8`)**: `CommanderMainWindow.xaml`의 `IsFleetRiskConfirmOpen` 모달(`IsFleetRiskAcknowledged` 변경 시 `CommandManager.InvalidateRequerySuggested()` 즉시 재평가) 및 `HandoverFleetModal.tsx`의 `fleetRiskAck` 체크박스를 통해 일괄/단일 고위험 명령(`FreshHandover` 실소거, `ZeroTrace`/`Deep` 프리셋, `Reboot`, `Shutdown`, `ZeroTraceReset`, `AccountPurge`, `ProfileSync`, `ProfileRestore`, `BrowserFactoryReset`) 실행 전 대상 PC·영향 내역·세이프포인트 안내 및 명시적 확인을 강제하며, 모든 `SingleNode*` 명령에도 `!IsExecutingBatch && param is RemoteNodeItem` 가드를 적용했습니다. (`DryRunOnly` 사전 점검은 경고 없이 즉시 실행)

@@ -10,7 +10,7 @@
 
 IMPORTANT: PLEASE READ THIS SOFTWARE LICENSE AGREEMENT CAREFULLY BEFORE DOWNLOADING, INSTALLING, OR USING WINPURIFY PRO.
 
-This End User License Agreement ("EULA") is a legal agreement between you (either an individual or a single legal entity, hereinafter "User") and Lead Developer AhBiYout ("Licensor", developer of WinPurify Pro) regarding the use of **"WinPurify Pro"** (including the **50-module** optimization and clean handover suite, native C++ acceleration core `PurifyEngineCore.dll`, built-in Central Commander multi-PC fleet management console, opt-in `WinPurifyAgentService` bench service, and associated documentation).
+This End User License Agreement ("EULA") is a legal agreement between you (either an individual or a single legal entity, hereinafter "User") and Lead Developer AhBiYout ("Licensor", developer of WinPurify Pro) regarding the use of **"WinPurify Pro"** (including the **51-module** optimization and clean handover suite, native C++ acceleration core `PurifyEngineCore.dll`, built-in Central Commander multi-PC fleet management console, opt-in `WinPurifyAgentService` bench service, and associated documentation).
 
 BY INSTALLING, COPYING, OR USING THIS SOFTWARE, YOU AGREE TO BE BOUND BY ALL THE TERMS OF THIS EULA. IF YOU DO NOT AGREE TO THESE TERMS, DO NOT INSTALL OR USE THE SOFTWARE, AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 
@@ -20,7 +20,7 @@ BY INSTALLING, COPYING, OR USING THIS SOFTWARE, YOU AGREE TO BE BOUND BY ALL THE
 
 1.1 Licensor grants you a revocable, non-exclusive, non-transferable, limited license to install and execute the Software on compatible Windows devices (Windows 10, Windows 11, and Windows Server 64-bit architectures) strictly in accordance with the terms of this Agreement.  
 1.2 You may deploy the Software in Unpacked Multi-File directory installation mode or Standalone Portable mode for personal, educational, corporate, and commercial system maintenance purposes.  
-1.3 All features including **50 curated optimization modules**, clean handover engine, real-time hardware telemetry, automation scheduler, and Live Safepoint registry backup are authorized for operation under this license.
+1.3 All features including **51 curated optimization modules**, clean handover engine, real-time hardware telemetry, automation scheduler, and Live Safepoint registry backup are authorized for operation under this license.
 
 ---
 

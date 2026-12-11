@@ -9,7 +9,7 @@ INSTALLING, OR USING WINPURIFY PRO.
 This End User License Agreement ("EULA") is a legal agreement between you (either an 
 individual or a single legal entity, hereinafter "User") and Lead Developer AhBiYout ("Licensor", 
 developer of WinPurify Pro) regarding the use of "WinPurify Pro" (including the 
-50-module optimization and clean handover suite, native C++ acceleration core PurifyEngineCore.dll, 
+51-module optimization and clean handover suite, native C++ acceleration core PurifyEngineCore.dll, 
 built-in Central Commander multi-PC fleet management console, opt-in WinPurifyAgentService 
 bench service, and associated documentation).
 
@@ -27,7 +27,7 @@ AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 1.2 You may deploy the Software in Unpacked Multi-File directory installation mode or 
     Standalone Portable mode for personal, educational, corporate, and commercial system 
     maintenance purposes.
-1.3 All features including 50 curated optimization modules, clean handover engine, real-time 
+1.3 All features including 51 curated optimization modules, clean handover engine, real-time 
     hardware telemetry, automation scheduler, and Live Safepoint registry backup are 
     authorized for operation under this license.
 

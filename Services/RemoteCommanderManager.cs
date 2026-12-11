@@ -300,6 +300,12 @@ namespace WinPurifyPro.Services
                 BackupExistingDefaultProfile = backupExisting
             }));
 
+        public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchRestoreDefaultProfileAsync(IEnumerable<RemoteNodeItem> targetNodes) =>
+            ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/profile-restore", new BatchCommandRequest
+            {
+                CommandType = "ProfileRestore"
+            }));
+
         public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchBrowserFactoryResetAsync(IEnumerable<RemoteNodeItem> targetNodes, string browserTarget = "all") =>
             ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/browser-factory-reset", new BatchCommandRequest
             {
@@ -379,6 +385,7 @@ namespace WinPurifyPro.Services
                 "zerotracereset" => "/api/v1/batch/zero-trace-reset",
                 "accountpurge" or "zerotraceaccountpurge" or "accountsessionpurge" => "/api/v1/batch/account-purge",
                 "profilesync" or "defaultprofilereplication" => "/api/v1/batch/profile-sync",
+                "profilerestore" or "defaultprofilerestore" => "/api/v1/batch/profile-restore",
                 "browserfactoryreset" => "/api/v1/batch/browser-factory-reset",
                 "freshhandover" => "/api/v1/batch/fresh-handover",
                 "reboot" => "/api/v1/batch/reboot",
@@ -439,7 +446,10 @@ namespace WinPurifyPro.Services
                 string.Equals(req.CommandType, "ZeroTraceReset", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(req.CommandType, "Rollback", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(req.CommandType, "FreshHandover", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(req.CommandType, "AccountPurge", StringComparison.OrdinalIgnoreCase);
+                string.Equals(req.CommandType, "AccountPurge", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(req.CommandType, "ProfileSync", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(req.CommandType, "ProfileRestore", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(req.CommandType, "BrowserFactoryReset", StringComparison.OrdinalIgnoreCase);
 
             long handshakeLatency = 0;
 

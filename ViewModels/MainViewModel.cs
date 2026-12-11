@@ -309,9 +309,139 @@ namespace WinPurifyPro.ViewModels
         public bool IsDefaultProfileWarningModalOpen
         {
             get => _isDefaultProfileWarningModalOpen;
-            set { if (_isDefaultProfileWarningModalOpen != value) { _isDefaultProfileWarningModalOpen = value; OnPropertyChanged(); } }
+            set
+            {
+                if (_isDefaultProfileWarningModalOpen != value)
+                {
+                    _isDefaultProfileWarningModalOpen = value;
+                    if (value) IsDefaultProfileRiskAcknowledged = false;
+                    OnPropertyChanged();
+                }
+            }
         }
         private bool _suppressDefaultProfileWarning = false;
+
+        private bool _isDefaultProfileRiskAcknowledged;
+        public bool IsDefaultProfileRiskAcknowledged
+        {
+            get => _isDefaultProfileRiskAcknowledged;
+            set
+            {
+                if (_isDefaultProfileRiskAcknowledged != value)
+                {
+                    _isDefaultProfileRiskAcknowledged = value;
+                    OnPropertyChanged();
+                    System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                }
+            }
+        }
+
+        // Unified High-Risk Operation Confirmation Modal Properties
+        private bool _isRiskConfirmModalOpen;
+        public bool IsRiskConfirmModalOpen
+        {
+            get => _isRiskConfirmModalOpen;
+            set { if (_isRiskConfirmModalOpen != value) { _isRiskConfirmModalOpen = value; OnPropertyChanged(); } }
+        }
+
+        private string _riskConfirmTitle = "고위험 시스템 작업 실행 확인";
+        public string RiskConfirmTitle
+        {
+            get => _riskConfirmTitle;
+            set { if (_riskConfirmTitle != value) { _riskConfirmTitle = value; OnPropertyChanged(); } }
+        }
+
+        private string _riskConfirmSubtitle = "";
+        public string RiskConfirmSubtitle
+        {
+            get => _riskConfirmSubtitle;
+            set { if (_riskConfirmSubtitle != value) { _riskConfirmSubtitle = value; OnPropertyChanged(); } }
+        }
+
+        private string _riskConfirmSeverityText = "HIGH RISK · 영구 변경";
+        public string RiskConfirmSeverityText
+        {
+            get => _riskConfirmSeverityText;
+            set { if (_riskConfirmSeverityText != value) { _riskConfirmSeverityText = value; OnPropertyChanged(); } }
+        }
+
+        private string _riskConfirmHeaderBrush = "#450A0A";
+        public string RiskConfirmHeaderBrush
+        {
+            get => _riskConfirmHeaderBrush;
+            set { if (_riskConfirmHeaderBrush != value) { _riskConfirmHeaderBrush = value; OnPropertyChanged(); } }
+        }
+
+        private string _riskConfirmBorderBrush = "#F43F5E";
+        public string RiskConfirmBorderBrush
+        {
+            get => _riskConfirmBorderBrush;
+            set { if (_riskConfirmBorderBrush != value) { _riskConfirmBorderBrush = value; OnPropertyChanged(); } }
+        }
+
+        private string _riskConfirmTargetsSummary = "";
+        public string RiskConfirmTargetsSummary
+        {
+            get => _riskConfirmTargetsSummary;
+            set { if (_riskConfirmTargetsSummary != value) { _riskConfirmTargetsSummary = value; OnPropertyChanged(); } }
+        }
+
+        private string _riskConfirmSafepointNotice = "";
+        public string RiskConfirmSafepointNotice
+        {
+            get => _riskConfirmSafepointNotice;
+            set { if (_riskConfirmSafepointNotice != value) { _riskConfirmSafepointNotice = value; OnPropertyChanged(); } }
+        }
+
+        private string _riskConfirmAckRequiredText = "위 위험 내용 및 영구 삭제·시스템 변경 영향을 모두 확인했습니다.";
+        public string RiskConfirmAckRequiredText
+        {
+            get => _riskConfirmAckRequiredText;
+            set { if (_riskConfirmAckRequiredText != value) { _riskConfirmAckRequiredText = value; OnPropertyChanged(); } }
+        }
+
+        private string _riskConfirmConfirmButtonText = "위험 확인 후 즉시 실행";
+        public string RiskConfirmConfirmButtonText
+        {
+            get => _riskConfirmConfirmButtonText;
+            set { if (_riskConfirmConfirmButtonText != value) { _riskConfirmConfirmButtonText = value; OnPropertyChanged(); } }
+        }
+
+        private bool _isRiskConfirmAcknowledged;
+        public bool IsRiskConfirmAcknowledged
+        {
+            get => _isRiskConfirmAcknowledged;
+            set
+            {
+                if (_isRiskConfirmAcknowledged != value)
+                {
+                    _isRiskConfirmAcknowledged = value;
+                    OnPropertyChanged();
+                    System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+                }
+            }
+        }
+
+        public ObservableCollection<string> RiskConfirmImpactBullets { get; } = new();
+        private Func<Task>? _pendingRiskAction;
+
+        public bool HasDefaultProfileBackup
+        {
+            get
+            {
+                try
+                {
+                    string sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
+                    if (string.IsNullOrWhiteSpace(sysDrive)) sysDrive = "C:";
+                    string backupNtUser = Path.Combine(sysDrive + @"\", "Users", "Default_Backup_WinPurify", "NTUSER.DAT");
+                    return File.Exists(backupNtUser);
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+        }
 
         private bool _isCredentialPurging;
         public bool IsCredentialPurging
@@ -366,7 +496,6 @@ namespace WinPurifyPro.ViewModels
         public ICommand SelectAllAccountTargetsCommand { get; }
         public ICommand DeselectAllAccountTargetsCommand { get; }
         public ICommand ApplyAccountScenarioCommand { get; }
-        public ICommand SimulateCommanderConfirmationCommand { get; }
         public ICommand ClearCommanderZeroTraceLogsCommand { get; }
 
         public ICommand CloseRemoteActionModalCommand { get; }
@@ -374,6 +503,9 @@ namespace WinPurifyPro.ViewModels
 
         public ICommand ConfirmDefaultProfileWarningCommand { get; }
         public ICommand CloseDefaultProfileWarningCommand { get; }
+        public ICommand RestoreDefaultProfileCommand { get; }
+        public ICommand ConfirmRiskActionCommand { get; }
+        public ICommand CancelRiskActionCommand { get; }
 
         public ICommand OpenLicenseModalCommand { get; }
         public ICommand CloseLicenseModalCommand { get; }
@@ -782,6 +914,12 @@ namespace WinPurifyPro.ViewModels
                         break;
                 }
 
+                OnPropertyChanged(nameof(SelectedCategory));
+                OnPropertyChanged(nameof(ActiveModuleCategoryHighlight));
+                OnPropertyChanged(nameof(SelectedSpecialSubCategory));
+                OnPropertyChanged(nameof(HandoverDomainFilter));
+                ApplyFilter();
+
                 AddLog($"[테마 변경] {theme} 테마 스타일 적용 완료");
             }
             catch { }
@@ -1112,7 +1250,7 @@ namespace WinPurifyPro.ViewModels
         public MainViewModel()
         {
             ScanAllCommand = new RelayCommand(async _ => await ScanAllAsync(), _ => !IsBusy);
-            OptimizeSelectedCommand = new RelayCommand(async _ => await OptimizeSelectedAsync(), _ => !IsBusy && SelectedCount > 0);
+            OptimizeSelectedCommand = new RelayCommand(async _ => await RequestOptimizeWithWarningAsync(), _ => !IsBusy && SelectedCount > 0);
             RollbackSafepointCommand = new RelayCommand(async _ => await RollbackSafepointAsync(), _ => !IsBusy && HasSafepoint);
             QuickMaintenanceCommand = new RelayCommand(async _ => await RunQuickMaintenanceAsync(), _ => !IsBusy);
             RunDiagnosticsCommand = new RelayCommand(async _ => await RunDiagnosticsAsync(), _ => !IsBusy);
@@ -1133,7 +1271,7 @@ namespace WinPurifyPro.ViewModels
             CloseCredentialPurgeModalCommand = new RelayCommand(_ => CancelCredentialPurgeModal());
             ResetCredentialPurgeDefaultsCommand = new RelayCommand(_ => ResetCredentialPurgeDefaults());
             ScanAccountTargetsCommand = new RelayCommand(async _ => await ScanAccountTargetsAsync(), _ => !IsCredentialPurging);
-            PurgeSelectedAccountsCommand = new RelayCommand(async _ => await PurgeSelectedAccountsAsync(), _ => !IsCredentialPurging && AccountTargets.Any(t => t.IsSelected));
+            PurgeSelectedAccountsCommand = new RelayCommand(_ => RequestPurgeAccountsWithWarning(), _ => !IsCredentialPurging && AccountTargets.Any(t => t.IsSelected));
             SelectAllAccountTargetsCommand = new RelayCommand(_ => { foreach (var t in AccountTargets) t.IsSelected = true; });
             DeselectAllAccountTargetsCommand = new RelayCommand(_ => { foreach (var t in AccountTargets) t.IsSelected = false; });
             ApplyAccountScenarioCommand = new RelayCommand(param =>
@@ -1145,7 +1283,6 @@ namespace WinPurifyPro.ViewModels
                 }
             });
 
-            SimulateCommanderConfirmationCommand = new RelayCommand(_ => SimulateCommanderPurgeConfirmation());
             ClearCommanderZeroTraceLogsCommand = new RelayCommand(_ =>
             {
                 CommanderZeroTraceLogs.Clear();
@@ -1166,8 +1303,11 @@ namespace WinPurifyPro.ViewModels
                 AddLog("[감사] 원격 실행 이력 초기화 완료");
             });
 
-            ConfirmDefaultProfileWarningCommand = new RelayCommand(_ => ConfirmDefaultProfileWarning());
+            ConfirmDefaultProfileWarningCommand = new RelayCommand(_ => ConfirmDefaultProfileWarning(), _ => IsDefaultProfileRiskAcknowledged);
             CloseDefaultProfileWarningCommand = new RelayCommand(_ => CloseDefaultProfileWarning());
+            RestoreDefaultProfileCommand = new RelayCommand(_ => RequestRestoreDefaultProfileWithWarning(), _ => !IsBusy && HasDefaultProfileBackup);
+            ConfirmRiskActionCommand = new RelayCommand(async _ => await ExecuteConfirmedRiskActionAsync(), _ => IsRiskConfirmAcknowledged && _pendingRiskAction != null);
+            CancelRiskActionCommand = new RelayCommand(_ => CancelRiskConfirmationModal());
 
             // Dual-Language License Agreement Command Bindings (KO & EN)
             InitializeLicenseTexts();

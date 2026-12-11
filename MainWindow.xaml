@@ -468,9 +468,9 @@
                                 </Style>
                             </Button.Style>
                         </Button>
-                        <Button Content="⚡ 50개 정선 최적화 모듈" Command="{Binding SwitchWorkspaceCommand}" CommandParameter="Modules"
+                        <Button Content="⚡ 51개 정선 최적화 모듈" Command="{Binding SwitchWorkspaceCommand}" CommandParameter="Modules"
                                 Margin="0,0,0,10"
-                                ToolTip="50개(39개 표준 + 11개 특수 기능) 정선 시스템 정화 모듈 및 커스텀 모듈을 선택 실행합니다.">
+                                ToolTip="51개(39개 표준 + 12개 특수 기능) 정선 시스템 정화 모듈 및 커스텀 모듈을 선택 실행합니다.">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource CategoryNavButton}">
                                     <Style.Triggers>
@@ -485,8 +485,8 @@
                         </Button>
 
                         <TextBlock Text="MODULE CATEGORIES" FontSize="11" FontWeight="Bold" Foreground="#64748B" Margin="6,4,0,6" />
-                        <Button Style="{StaticResource CategoryNavButton}" Content="⚡ 전체 모듈 (50 · 표준 39)" Command="{Binding FilterCategoryCommand}"
-                                ToolTip="시스템 50개(39개 표준 최적화 + 11개 특수 기능) 정선 정화 모듈 전체를 한눈에 확인하고 제어합니다."
+                        <Button Style="{StaticResource CategoryNavButton}" Content="⚡ 전체 모듈 (51 · 표준 39)" Command="{Binding FilterCategoryCommand}"
+                                ToolTip="시스템 51개(39개 표준 최적화 + 12개 특수 기능) 정선 정화 모듈 전체를 한눈에 확인하고 제어합니다."
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter=All}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter=All}"
@@ -533,8 +533,8 @@
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Storage}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Storage}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Storage}}" />
-                        <Button Style="{StaticResource CategoryNavButton}" Content="🛑 특수 기능 (11)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Special}"
-                                ToolTip="통합 계정 정화(6), 브라우저 공장 초기화(4), Windows 기본 프로필(Default) 복제(1) 등 수동 선택 전용 특수 기능 11개 모듈"
+                        <Button Style="{StaticResource CategoryNavButton}" Content="🛑 특수 기능 (12)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Special}"
+                                ToolTip="통합 계정 정화(6), 브라우저 공장 초기화(5), Windows 기본 프로필(Default) 복제(1) 등 수동 선택 전용 특수 기능 12개 모듈"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Special}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Special}}"
@@ -1159,7 +1159,7 @@
                 </Grid>
             </Grid>
 
-            <!-- ================= WORKSPACE 2: 50 CURATED OPTIMIZATION MODULES ================= -->
+            <!-- ================= WORKSPACE 2: 51 CURATED OPTIMIZATION MODULES ================= -->
             <Grid Grid.Row="1" Grid.RowSpan="3" Visibility="{Binding IsModulesWorkspace, Converter={StaticResource BoolToVis}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -1211,12 +1211,6 @@
                         <Button Style="{StaticResource ScanWhiteButton}" Content="🔍 초고속 스캔 (Robocopy)" Command="{Binding ScanAllCommand}" Margin="0,0,8,0"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="Windows Robocopy 가상 메타데이터 I/O 스트림(/L /BYTES)을 사용하여 시스템 부하 없이 전체 모듈의 점유 용량을 초고속 스캔합니다." />
-                        <Button Style="{StaticResource ScanWhiteButton}" Content="📊 결과 리포터" Command="{Binding OpenResultsReporterModalCommand}" Margin="0,0,8,0"
-                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
-                                ToolTip="모듈 최적화 및 인수인계 실행 결과 이력을 조회하고 HTML/CSV/JSON/Markdown 리포트로 내보냅니다." />
-                        <Button Style="{StaticResource ScanWhiteButton}" Content="🔐 계정 로그아웃" Command="{Binding OpenCredentialPurgeModalCommand}" Margin="0,0,8,0" Background="#3B0764" Foreground="#E9D5FF" BorderBrush="#9333EA"
-                                ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
-                                ToolTip="Microsoft, Adobe, AutoCAD, Edge, Chrome 및 Windows 자격 증명 관리자의 세션을 원클릭으로 일괄 로그아웃/소거합니다." />
                         <Button Style="{StaticResource ActionPrimaryButton}" Content="⚡ 선택 항목 즉시 정화" Command="{Binding OptimizeSelectedCommand}"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 ToolTip="레지스트리 세이프포인트를 자동 캡처한 뒤, 3단계 Failover 멀티 엔진(C++ Native -> Fast CLI -> PS Sandbox)을 통해 선택된 모듈을 일괄 정화합니다." />
@@ -1306,23 +1300,42 @@
                                     <TextBlock Text="※ 특수 기능 모듈은 시스템 템플릿 변경 및 데이터 영구 소거 방지를 위해 일반 최적화의 자동 선택에서 기본 제외됩니다."
                                                Foreground="#FDA4AF" FontSize="10" Margin="0,4,0,0" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <Button Grid.Column="2" Content="🔐 계정 정화 센터 열기" Command="{Binding OpenCredentialPurgeModalCommand}"
-                                        Background="#E11D48" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12" Padding="12,8" Margin="12,0,0,0" VerticalAlignment="Center"
-                                        Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="계정 자격 증명 및 세션 검사/선택 소거 전용 대화상자를 엽니다.">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <Button Content="🔐 계정 정화 센터 열기" Command="{Binding OpenCredentialPurgeModalCommand}"
+                                            Background="#E11D48" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12" Padding="12,8" Margin="0,0,0,6"
+                                            Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="계정 자격 증명 및 세션 검사/선택 소거 전용 대화상자를 엽니다.">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                    <Button Content="↩️ 기본 프로필 원본 복원" Command="{Binding RestoreDefaultProfileCommand}"
+                                            IsEnabled="{Binding HasDefaultProfileBackup}"
+                                            Background="#0F766E" Foreground="#FFFFFF" FontWeight="SemiBold" FontSize="11" Padding="10,6"
+                                            Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="Default_Backup_WinPurify 백업본으로 Windows Default 사용자 프로필을 즉시 롤백 복원합니다.">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="RestoreBtnBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter TargetName="RestoreBtnBorder" Property="Opacity" Value="0.45" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </StackPanel>
                             </Grid>
                         </Border>
 
                         <!-- Special Sub-Category Tabs (Option A) -->
                         <Border Visibility="{Binding SelectedCategory, Converter={StaticResource CatToSpecialVis}}"
-                                Background="#0F172A" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="6" Margin="2,0,2,8">
+                                Background="{DynamicResource BgSidebar}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" CornerRadius="8" Padding="6" Margin="2,0,2,8">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -1331,12 +1344,12 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
 
-                                <!-- Tab 1: 전체 (11) -->
+                                <!-- Tab 1: 전체 (12) -->
                                 <Button Grid.Column="0" Command="{Binding FilterSpecialSubCategoryCommand}" CommandParameter="All"
                                         Background="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBg}, ConverterParameter=All}"
                                         Foreground="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatFg}, ConverterParameter=All}"
                                         BorderBrush="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBorder}, ConverterParameter=All}"
-                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="특수 기능 전체 11개 모듈을 표시합니다.">
+                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="특수 기능 전체 12개 모듈을 표시합니다.">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
@@ -1373,12 +1386,12 @@
                                     </Button.Template>
                                 </Button>
 
-                                <!-- Tab 3: 🌐 브라우저 공장 초기화 (4) -->
+                                <!-- Tab 3: 🌐 브라우저 공장 초기화 (5) -->
                                 <Button Grid.Column="2" Command="{Binding FilterSpecialSubCategoryCommand}" CommandParameter="FactoryReset"
                                         Background="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBg}, ConverterParameter=FactoryReset}"
                                         Foreground="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatFg}, ConverterParameter=FactoryReset}"
                                         BorderBrush="{Binding SelectedSpecialSubCategory, Converter={StaticResource SpecialSubCatBorder}, ConverterParameter=FactoryReset}"
-                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="Google Chrome, Microsoft Edge, Naver Whale, Mozilla Firefox 브라우저 프로필 전체 소거 모듈 4개">
+                                        BorderThickness="1" Height="36" Margin="0,0,4,0" Cursor="Hand" ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTip="Google Chrome, Microsoft Edge, Naver Whale, Brave, Mozilla Firefox 브라우저 프로필 전체 소거 모듈 5개">
                                     <Button.Template>
                                         <ControlTemplate TargetType="Button">
                                             <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6">
@@ -1709,7 +1722,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <RadioButton Grid.Column="0" Content="전체 (50개)" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=all, Mode=TwoWay}" Foreground="#38BDF8" FontWeight="Bold" Margin="0,0,2,0" />
+                        <RadioButton Grid.Column="0" Content="전체 (51개)" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=all, Mode=TwoWay}" Foreground="#38BDF8" FontWeight="Bold" Margin="0,0,2,0" />
                         <RadioButton Grid.Column="1" Content="안전 (Safe)" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=safe, Mode=TwoWay}" Foreground="#22C55E" FontWeight="Bold" Margin="0,0,2,0" />
                         <RadioButton Grid.Column="2" Content="딥클린" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=deep, Mode=TwoWay}" Foreground="#F59E0B" FontWeight="Bold" Margin="0,0,2,0" />
                         <RadioButton Grid.Column="3" Content="작업실·성능" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=performance, Mode=TwoWay}" Foreground="#60A5FA" FontWeight="Bold" Margin="0,0,2,0" />
@@ -1719,7 +1732,9 @@
                     <!-- Additional Safety & Optimization Options -->
                     <Border Background="#1E293B" CornerRadius="8" Padding="12,8" Margin="0,0,0,14" BorderBrush="#334155" BorderThickness="1">
                         <StackPanel>
-                            <CheckBox IsChecked="{Binding ScheduleCreateSafepoint, Mode=TwoWay}" Content="정화 시작 전 실시간 세이프포인트(레지스트리 스냅샷) 자동 백업 생성" Foreground="#CBD5E1" FontSize="11" />
+                            <CheckBox IsChecked="{Binding ScheduleCreateSafepoint, Mode=TwoWay}" Foreground="#CBD5E1" FontSize="11" VerticalContentAlignment="Center">
+                                <TextBlock Text="정화 시작 전 실시간 세이프포인트(레지스트리 스냅샷) 자동 백업 생성" TextWrapping="Wrap" />
+                            </CheckBox>
                         </StackPanel>
                     </Border>
 
@@ -2031,7 +2046,9 @@
                                 </StackPanel>
                             </Border>
                             <TextBlock Text="• 공식 GitHub 릴리스에서 설치 파일을 내려받아 Windows PE 헤더 및 SHA-256 무결성을 검증합니다.&#x0a;• 관리자 승인(UAC) 후 실행 중인 WinPurify Pro를 안전하게 종료하고 최신 버전으로 덮어씁니다." FontSize="11" Foreground="#CBD5E1" TextWrapping="Wrap" Margin="0,0,0,8" LineHeight="17" />
-                            <CheckBox IsChecked="{Binding AutoRestartAfterUpdate}" Content="업데이트 완료 후 WinPurify Pro 최신 버전 자동 재실행 (권장)" Foreground="#E0F2FE" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,10" Cursor="Hand" />
+                            <CheckBox IsChecked="{Binding AutoRestartAfterUpdate}" Foreground="#E0F2FE" FontSize="11.5" FontWeight="SemiBold" Margin="0,0,0,10" VerticalContentAlignment="Center" Cursor="Hand">
+                                <TextBlock Text="업데이트 완료 후 WinPurify Pro 최신 버전 자동 재실행 (권장)" TextWrapping="Wrap" />
+                            </CheckBox>
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -2260,14 +2277,17 @@
                                 <TextBlock Text="실행 시 선택된 서비스의 로그인 쿠키, 메신저 토큰, 인증서, 세션 파일이 영구 소거되며 즉시 로그아웃됩니다."
                                            FontSize="11" Foreground="#FECDD3" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
                             </StackPanel>
-                            <CheckBox Grid.Column="1" Content="⚡ 소거 전 실행 중인 세션 프로세스 자동 종료" 
+                            <CheckBox Grid.Column="1"
                                       IsChecked="{Binding TerminateProcessesBeforePurge}"
-                                      Foreground="#FDE047" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" Cursor="Hand" />
+                                      Foreground="#FDE047" FontWeight="Bold" FontSize="11" VerticalAlignment="Center" VerticalContentAlignment="Center" MaxWidth="310" Cursor="Hand">
+                                <TextBlock Text="⚡ 소거 전 실행 중인 세션 프로세스 자동 종료" TextWrapping="Wrap" />
+                            </CheckBox>
                         </Grid>
                     </Border>
 
                     <!-- Central Commander Real-time Confirmation Status Log Banner -->
-                    <Border Grid.Row="2" Background="#090E17" Padding="16,10" BorderBrush="#1E293B" BorderThickness="0,0,0,1">
+                    <Border Grid.Row="2" Visibility="{Binding HasCommanderConfirmation, Converter={StaticResource BoolToVis}}"
+                            Background="#090E17" Padding="16,10" BorderBrush="#1E293B" BorderThickness="0,0,0,1">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -2287,10 +2307,6 @@
                                     <TextBlock Text="{Binding LatestCommanderConfirmationStatus}" FontSize="11" FontWeight="SemiBold" Foreground="#7DD3FC" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <Button Content="⚡ 원격 확인 시뮬레이션" Command="{Binding SimulateCommanderConfirmationCommand}"
-                                            Padding="7,2" Margin="0,0,6,0" Background="#1E293B" Foreground="#38BDF8" BorderBrush="#0284C7" BorderThickness="1" FontSize="9.5" Cursor="Hand">
-                                        <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="4"/></Style></Button.Resources>
-                                    </Button>
                                     <Button Content="로그 비우기" Command="{Binding ClearCommanderZeroTraceLogsCommand}"
                                             Padding="6,2" Background="#1E293B" Foreground="#94A3B8" BorderBrush="#334155" BorderThickness="1" FontSize="9.5" Cursor="Hand">
                                         <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="4"/></Style></Button.Resources>
@@ -2574,7 +2590,7 @@
                             <Border Background="#1E293B" CornerRadius="8" Padding="12,10" Margin="0,0,0,8" BorderBrush="#334155" BorderThickness="1">
                                 <StackPanel>
                                     <TextBlock Text="4. 새 계정 보안 권한(ACL) 자동 정제 및 임시 프로필 오류 차단" FontWeight="Bold" Foreground="#A855F7" FontSize="12" Margin="0,0,0,3" />
-                                    <TextBlock Text="신규 사용자가 로그인할 때 '임시 프로필(Temporary Profile)' 오류나 액세스 거부가 발생하지 않도록, 복사 완료 후 Everyone 및 Users 보안 식별자 상속 권한(icacls)이 자동으로 부여됩니다."
+                                    <TextBlock Text="신규 사용자가 로그인할 때 '임시 프로필(Temporary Profile)' 오류나 액세스 거부가 발생하지 않도록, 복사 완료 후 SYSTEM(*S-1-5-18) · Administrators(*S-1-5-32-544) · Users 읽기/실행(*S-1-5-32-545) 최소 권한 SID 상속 권한(icacls)이 자동으로 부여됩니다."
                                                Foreground="#CBD5E1" FontSize="11" LineHeight="16" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
@@ -2589,25 +2605,48 @@
 
                     <!-- Footer Action Buttons -->
                     <Border Grid.Row="2" Background="#020617" CornerRadius="0,0,14,14" Padding="20,14" BorderBrush="#1E293B" BorderThickness="0,1,0,0">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="⚠️ 특수 기능 항목으로 일반 최적화 프리셋에서 자동 선택되지 않습니다."
-                                       FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Content="취소 (선택 안 함)" Command="{Binding CloseDefaultProfileWarningCommand}"
-                                    Width="120" Height="36" Background="#1E293B" Foreground="#F8FAFC" FontWeight="SemiBold" FontSize="12"
-                                    BorderBrush="#334155" BorderThickness="1" Cursor="Hand" Margin="0,0,10,0">
-                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
-                            </Button>
-                            <Button Grid.Column="2" Content="위험성을 확인했으며 활성화" Command="{Binding ConfirmDefaultProfileWarningCommand}"
-                                    Height="36" Padding="16,0" Background="#D97706" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12"
-                                    BorderThickness="0" Cursor="Hand">
-                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
-                            </Button>
-                        </Grid>
+                        <StackPanel>
+                            <Border Background="#451A03" BorderBrush="#D97706" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,12">
+                                <CheckBox IsChecked="{Binding IsDefaultProfileRiskAcknowledged, Mode=TwoWay}"
+                                          Foreground="#FEF3C7" FontSize="11.5" FontWeight="Bold" VerticalContentAlignment="Center" Cursor="Hand">
+                                    <TextBlock Text="시스템 Default 프로필 덮어쓰기 영향과 백업 경로(Default_Backup_WinPurify)를 모두 확인했습니다." TextWrapping="Wrap" />
+                                </CheckBox>
+                            </Border>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="⚠️ 특수 기능 항목으로 일반 최적화 프리셋에서 자동 선택되지 않습니다."
+                                           FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Content="취소 (선택 안 함)" Command="{Binding CloseDefaultProfileWarningCommand}"
+                                        Width="120" Height="36" Background="#1E293B" Foreground="#F8FAFC" FontWeight="SemiBold" FontSize="12"
+                                        BorderBrush="#334155" BorderThickness="1" Cursor="Hand" Margin="0,0,10,0">
+                                    <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                                </Button>
+                                <Button Grid.Column="2" Content="위험성을 확인했으며 활성화" Command="{Binding ConfirmDefaultProfileWarningCommand}"
+                                        IsEnabled="{Binding IsDefaultProfileRiskAcknowledged}"
+                                        Height="36" Padding="16,0" Background="#D97706" Foreground="#FFFFFF" FontWeight="Bold" FontSize="12"
+                                        BorderThickness="0" Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsEnabled" Value="False">
+                                                    <Setter TargetName="BtnBorder" Property="Opacity" Value="0.4" />
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="BtnBorder" Property="Background" Value="#B45309" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
                     </Border>
                 </Grid>
             </Border>
@@ -2816,14 +2855,42 @@
                         </ScrollViewer>
                     </Border>
 
-                    <CheckBox IsChecked="{Binding HandoverTerminateProcesses, Mode=TwoWay}" Content="파일 잠금 해제(브라우저·메신저·개발/원격도구 백그라운드 프로세스 선종료)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,4" />
-                    <CheckBox IsChecked="{Binding HandoverCreateSafepoint, Mode=TwoWay}" Content="실행 직전 Live Safepoint 레지스트리 스냅샷 자동 백업 (권장)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,4" />
-                    <CheckBox IsChecked="{Binding HandoverSchedulePendingReboot, Mode=TwoWay}" Content="잠금 파일 잔존 시 다음 재부팅 자동 삭제 예약 (PendingFileRenameOperations)" Foreground="#FBBF24" FontSize="11.5" Margin="0,0,0,4" />
-                    <CheckBox IsChecked="{Binding HandoverIncludeWlanReset, Mode=TwoWay}" Content="저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증까지 함께 소거" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,4" />
-                    <CheckBox IsChecked="{Binding HandoverRestartExplorer, Mode=TwoWay}" Content="OS 환경 초기화 후 explorer.exe 안전 재시작 (작업표시줄·시작메뉴 캐시 즉시 반영)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,4" />
-                    <CheckBox IsChecked="{Binding HandoverTeardownRemoteAgent, Mode=TwoWay}" Content="인수인계 완료 후 벤치 원격 에이전트·서비스(WinPurifyAgentService)·방화벽 포트 자동 철수" Foreground="#4ADE80" FontSize="11.5" Margin="0,0,0,4" />
-                    <CheckBox IsChecked="{Binding HandoverRunQuickMaintenance, Mode=TwoWay}" Content="초기화 완료 후 휴지통 비우기 · DNS 캐시 플러시 · Temp 임시 파일 고속 정리 (출고·매각·공용 권장)" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,4" />
-                    <CheckBox IsChecked="{Binding HandoverSkipAutostartWipe, Mode=TwoWay}" Content="공용 Startup/Run 자동실행 프로그램 보존 (키오스크·교육장 고정 앱 유지)" Foreground="#34D399" FontSize="11.5" Margin="0,0,0,10" />
+                    <CheckBox IsChecked="{Binding HandoverTerminateProcesses, Mode=TwoWay}" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
+                        <TextBlock Text="파일 잠금 해제(브라우저·메신저·개발/원격도구 백그라운드 프로세스 선종료)" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding HandoverCreateSafepoint, Mode=TwoWay}" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
+                        <TextBlock Text="실행 직전 Live Safepoint 레지스트리 스냅샷 자동 백업 (권장)" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding HandoverSchedulePendingReboot, Mode=TwoWay}" Foreground="#FBBF24" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
+                        <TextBlock Text="잠금 파일 잔존 시 다음 재부팅 자동 삭제 예약 (PendingFileRenameOperations)" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding HandoverIncludeWlanReset, Mode=TwoWay}" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
+                        <TextBlock Text="저장된 Wi-Fi(WLAN) 프로파일 및 네트워크 공유 인증까지 함께 소거" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding HandoverRestartExplorer, Mode=TwoWay}" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
+                        <TextBlock Text="OS 환경 초기화 후 explorer.exe 안전 재시작 (작업표시줄·시작메뉴 캐시 즉시 반영)" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding HandoverTeardownRemoteAgent, Mode=TwoWay}" Foreground="#4ADE80" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
+                        <TextBlock Text="인수인계 완료 후 벤치 원격 에이전트·서비스(WinPurifyAgentService)·방화벽 포트 자동 철수" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding HandoverRunQuickMaintenance, Mode=TwoWay}" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
+                        <TextBlock Text="초기화 완료 후 휴지통 비우기 · DNS 캐시 플러시 · Temp 임시 파일 고속 정리 (출고·매각·공용 권장)" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding HandoverSkipAutostartWipe, Mode=TwoWay}" Foreground="#34D399" FontSize="11.5" Margin="0,0,0,10" VerticalContentAlignment="Center">
+                        <TextBlock Text="공용 Startup/Run 자동실행 프로그램 보존 (키오스크·교육장 고정 앱 유지)" TextWrapping="Wrap" />
+                    </CheckBox>
+
+                    <!-- Explicit High-Risk Acknowledgement Box -->
+                    <Border Visibility="{Binding NeedsHandoverRiskAck, Converter={StaticResource BoolToVis}}"
+                            Background="#450A0A" BorderBrush="#F43F5E" BorderThickness="1" CornerRadius="8" Padding="11,9" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="{Binding HandoverRiskWarningBanner}" Foreground="#FECDD3" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" />
+                            <CheckBox IsChecked="{Binding IsHandoverRiskAcknowledged, Mode=TwoWay}"
+                                      Foreground="#FFFFFF" FontSize="11.5" FontWeight="Bold" VerticalContentAlignment="Center" Cursor="Hand">
+                                <TextBlock Text="위 드라이런 소거 목록과 영구 삭제·자격증명 파기 영향을 모두 확인했으며 실행에 동의합니다." TextWrapping="Wrap" />
+                            </CheckBox>
+                        </StackPanel>
+                    </Border>
 
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Content="🔄 정책 기본값 복원" Command="{Binding ResetHandoverConfirmDefaultsCommand}"
@@ -2835,8 +2902,23 @@
                             <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
                         </Button>
                         <Button Content="세이프포인트 백업 후 초기화 실행" Command="{Binding ExecuteHandoverPurgeCommand}"
+                                IsEnabled="{Binding CanExecuteConfirmedHandover}"
                                 Padding="16,0" Height="34" Background="#E11D48" Foreground="#FFFFFF" BorderThickness="0" FontWeight="Bold" Cursor="Hand">
-                            <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="HandoverExecBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter TargetName="HandoverExecBorder" Property="Opacity" Value="0.4" />
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="HandoverExecBorder" Property="Background" Value="#BE123C" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
                         </Button>
                     </StackPanel>
                 </StackPanel>
@@ -2883,7 +2965,9 @@
                         <TextBox Text="{Binding NewAccountDisplayName, UpdateSourceTrigger=PropertyChanged}"
                                  Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" BorderThickness="1" Padding="9,7" FontSize="12" Margin="0,0,0,10" />
 
-                        <CheckBox IsChecked="{Binding NewAccountIsAdmin, Mode=TwoWay}" Content="관리자 그룹(Administrators) 권한 부여 (미선택 시 일반 표준 사용자)" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,14" />
+                        <CheckBox IsChecked="{Binding NewAccountIsAdmin, Mode=TwoWay}" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,14" VerticalContentAlignment="Center">
+                            <TextBlock Text="관리자 그룹(Administrators) 권한 부여 (미선택 시 일반 표준 사용자)" TextWrapping="Wrap" />
+                        </CheckBox>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="🔄 기본값 복원" Command="{Binding ResetAccountWizardDefaultsCommand}" CommandParameter="{Binding ElementName=WizardAccountPasswordBox}"
@@ -2906,7 +2990,9 @@
                         <PasswordBox x:Name="WizardAccountPasswordBox"
                                      Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" BorderThickness="1" Padding="9,7" FontSize="12" Margin="0,0,0,10" />
 
-                        <CheckBox IsChecked="{Binding NewAccountForcePwdChange, Mode=TwoWay}" Content="새 사용자가 처음 로그인할 때 비밀번호 변경 필수 적용" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,14" />
+                        <CheckBox IsChecked="{Binding NewAccountForcePwdChange, Mode=TwoWay}" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,14" VerticalContentAlignment="Center">
+                            <TextBlock Text="새 사용자가 처음 로그인할 때 비밀번호 변경 필수 적용" TextWrapping="Wrap" />
+                        </CheckBox>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="이전" Command="{Binding PrevAccountWizardStepCommand}"
@@ -3050,7 +3136,7 @@
                                     </TextBlock>
                                 </Border>
                             </StackPanel>
-                            <TextBlock Text="클린 인수인계·50개 정선 모듈 최적화·고속 유지보수·LAN 원격 일괄 실행 결과를 추적하고 감사 리포트(HTML/CSV/JSON/Markdown)로 내보냅니다."
+                            <TextBlock Text="클린 인수인계·51개 정선 모듈 최적화·고속 유지보수·LAN 원격 일괄 실행 결과를 추적하고 감사 리포트(HTML/CSV/JSON/Markdown)로 내보냅니다."
                                        FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -3484,6 +3570,130 @@
                             </Button>
                         </StackPanel>
                     </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ================================================================= -->
+        <!-- MODAL: UNIFIED HIGH-RISK OPERATION WARNING & ACKNOWLEDGEMENT       -->
+        <!-- ================================================================= -->
+        <Grid Grid.Column="0" Grid.ColumnSpan="2" Visibility="{Binding IsRiskConfirmModalOpen, Converter={StaticResource BoolToVis}}"
+              Panel.ZIndex="1600" Background="#DD020617">
+            <Border Width="660" MaxHeight="720" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="#0F172A" BorderBrush="{Binding RiskConfirmBorderBrush}" BorderThickness="2" CornerRadius="14"
+                    Effect="{DynamicResource WindowDropShadow}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Severity Header -->
+                    <Border Grid.Row="0" Background="{Binding RiskConfirmHeaderBrush}" CornerRadius="12,12,0,0" Padding="20,16"
+                            BorderBrush="{Binding RiskConfirmBorderBrush}" BorderThickness="0,0,0,1">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Background="#9F1239" CornerRadius="8" Width="40" Height="40" Margin="0,0,12,0">
+                                    <TextBlock Text="🚨" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Border Background="#7F1D1D" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding RiskConfirmSeverityText}" FontSize="10" FontWeight="Bold" Foreground="#FECACA" />
+                                        </Border>
+                                        <TextBlock Text="WinPurify Pro 안전 실행 가드" FontSize="10.5" Foreground="#CBD5E1" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding RiskConfirmTitle}" FontSize="15.5" FontWeight="Bold" Foreground="#FFFFFF" />
+                                    <TextBlock Text="{Binding RiskConfirmSubtitle}" FontSize="11" Foreground="#FECDD3" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="✕" Command="{Binding CancelRiskActionCommand}"
+                                    Width="32" Height="32" Background="Transparent" Foreground="#CBD5E1" FontSize="15" FontWeight="Bold"
+                                    BorderThickness="0" Cursor="Hand" VerticalAlignment="Top" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Body: Target Summary, Impact List, Safepoint Caution -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="20,16">
+                        <StackPanel>
+                            <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="🎯 실행 영향 요약" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,3" />
+                                    <TextBlock Text="{Binding RiskConfirmTargetsSummary}" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="📋 실제 변경 및 영구 삭제 예정 상세 항목" FontSize="12" FontWeight="Bold" Foreground="#E2E8F0" Margin="0,0,0,6" />
+                            <Border Background="#090D16" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="10" MaxHeight="230" Margin="0,0,0,12">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding RiskConfirmImpactBullets}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#111827" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="9,7" Margin="0,0,0,5">
+                                                    <TextBlock Text="{Binding}" FontSize="11.5" Foreground="#F1F5F9" TextWrapping="Wrap" LineHeight="16" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+
+                            <Border Background="#1F1924" BorderBrush="#7F1D1D" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                                <TextBlock Text="{Binding RiskConfirmSafepointNotice}" FontSize="11" Foreground="#FDE68A" TextWrapping="Wrap" LineHeight="16" />
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Footer: Mandatory Acknowledgement + Action Buttons -->
+                    <Border Grid.Row="2" Background="#020617" CornerRadius="0,0,12,12" Padding="20,14" BorderBrush="#1E293B" BorderThickness="0,1,0,0">
+                        <StackPanel>
+                            <Border Background="#450A0A" BorderBrush="#E11D48" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,12">
+                                <CheckBox IsChecked="{Binding IsRiskConfirmAcknowledged, Mode=TwoWay}"
+                                          Foreground="#FFFFFF" FontSize="11.5" FontWeight="Bold" VerticalContentAlignment="Center" Cursor="Hand">
+                                    <TextBlock Text="{Binding RiskConfirmAckRequiredText}" TextWrapping="Wrap" />
+                                </CheckBox>
+                            </Border>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="⚠️ 위 확인란에 체크해야 실행 버튼이 활성화됩니다."
+                                           FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Content="취소 (실행 안 함)" Command="{Binding CancelRiskActionCommand}"
+                                        Padding="16,0" Height="36" Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#475569" BorderThickness="1"
+                                        FontWeight="SemiBold" FontSize="12" Margin="0,0,10,0" Cursor="Hand">
+                                    <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="6"/></Style></Button.Resources>
+                                </Button>
+                                <Button Grid.Column="2" Content="{Binding RiskConfirmConfirmButtonText}" Command="{Binding ConfirmRiskActionCommand}"
+                                        IsEnabled="{Binding IsRiskConfirmAcknowledged}"
+                                        Padding="18,0" Height="36" Background="#E11D48" Foreground="#FFFFFF" BorderThickness="0"
+                                        FontWeight="Bold" FontSize="12" Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="RiskExecBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsEnabled" Value="False">
+                                                    <Setter TargetName="RiskExecBorder" Property="Opacity" Value="0.4" />
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="RiskExecBorder" Property="Background" Value="#BE123C" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>

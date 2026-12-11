@@ -369,6 +369,111 @@ export async function createFleetExecutionReport(
   return base;
 }
 
+export async function createAccountPurgeExecutionReport(
+  purgedItems: Array<{
+    id: string;
+    serviceName: string;
+    category: string;
+    targetSummary: string;
+  }>,
+  terminateProcesses: boolean,
+  durationMs: number
+): Promise<ExecutionReportRecord> {
+  const perItemMs = purgedItems.length > 0 ? Math.max(10, Math.round(durationMs / purgedItems.length)) : 0;
+  const items: ExecutionReportItemEntry[] = purgedItems.map(t => ({
+    title: t.serviceName,
+    category: 'AccountPurge',
+    status: '로그아웃 완료',
+    engineOrScope: t.category,
+    durationMs: perItemMs,
+    estimatedBytes: 0,
+    detailNote: t.targetSummary
+  }));
+
+  const base: ExecutionReportRecord = {
+    id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    generatedAt: new Date().toLocaleString('ko-KR'),
+    category: 'Optimization',
+    categoryBadge: '모듈 최적화',
+    title: `통합 계정 & 세션 정화 결과 (${items.length}/${items.length} 성공)`,
+    machineName: typeof window !== 'undefined' ? window.location.hostname || 'WORKSTATION-LOCAL' : 'WORKSTATION-LOCAL',
+    operatorUser: 'CurrentOperator',
+    policyOrScope: 'AccountPurge (Zero-Trace)',
+    durationMs: Math.max(0, durationMs),
+    totalCount: items.length,
+    successCount: items.length,
+    warningOrPendingCount: 0,
+    failedCount: 0,
+    excludedCount: 0,
+    plannedOrEstimatedBytes: 0,
+    reclaimedBytes: 0,
+    remainingCount: 0,
+    isSnapshotOnly: false,
+    isFullyVerified: items.length > 0,
+    verificationDigest: '',
+    optionsSummary: `잠금 프로세스 선행 종료: ${terminateProcesses ? 'ON' : 'OFF'} · Advapi32 CredDeleteW & 토큰 캐시 소거`,
+    summaryMessage: `선택된 ${items.length}개 서비스 계정/세션 강제 로그아웃 및 자격 증명 소거 완료`,
+    pendingRebootPaths: [],
+    actionableNotes: [],
+    items
+  };
+  base.verificationDigest = await computeReportDigestSha256(base);
+  return base;
+}
+
+export async function createDefaultProfileExecutionReport(
+  action: 'sync' | 'restore',
+  durationMs: number
+): Promise<ExecutionReportRecord> {
+  const isRestore = action === 'restore';
+  const title = isRestore
+    ? 'Windows 기본 프로필(Default) 원본 복원'
+    : 'Windows 기본 프로필(Default) 템플릿 덮어쓰기 복제';
+  const detail = isRestore
+    ? '%SystemDrive%\\Users\\Default_Backup_WinPurify 백업본으로 Default 프로필 및 최소 권한 SID ACL(*S-1-5-18/*S-1-5-32-544/*S-1-5-32-545) 복구 완료'
+    : '현재 사용자 UI/레지스트리(NTUSER.DAT)를 %SystemDrive%\\Users\\Default 템플릿으로 복제 및 최소 권한 SID ACL 적용 완료';
+
+  const base: ExecutionReportRecord = {
+    id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    generatedAt: new Date().toLocaleString('ko-KR'),
+    category: 'Optimization',
+    categoryBadge: '모듈 최적화',
+    title,
+    machineName: typeof window !== 'undefined' ? window.location.hostname || 'WORKSTATION-LOCAL' : 'WORKSTATION-LOCAL',
+    operatorUser: 'CurrentOperator',
+    policyOrScope: isRestore ? 'DefaultProfileRestore' : 'DefaultProfileSync',
+    durationMs: Math.max(0, durationMs),
+    totalCount: 1,
+    successCount: 1,
+    warningOrPendingCount: 0,
+    failedCount: 0,
+    excludedCount: 0,
+    plannedOrEstimatedBytes: 0,
+    reclaimedBytes: 0,
+    remainingCount: 0,
+    isSnapshotOnly: false,
+    isFullyVerified: true,
+    verificationDigest: '',
+    optionsSummary: 'Windows Default Profile Template (최소 권한 SID ACL: *S-1-5-18 / *S-1-5-32-544 / *S-1-5-32-545)',
+    summaryMessage: detail,
+    pendingRebootPaths: [],
+    actionableNotes: [],
+    items: [
+      {
+        title,
+        category: 'DefaultProfile',
+        status: '완료',
+        engineOrScope: isRestore ? 'DefaultProfileRestore' : 'DefaultProfileSync',
+        durationMs: Math.max(0, durationMs),
+        estimatedBytes: 0,
+        detailNote: detail
+      }
+    ]
+  };
+  base.verificationDigest = await computeReportDigestSha256(base);
+  return base;
+}
+
 export function buildExecutionReportJson(report: ExecutionReportRecord, appVersion: string): string {
   return JSON.stringify(
     {

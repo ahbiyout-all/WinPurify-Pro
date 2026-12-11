@@ -1,13 +1,13 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.76.4  
-> **생성 일자**: 2026-12-10  
+> **최신 버전**: v4.76.8  
+> **생성 일자**: 2026-12-11  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.76.4 - 클린 인수인계 8종 상황별 프리셋 & 통합 실행 결과 리포터, 사용자 확인 후 셀프 업데이트, 50개 정선 모듈, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
+WinPurify Pro v4.76.8 - 심층 감사·테마/커맨더 안정화 & 고위험 작업 확인 게이트, 클린 인수인계 8종 프리셋, 51개 정선 모듈, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
 
 ---
 
@@ -17,14 +17,27 @@ WinPurify Pro v4.76.4 - 클린 인수인계 8종 상황별 프리셋 & 통합 �
 
 .NET 런타임 지연과 불필요한 셸 호출을 줄이기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, Win32 네이티브 API 기반의 빠른 파일·잠금 프로세스·자격증명 정화 속도를 제공합니다.
 
-최신 **v4.76.4**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **50개 정선 모듈** 위에 **사용자 확인 기반 셀프 업데이트 파이프라인 고도화**(시작 자동 확인·버전 건너뛰기/나중에 알림·작업 중 보호·스레드 안전성·인스톨러 중복 실행 차단), **8종 업무 상황별 클린 인수인계 프리셋 + 사용자 정의 프리셋**, 그리고 **통합 실행 결과 리포터**까지 완벽하게 동기화했습니다.
+최신 **v4.76.8**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **51개 정선 모듈** 위에 전수 심층 감사로 교정한 **체크박스·커맨드 실시간 재평가, Light/Beige 테마 고대비, 모달 줄바꿈 및 비동기 예외 보호**, **WPF·Central Commander·웹 전반의 고위험·파괴적 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, **특수 기능(`Special`) 12종(Brave 공장초기화·Default 프로필 원본 롤백 및 SID ACL 보안)**, **사용자 확인 기반 셀프 업데이트**, **8종 업무 상황별 클린 인수인계 프리셋 + 사용자 정의 프리셋**까지 완벽하게 동기화했습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.76.4 주요 개선 하이라이트
-* **🔄 사용자 확인 후 셀프 업데이트 고도화 (`GitHubUpdateService`, `MainViewModel`, `installer.iss`, `index.tsx`)**:
+### ✨ v4.76.8 주요 개선 하이라이트
+* **🔍 심층 자아성찰 감사 · WPF/커맨더/테마 안정화 (`v4.76.8`)**:
+  * 위험 인지 체크박스 조작 즉시 실행 버튼의 `CanExecute`가 재평가되도록 `CommandManager.InvalidateRequerySuggested()`를 보강하고, `전체 모듈` 버튼 활성 하이라이트(`All`) 누락과 `Special`/`Handover` 필터 컨버터의 Light/Beige 테마 대비 결함을 수정했습니다.
+  * 모달 체크박스 줄바꿈(`TextWrapping="Wrap"`), 단일 노드 명령 배치 잠금 가드, `async void` 예외 보호, 51개 모듈 표기 통일 및 `sync-version.js` CI 워크플로 자동 동기화를 반영했습니다.
+* **⚠️ 고위험·파괴적 작업 통합 경고 모달 및 명시적 확인 게이트 (`v4.76.7`)**:
+  * WPF(`IsRiskConfirmModalOpen` · `IsDefaultProfileRiskAcknowledged` · `IsHandoverRiskAcknowledged`), Central Commander(`IsFleetRiskConfirmOpen`, 일괄/단일 위험 명령 15종), 웹 대시보드(`riskConfirmModal` · `HandoverWorkspace` · `HandoverFleetModal`) 전반에 위험 등급·영향 대상·세이프포인트 한계 안내 및 체크박스 기반 확인 게이트를 도입했습니다.
+  * `Safe` 모듈 최적화나 `Dry-Run` 사전 점검은 마찰 없이 즉시 실행되며, `Risky`/`Deep`/`Special` 정화, 계정·자격증명 정화, Default 프로필 복제/롤백, 원격 재부팅/종료/인수인계 실소거 시에만 명시적 확인을 요구합니다.
+* **⚡ 특수 기능 전수 개선 · 51개 모듈 확장 & Default 프로필 롤백 (`v4.76.6`)**:
+  * Brave 브라우저 공장초기화(`spc-brave-factory-reset`, `seq 51`)를 추가하고 Chrome/Edge/Whale/Firefox 공장초기화의 프로세스 트리 종료·`Roaming`·시작메뉴·`profiles.ini` 정리와 계정 정화 모듈(`seq 40~45`)의 한글/영문 `cmdkey` 호환성을 교정했습니다.
+  * `Default` 프로필 동기화에 `LocalSystem` 차단·`%SystemDrive%` 동적 경로·최소 권한 SID ACL(`*S-1-5-18`, `*S-1-5-32-544`, `*S-1-5-32-545`) 및 로컬·원격 원본 롤백(`/api/v1/batch/profile-restore`, Challenge-Response 보호)을 구현했습니다.
+  * Steam 레지스트리 동적 탐지, `net use` 공유 카운팅, New Teams(`MSTeams_*`)·Slack·Epic·개발/AI CLI(`.kube`, `.claude`, `.codex`, `.gemini`, `Cursor`/`Windsurf`) 정화를 추가하고 특수 기능 실행 결과를 `ResultsReporterService`에 자동 기록합니다.
+* **🧹 `보안 · 관제 · 도구` 및 관제/인증/업데이트 모달 불필요·중복 요소 전면 정리 (`v4.76.5`)**:
+  * 상단 헤더 및 `실행 결과 리포터`와 기능이 중복되던 사이드바 `고속 유지보수`·`효율 텔레메트리 분석` 항목/모달과 WPF 모듈 헤더 중복 버튼을 제거해 단일 진입 동선으로 정비했습니다.
+  * 사문화된 충돌 경고 모달, 중복 TLS/채널/GitHub 안내 카드, 테스트용 시뮬레이션 더미 버튼(`원격 알람 수신 테스트`, `SimulateCommanderConfirmationCommand`, `스펙 변경 시뮬레이션`)을 제거해 실기능 중심으로 슬림화했습니다.
+* **🔄 사용자 확인 후 셀프 업데이트 고도화 (`v4.76.4`)**:
   * GitHub 릴리스 조회 시 실제 `.exe` 설치 파일 존재 여부를 먼저 검증(`HasInstallerAsset`)하고, `앱 시작 시 자동 확인`·`완료 후 자동 재실행`·`이 버전 건너뛰기` 선호 설정을 영구 저장하며 **사이드바 `NEW` 배지 및 2단계 확인 패널(버전 전환·파일·SHA-256 출처 요약)**을 제공합니다.
   * 정화·인수인계 작업 진행 중에는 업데이트 종료를 차단하고, UAC 취소(`1223`) 안전 복구 및 Inno Setup `ShouldShowPostInstallLaunch()` 중복 실행 방지로 깔끔하게 최신 버전으로 전환합니다.
 * **📊 통합 실행 결과 리포터 & 심층 감사 보강 (`v4.76.0` ~ `v4.76.3`)**:
@@ -102,10 +115,10 @@ WinPurify Pro v4.76.4 - 클린 인수인계 8종 상황별 프리셋 & 통합 �
 > **[UI 그래픽 가이드]**: 아래 그래픽 요소를 구글 블로그 본문 상단 및 주요 설명 위치에 삽입하세요.
 
 1. **메인 최적화 클라이언트 인터페이스**:
-   * 다크 사이버-글래스 테마 기반의 50개 정선 카테고리별 모듈 선택 및 1-Click 정화·고속 유지보수 컨트롤러.
+   * 다크 사이버-글래스 테마 기반의 51개 정선 카테고리별 모듈 선택 및 1-Click 정화·고속 유지보수 컨트롤러.
 2. **Recharts 텔레메트리 대시보드 화면**:
    * 누적 회수 디스크 용량(GB) 영역 차트 및 최적화 효율 지수(%) 꺾은선 차트 시각화 패널.
-3. **50개 정선 모듈 스캔 대시보드**:
+3. **51개 정선 모듈 스캔 대시보드**:
    * 실시간 탐색 진행률 및 카테고리별 발견 용량 카드.
 4. **통합 센트럴 커맨더 (`--commander`) 원격 관제 콘솔**:
    * 고대비 사이언/블루 `#38BDF8` 프로필 드롭다운 및 다중 PC 원격 배치 최적화·인수인계 관제 패널.
@@ -125,11 +138,11 @@ WinPurify Pro v4.76.4 - 클린 인수인계 8종 상황별 프리셋 & 통합 �
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.76.4`
-* **어셈블리 버전**: `4.76.4.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.76.4)
+* **공식 애플리케이션 버전**: `v4.76.8`
+* **어셈블리 버전**: `4.76.8.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.76.8)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File, `--commander` 통합 단일 EXE)
-* **릴리스 일자**: 2026년 12월 10일
+* **릴리스 일자**: 2026년 12월 11일
 
 ---
 
@@ -156,6 +169,10 @@ WinPurify Pro v4.76.4 - 클린 인수인계 8종 상황별 프리셋 & 통합 �
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.76.8 (2026-12-11)**: 전수 자아성찰 감사 수정(위험 체크박스 `CanExecute` 재평가, `All` 카테고리 활성 하이라이트, Light/Beige 테마 고대비, 모달 체크박스 줄바꿈, 단일 노드 배치 잠금, `async void` 예외 보호 & 51모듈/CI/문서 전수 동기화).
+* **v4.76.7 (2026-12-11)**: WPF·Central Commander·웹 UI 고위험·파괴적 작업 통합 경고 모달 및 명시적 위험 인지 체크박스 확인 게이트 전면 도입.
+* **v4.76.6 (2026-12-10)**: 특수 기능 전수 개선·51개 모듈 확장(Brave 공장초기화 추가), Default 프로필 원본 롤백 및 SID ACL 보안, Steam/New Teams/Slack/Epic/AI CLI 정화 확장 & 결과 리포터 연동.
+* **v4.76.5 (2026-12-10)**: `보안 · 관제 · 도구` 사이드바 및 관제/계정 정화/하드웨어 검증/GitHub 업데이트 모달 내 중복 버튼·안내 카드·사문화 코드·시뮬레이션 더미 UI 전면 정리.
 * **v4.76.4 (2026-12-10)**: 자동 업데이트 시 사용자 확인 후 셀프 업데이트 구조 고도화 (릴리스 `.exe` 자산 게이트, `update_preferences.json`/`localStorage` 선호설정, 건너뛰기/나중에 알림, UI 스레드 마샬링 & 작업 중 보호, UAC 취소 복구, `installer.iss` 중복 실행 차단).
 * **v4.76.3 (2026-12-10)**: `CommandResponseDto.FreedBytes` 추가 및 `FirewallService.RemoveRemotePortsFirewallRulesAsync` 비동기 `Task` 반환 교정으로 `CS1061`·`CS4008` 컴파일 오류 수정 및 전수 C# 정합성·버전 동기화.
 * **v4.76.2 (2026-12-10)**: `CommanderViewModel.cs` `using System.Collections.Generic;` 누락으로 발생한 `CS0246` 컴파일 오류 수정 및 전체 45개 `.cs` 파일 `using` 정합성·버전 전수 동기화.

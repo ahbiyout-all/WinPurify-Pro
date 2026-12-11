@@ -75,7 +75,7 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-// Simulated task size state (in bytes) dynamically derived from the 50 curated modules in modules.manifest.json
+// Simulated task size state (in bytes) dynamically derived from the curated modules in modules.manifest.json
 const CURATED_MODULES = (() => {
   try {
     const raw = fs.readFileSync(path.resolve('./modules.manifest.json'), 'utf8');
@@ -132,6 +132,8 @@ function findTaskIdFromCommand(command) {
   if (cmdLower.includes('$env:temp') || cmdLower.includes('%temp%')) return 'stg-user-temp';
   if (cmdLower.includes('clear-recyclebin') || cmdLower.includes('$recycle.bin')) return 'stg-recycle-bin';
   if (cmdLower.includes('softwaredistribution')) return 'upd-wu-download-cache';
+  if (cmdLower.includes('brave')) return 'spc-brave-factory-reset';
+  if (cmdLower.includes('whale')) return 'spc-whale-factory-reset';
   if (cmdLower.includes('chrome')) return 'brw-chrome-cache';
   if (cmdLower.includes('msedge')) return 'brw-edge-cache';
   if (cmdLower.includes('firefox')) return 'brw-firefox-cache';

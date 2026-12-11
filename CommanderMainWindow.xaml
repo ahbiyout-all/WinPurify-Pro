@@ -7,7 +7,7 @@
         xmlns:vm="clr-namespace:WinPurifyPro.ViewModels"
         xmlns:conv="clr-namespace:WinPurifyPro.Converters"
         mc:Ignorable="d"
-        Title="WinPurify Pro Central Commander Console v4.76.4 (Fleet Management)"
+        Title="WinPurify Pro Central Commander Console v4.76.8 (Fleet Management)"
         Height="820" Width="1280"
         MinHeight="600" MinWidth="1050"
         WindowStartupLocation="CenterScreen"
@@ -449,7 +449,7 @@
                         <TextBlock Text="Standalone Fleet Console" FontSize="10" FontWeight="Bold" Foreground="#93C5FD" />
                     </Border>
                     <Border Background="#4C1D95" CornerRadius="4" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="v4.76.4" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE" />
+                        <TextBlock Text="v4.76.8" FontSize="10" FontWeight="Bold" Foreground="#DDD6FE" />
                     </Border>
                 </StackPanel>
 
@@ -583,7 +583,7 @@
 
                                         <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="6,0">
                                             <TextBlock Text="시스템 최적화 점수" FontSize="11" Foreground="#94A3B8" />
-                                            <TextBlock Text="{Binding OptimizationScore, StringFormat='{}{0}점 (50개 모듈)'}" FontSize="12" FontWeight="Bold" Foreground="#F59E0B" Margin="0,3,0,0" />
+                                            <TextBlock Text="{Binding OptimizationScore, StringFormat='{}{0}점 (51개 모듈)'}" FontSize="12" FontWeight="Bold" Foreground="#F59E0B" Margin="0,3,0,0" />
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -999,7 +999,9 @@
                             </StackPanel>
 
                             <!-- Pre-terminate processes -->
-                            <CheckBox Content="세션 잠금 방지를 위해 실행 중인 브라우저/메신저/앱 프로세스 선행 강제 종료 (권장)" IsChecked="{Binding TerminateProcessesBeforePurge, Mode=TwoWay}" Foreground="#CBD5E1" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,12" />
+                            <CheckBox IsChecked="{Binding TerminateProcessesBeforePurge, Mode=TwoWay}" Foreground="#CBD5E1" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,12" VerticalContentAlignment="Center">
+                                <TextBlock Text="세션 잠금 방지를 위해 실행 중인 브라우저/메신저/앱 프로세스 선행 강제 종료 (권장)" TextWrapping="Wrap" />
+                            </CheckBox>
 
                             <!-- Safety Notice -->
                             <Border Background="#1F1924" BorderBrush="#4A1D24" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,18">
@@ -1111,7 +1113,7 @@
 
                                             <TextBlock Text="초기화 대상 브라우저 선택" FontSize="11" FontWeight="Bold" Foreground="#CBD5E1" Margin="0,0,0,6" />
                                             <WrapPanel Margin="0,0,0,10">
-                                                <RadioButton Content="🌐 전체 브라우저 (Chrome, Edge, Whale, Firefox)" GroupName="BrowserResetTargetRadio" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" Margin="0,0,14,6"
+                                                <RadioButton Content="🌐 전체 브라우저 (Chrome, Edge, Whale, Brave, Firefox)" GroupName="BrowserResetTargetRadio" Foreground="#F8FAFC" FontSize="11" FontWeight="Bold" Margin="0,0,14,6"
                                                              IsChecked="{Binding BrowserResetTarget, Converter={StaticResource EqToBool}, ConverterParameter=all, Mode=TwoWay}" />
                                                 <RadioButton Content="🔴 Chrome" GroupName="BrowserResetTargetRadio" Foreground="#CBD5E1" FontSize="11" Margin="0,0,14,6"
                                                              IsChecked="{Binding BrowserResetTarget, Converter={StaticResource EqToBool}, ConverterParameter=chrome, Mode=TwoWay}" />
@@ -1119,6 +1121,8 @@
                                                              IsChecked="{Binding BrowserResetTarget, Converter={StaticResource EqToBool}, ConverterParameter=edge, Mode=TwoWay}" />
                                                 <RadioButton Content="🐳 Whale" GroupName="BrowserResetTargetRadio" Foreground="#CBD5E1" FontSize="11" Margin="0,0,14,6"
                                                              IsChecked="{Binding BrowserResetTarget, Converter={StaticResource EqToBool}, ConverterParameter=whale, Mode=TwoWay}" />
+                                                <RadioButton Content="🦁 Brave" GroupName="BrowserResetTargetRadio" Foreground="#CBD5E1" FontSize="11" Margin="0,0,14,6"
+                                                             IsChecked="{Binding BrowserResetTarget, Converter={StaticResource EqToBool}, ConverterParameter=brave, Mode=TwoWay}" />
                                                 <RadioButton Content="🦊 Firefox" GroupName="BrowserResetTargetRadio" Foreground="#CBD5E1" FontSize="11" Margin="0,0,14,6"
                                                              IsChecked="{Binding BrowserResetTarget, Converter={StaticResource EqToBool}, ConverterParameter=firefox, Mode=TwoWay}" />
                                             </WrapPanel>
@@ -1147,16 +1151,28 @@
                                             </StackPanel>
                                             <TextBlock Text="원격 관리자 PC의 현재 UI/UX, 배경화면, 테마, 작업표시줄 고정 앱, 레지스트리 설정을 C:\Users\Default로 복제하여, 향후 해당 PC에 새로 생성되는 모든 계정에 100% 동일하게 자동 배포합니다." FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,10" />
 
-                                            <CheckBox Content="순정 C:\Users\Default_Backup_WinPurify 원본 자동 백업 (권장)" IsChecked="{Binding BackupDefaultProfile, Mode=TwoWay}" Foreground="#CBD5E1" FontSize="11" Margin="0,0,0,10" />
+                                            <CheckBox IsChecked="{Binding BackupDefaultProfile, Mode=TwoWay}" Foreground="#CBD5E1" FontSize="11" Margin="0,0,0,10" VerticalContentAlignment="Center">
+                                                <TextBlock Text="순정 C:\Users\Default_Backup_WinPurify 원본 자동 백업 (권장)" TextWrapping="Wrap" />
+                                            </CheckBox>
 
-                                            <Button Content="📁 선택 노드에 기본 프로필(Default) 복제 배포" Height="30" Padding="14,0" Background="#6D28D9" Foreground="White" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right"
-                                                    Command="{Binding BatchSyncDefaultProfileCommand}">
-                                                <Button.Resources>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="CornerRadius" Value="6" />
-                                                    </Style>
-                                                </Button.Resources>
-                                            </Button>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Content="↩️ 기본 프로필 원본 롤백 복원" Height="30" Padding="12,0" Background="#0F766E" Foreground="White" FontWeight="SemiBold" FontSize="11" BorderThickness="0" Cursor="Hand" Margin="0,0,8,0"
+                                                        Command="{Binding BatchRestoreDefaultProfileCommand}">
+                                                    <Button.Resources>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="CornerRadius" Value="6" />
+                                                        </Style>
+                                                    </Button.Resources>
+                                                </Button>
+                                                <Button Content="📁 선택 노드에 기본 프로필(Default) 복제 배포" Height="30" Padding="14,0" Background="#6D28D9" Foreground="White" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand"
+                                                        Command="{Binding BatchSyncDefaultProfileCommand}">
+                                                    <Button.Resources>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="CornerRadius" Value="6" />
+                                                        </Style>
+                                                    </Button.Resources>
+                                                </Button>
+                                            </StackPanel>
                                         </StackPanel>
                                     </Border>
 
@@ -1185,7 +1201,9 @@
                                                              IsChecked="{Binding AccountPurgeScenario, Converter={StaticResource EqToBool}, ConverterParameter=developer, Mode=TwoWay}" />
                                             </WrapPanel>
 
-                                            <CheckBox Content="세션 잠금 방지를 위해 실행 중인 브라우저/앱 선행 강제 종료" IsChecked="{Binding TerminateProcessesBeforePurge, Mode=TwoWay}" Foreground="#CBD5E1" FontSize="11" Margin="0,0,0,10" />
+                                            <CheckBox IsChecked="{Binding TerminateProcessesBeforePurge, Mode=TwoWay}" Foreground="#CBD5E1" FontSize="11" Margin="0,0,0,10" VerticalContentAlignment="Center">
+                                                <TextBlock Text="세션 잠금 방지를 위해 실행 중인 브라우저/앱 선행 강제 종료" TextWrapping="Wrap" />
+                                            </CheckBox>
 
                                             <Button Content="⚡ 선택 노드 계정 &amp; 세션 일괄 정화 실행" Height="30" Padding="14,0" Background="#DC2626" Foreground="White" FontWeight="Bold" FontSize="11" BorderThickness="0" Cursor="Hand" HorizontalAlignment="Right"
                                                     Command="{Binding BatchAccountPurgeCommand}">
@@ -1373,6 +1391,124 @@
                                     </Button.Resources>
                                 </Button>
                             </Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- ================================================================= -->
+            <!-- Fleet High-Risk Operation Confirmation Modal (ZIndex = 200)       -->
+            <!-- ================================================================= -->
+            <Border Grid.RowSpan="6" Background="#E0020617" Visibility="{Binding IsFleetRiskConfirmOpen, Converter={StaticResource BoolToVis}}" Panel.ZIndex="200">
+                <Grid VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <Border Width="640" MaxHeight="700" Background="#0F172A" BorderBrush="{Binding FleetRiskBorderBrush}" BorderThickness="2" CornerRadius="14" SnapsToDevicePixels="True" Effect="{DynamicResource WindowDropShadow}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Header -->
+                            <Border Grid.Row="0" Background="{Binding FleetRiskHeaderBrush}" CornerRadius="12,12,0,0" Padding="20,16"
+                                    BorderBrush="{Binding FleetRiskBorderBrush}" BorderThickness="0,0,0,1">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="#9F1239" CornerRadius="8" Width="40" Height="40" Margin="0,0,12,0">
+                                            <TextBlock Text="🚨" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel>
+                                            <Border Background="#7F1D1D" BorderBrush="#FCA5A5" BorderThickness="1" CornerRadius="4" Padding="6,1" HorizontalAlignment="Left" Margin="0,0,0,4">
+                                                <TextBlock Text="{Binding FleetRiskSeverityLabel}" FontSize="10" FontWeight="Bold" Foreground="#FECACA" />
+                                            </Border>
+                                            <TextBlock Text="{Binding FleetRiskTitle}" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF" />
+                                            <TextBlock Text="{Binding FleetRiskSubtitle}" FontSize="11" Foreground="#FECDD3" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="✕" Width="28" Height="28" Background="Transparent" Foreground="#CBD5E1" FontWeight="Bold" FontSize="14" BorderThickness="0" Cursor="Hand" VerticalAlignment="Top" Command="{Binding CancelFleetRiskCommand}" />
+                                </Grid>
+                            </Border>
+
+                            <!-- Body -->
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="20,16">
+                                <StackPanel>
+                                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <TextBlock Text="📡 배포 대상 원격 노드" FontSize="11" FontWeight="Bold" Foreground="#38BDF8" Margin="0,0,0,3" />
+                                            <TextBlock Text="{Binding FleetRiskTargetNodesSummary}" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock Text="📋 원격 명령 상세 영향 범위" FontSize="12" FontWeight="Bold" Foreground="#E2E8F0" Margin="0,0,0,6" />
+                                    <Border Background="#090D16" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="10" MaxHeight="200" Margin="0,0,0,12">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                            <ItemsControl ItemsSource="{Binding FleetRiskImpactPoints}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="#111827" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Padding="9,7" Margin="0,0,0,5">
+                                                            <TextBlock Text="{Binding}" FontSize="11.5" Foreground="#F1F5F9" TextWrapping="Wrap" LineHeight="16" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Border>
+
+                                    <Border Background="#1F1924" BorderBrush="#7F1D1D" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                                        <TextBlock Text="{Binding FleetRiskSafepointNotice}" FontSize="11" Foreground="#FDE68A" TextWrapping="Wrap" LineHeight="16" />
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+
+                            <!-- Footer -->
+                            <Border Grid.Row="2" Background="#020617" CornerRadius="0,0,12,12" Padding="20,14" BorderBrush="#1E293B" BorderThickness="0,1,0,0">
+                                <StackPanel>
+                                    <Border Background="#450A0A" BorderBrush="#E11D48" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,12">
+                                        <CheckBox IsChecked="{Binding IsFleetRiskAcknowledged, Mode=TwoWay}"
+                                                  Foreground="#FFFFFF" FontSize="11.5" FontWeight="Bold" VerticalContentAlignment="Center" Cursor="Hand">
+                                            <TextBlock Text="{Binding FleetRiskAckLabel}" TextWrapping="Wrap" />
+                                        </CheckBox>
+                                    </Border>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="⚠️ 위 확인란에 체크해야 원격 실행이 허용됩니다." FontSize="10.5" Foreground="#94A3B8" VerticalAlignment="Center" />
+                                        <Button Grid.Column="1" Content="취소 (전송 안 함)" Padding="14,0" Height="34" Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#475569" BorderThickness="1" FontWeight="SemiBold" FontSize="11.5" Margin="0,0,10,0" Cursor="Hand" Command="{Binding CancelFleetRiskCommand}">
+                                            <Button.Resources>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="CornerRadius" Value="6" />
+                                                </Style>
+                                            </Button.Resources>
+                                        </Button>
+                                        <Button Grid.Column="2" Content="{Binding FleetRiskConfirmButtonText}" Command="{Binding ConfirmFleetRiskCommand}"
+                                                IsEnabled="{Binding IsFleetRiskAcknowledged}"
+                                                Padding="16,0" Height="34" Background="#DC2626" Foreground="#FFFFFF" BorderThickness="0" FontWeight="Bold" FontSize="11.5" Cursor="Hand">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="FleetExecBorder" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsEnabled" Value="False">
+                                                            <Setter TargetName="FleetExecBorder" Property="Opacity" Value="0.4" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="FleetExecBorder" Property="Background" Value="#B91C1C" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
                         </Grid>
                     </Border>
                 </Grid>

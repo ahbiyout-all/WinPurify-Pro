@@ -49,6 +49,7 @@ namespace WinPurifyPro.ViewModels
             OnPropertyChanged(nameof(SpecialSubCategoryCountAccount));
             OnPropertyChanged(nameof(SpecialSubCategoryCountFactoryReset));
             OnPropertyChanged(nameof(SpecialSubCategoryCountProfile));
+            OnPropertyChanged(nameof(HasDefaultProfileBackup));
             AddLog($"[엔진 초기화] v{AppEnvironment.AppVersion} 동적 JSON 카탈로그 엔진 가동 - {AllTasks.Count}개 모듈 로드 완료.");
             AddLog($"[인스턴스 식별] 고유 프로세스 ID: {ProcessInstanceId} (다중 인스턴스 및 Central Commander 동시 실행 전면 허용)");
         }
@@ -271,6 +272,124 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
+        public void OpenRiskConfirmationModal(
+            string title,
+            string subtitle,
+            string severityText,
+            bool isCritical,
+            string targetsSummary,
+            IEnumerable<string> impactBullets,
+            string safepointNotice,
+            string ackText,
+            string confirmButtonText,
+            Func<Task> onConfirmed)
+        {
+            RiskConfirmTitle = title;
+            RiskConfirmSubtitle = subtitle;
+            RiskConfirmSeverityText = severityText;
+            RiskConfirmHeaderBrush = isCritical ? "#450A0A" : "#451A03";
+            RiskConfirmBorderBrush = isCritical ? "#F43F5E" : "#F59E0B";
+            RiskConfirmTargetsSummary = targetsSummary;
+            RiskConfirmSafepointNotice = safepointNotice;
+            RiskConfirmAckRequiredText = ackText;
+            RiskConfirmConfirmButtonText = confirmButtonText;
+
+            RiskConfirmImpactBullets.Clear();
+            foreach (var line in impactBullets)
+            {
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    RiskConfirmImpactBullets.Add(line);
+                }
+            }
+
+            IsRiskConfirmAcknowledged = false;
+            _pendingRiskAction = onConfirmed;
+            IsRiskConfirmModalOpen = true;
+            try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
+        }
+
+        public void CancelRiskConfirmationModal()
+        {
+            _pendingRiskAction = null;
+            IsRiskConfirmAcknowledged = false;
+            IsRiskConfirmModalOpen = false;
+            AddLog("[안전 가드] 사용자가 고위험 작업 실행을 취소했습니다.");
+        }
+
+        public async Task ExecuteConfirmedRiskActionAsync()
+        {
+            if (!IsRiskConfirmAcknowledged || _pendingRiskAction == null) return;
+            var action = _pendingRiskAction;
+            _pendingRiskAction = null;
+            IsRiskConfirmAcknowledged = false;
+            IsRiskConfirmModalOpen = false;
+            await action();
+        }
+
+        public async Task RequestOptimizeWithWarningAsync()
+        {
+            if (IsBusy) return;
+            var targets = AllTasks.Where(t => t.IsSelected).ToList();
+            if (!targets.Any()) return;
+
+            var criticalTargets = targets
+                .Where(t => t.Risk == RiskLevel.Risky || t.Category == TaskCategory.Special)
+                .ToList();
+            var deepTargets = targets
+                .Where(t => t.Risk == RiskLevel.Deep && t.Category != TaskCategory.Special)
+                .ToList();
+
+            if (criticalTargets.Count == 0 && deepTargets.Count == 0)
+            {
+                await OptimizeSelectedAsync();
+                return;
+            }
+
+            bool isCritical = criticalTargets.Count > 0;
+            var bullets = new List<string>();
+            foreach (var t in criticalTargets.Take(8))
+            {
+                string tag = t.Category == TaskCategory.Special ? "특수/고위험" : "위험(Risky)";
+                bullets.Add($"🚨 [{tag}] {t.Name} — {t.Description}");
+            }
+            if (criticalTargets.Count > 8)
+            {
+                bullets.Add($"🚨 ... 외 고위험/특수 모듈 {criticalTargets.Count - 8}개 추가 선택됨");
+            }
+            foreach (var t in deepTargets.Take(isCritical ? 3 : 6))
+            {
+                bullets.Add($"⚠️ [심층(Deep)] {t.Name} — {t.Description}");
+            }
+            if (deepTargets.Count > (isCritical ? 3 : 6))
+            {
+                bullets.Add($"⚠️ ... 외 심층(Deep) 모듈 {deepTargets.Count - (isCritical ? 3 : 6)}개 추가 선택됨");
+            }
+
+            string severityText = isCritical
+                ? $"CRITICAL · 고위험/특수 모듈 {criticalTargets.Count}개 포함"
+                : $"HIGH WARNING · 심층(Deep) 정화 모듈 {deepTargets.Count}개 포함";
+
+            string summary = $"전체 선택 {targets.Count}개 모듈 (고위험/특수 {criticalTargets.Count}개 · 심층 {deepTargets.Count}개 · 예상 회수 {FormattedTotalSize})";
+            string safepointNote = isCritical
+                ? "🛡️ 실행 직전 Live Safepoint 레지스트리 스냅샷이 생성되지만, 삭제된 파일·브라우저 User Data·자격증명·치환된 시스템 파일은 레지스트리 롤백으로 복구되지 않습니다."
+                : "🛡️ 실행 직전 Live Safepoint 레지스트리 스냅샷이 자동 생성됩니다. 단, 캐시/임시파일/로그 삭제분은 휴지통을 거치지 않고 영구 제거됩니다.";
+
+            OpenRiskConfirmationModal(
+                title: isCritical ? "고위험 · 특수 모듈 정화 실행 경고" : "심층(Deep) 정화 모듈 실행 확인",
+                subtitle: isCritical
+                    ? "선택된 항목에 영구 데이터 파기 또는 OS 템플릿을 변경하는 고위험·특수 모듈이 포함되어 있습니다."
+                    : "선택된 심층(Deep) 모듈이 시스템 캐시, 인증 토큰 또는 고급 Windows 설정을 변경합니다.",
+                severityText: severityText,
+                isCritical: isCritical,
+                targetsSummary: summary,
+                impactBullets: bullets,
+                safepointNotice: safepointNote,
+                ackText: "포함된 고위험/심층 모듈 목록과 영구 삭제·시스템 변경 영향을 확인했습니다.",
+                confirmButtonText: $"확인 후 {targets.Count}개 모듈 실행",
+                onConfirmed: async () => await OptimizeSelectedAsync());
+        }
+
         public async Task OptimizeSelectedAsync()
         {
             if (IsBusy) return;
@@ -355,6 +474,7 @@ namespace WinPurifyPro.ViewModels
                     LastSafepoint?.Id,
                     scopeDesc));
 
+                OnPropertyChanged(nameof(HasDefaultProfileBackup));
                 StatusText = $"최적화 완료 ({successCount}/{targets.Count} 모듈 성공)";
                 AddLog($"[작업 완료] {successCount}개 모듈 최적화 성공. (실패/건너뜀: {targets.Count - successCount}개)");
                 SystemTrayService.Instance.ShowTrayNotification("✨ 최적화 완료", $"총 {successCount}/{targets.Count}개 모듈 최적화 성공! 리소스가 회수되었습니다.", TrayNotificationType.Success);

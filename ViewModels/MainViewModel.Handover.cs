@@ -205,7 +205,59 @@ namespace WinPurifyPro.ViewModels
         public bool IsHandoverConfirmModalOpen
         {
             get => _isHandoverConfirmModalOpen;
-            set { if (_isHandoverConfirmModalOpen != value) { _isHandoverConfirmModalOpen = value; OnPropertyChanged(); } }
+            set
+            {
+                if (_isHandoverConfirmModalOpen != value)
+                {
+                    _isHandoverConfirmModalOpen = value;
+                    if (!value) IsHandoverRiskAcknowledged = false;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        private bool _isHandoverRiskAcknowledged;
+        public bool IsHandoverRiskAcknowledged
+        {
+            get => _isHandoverRiskAcknowledged;
+            set
+            {
+                if (_isHandoverRiskAcknowledged != value)
+                {
+                    _isHandoverRiskAcknowledged = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(CanExecuteConfirmedHandover));
+                    CommandManager.InvalidateRequerySuggested();
+                }
+            }
+        }
+
+        public bool NeedsHandoverRiskAck =>
+            SelectedHandoverProfilesCount > 0 ||
+            HandoverIncludeWlanReset ||
+            DryRunTargetsCount > 0 ||
+            HandoverPreset == HandoverPresetMode.FullMachineReset ||
+            HandoverPreset == HandoverPresetMode.ResaleFactoryClean;
+
+        public bool CanExecuteConfirmedHandover => !IsHandoverBusy && (!NeedsHandoverRiskAck || IsHandoverRiskAcknowledged);
+
+        public string HandoverRiskWarningBanner
+        {
+            get
+            {
+                var parts = new List<string>();
+                if (SelectedHandoverProfilesCount > 0)
+                    parts.Add($"이전 사용자 프로필 {SelectedHandoverProfilesCount}개 영구 삭제(Win32 DeleteProfile)");
+                if (DryRunTargetsCount > 0)
+                    parts.Add($"총 {DryRunTargetsCount}건의 로그인·토큰·환경 흔적 소거");
+                if (HandoverIncludeWlanReset)
+                    parts.Add("저장된 Wi-Fi(WLAN) 프로파일 초기화");
+                if (HandoverTerminateProcesses)
+                    parts.Add("잠금 프로세스 강제 종료");
+                if (parts.Count == 0)
+                    parts.Add("선택한 세션 및 OS 흔적 소거");
+                return $"⚠️ 영구 영향 범위: {string.Join(" · ", parts)}. (삭제된 사용자 데이터·자격증명은 복구할 수 없습니다)";
+            }
         }
 
         private bool _handoverCreateSafepoint = true;
@@ -233,7 +285,18 @@ namespace WinPurifyPro.ViewModels
         public bool HandoverIncludeWlanReset
         {
             get => _handoverIncludeWlanReset;
-            set { if (_handoverIncludeWlanReset != value) { _handoverIncludeWlanReset = value; OnPropertyChanged(); OnPropertyChanged(nameof(ActiveHandoverPolicySummary)); } }
+            set
+            {
+                if (_handoverIncludeWlanReset != value)
+                {
+                    _handoverIncludeWlanReset = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(ActiveHandoverPolicySummary));
+                    OnPropertyChanged(nameof(NeedsHandoverRiskAck));
+                    OnPropertyChanged(nameof(CanExecuteConfirmedHandover));
+                    OnPropertyChanged(nameof(HandoverRiskWarningBanner));
+                }
+            }
         }
 
         private bool _handoverRestartExplorer = true;
@@ -280,6 +343,9 @@ namespace WinPurifyPro.ViewModels
                 OnPropertyChanged(nameof(DryRunEstimatedReclaimText));
                 OnPropertyChanged(nameof(DryRunLockingSummary));
                 OnPropertyChanged(nameof(HasDryRunLockWarnings));
+                OnPropertyChanged(nameof(NeedsHandoverRiskAck));
+                OnPropertyChanged(nameof(CanExecuteConfirmedHandover));
+                OnPropertyChanged(nameof(HandoverRiskWarningBanner));
                 RefreshFilteredDryRunItems();
             }
         }
@@ -807,10 +873,14 @@ namespace WinPurifyPro.ViewModels
             {
                 _handoverConfirmSnapshot = (HandoverTerminateProcesses, HandoverCreateSafepoint, HandoverSchedulePendingReboot, HandoverIncludeWlanReset, HandoverRestartExplorer, HandoverTeardownRemoteAgent, HandoverRunQuickMaintenance, HandoverSkipAutostartWipe);
                 DryRunPreviewTab = "Targets";
+                IsHandoverRiskAcknowledged = false;
                 string dryRunPresetLabel = string.IsNullOrWhiteSpace(_activeCustomPresetName)
                     ? HandoverPreset.ToString()
                     : $"Custom:{_activeCustomPresetName}";
                 CurrentDryRunReport = FreshHandoverService.BuildDryRunReport(HandoverProfiles, HandoverArtifacts, dryRunPresetLabel);
+                OnPropertyChanged(nameof(NeedsHandoverRiskAck));
+                OnPropertyChanged(nameof(CanExecuteConfirmedHandover));
+                OnPropertyChanged(nameof(HandoverRiskWarningBanner));
                 IsHandoverConfirmModalOpen = true;
             }, _ => !IsHandoverBusy && (SelectedHandoverProfilesCount > 0 || SelectedHandoverArtifactsCount > 0));
 
@@ -849,7 +919,7 @@ namespace WinPurifyPro.ViewModels
                 DryRunPreviewTab = param?.ToString() ?? "Targets";
             });
 
-            ExecuteHandoverPurgeCommand = new RelayCommand(async _ => await ExecuteHandoverPurgeFromUiAsync(), _ => !IsHandoverBusy);
+            ExecuteHandoverPurgeCommand = new RelayCommand(async _ => await ExecuteHandoverPurgeFromUiAsync(), _ => CanExecuteConfirmedHandover);
 
             ExportHandoverCertificateCommand = new RelayCommand(_ => ExportHandoverCertificateDialog(), _ => LastHandoverSummary != null);
 

@@ -1,11 +1,11 @@
 ; =====================================================================
 ; WinPurify Pro - Inno Setup 6 Official Installer Script
-; Next-Gen Decoupled Native C++ & C# WPF 50-Module Optimization Suite
+; Next-Gen Decoupled Native C++ & C# WPF 51-Module Optimization Suite
 ; Unpacked Multi-File Directory Architecture (폴더 풀림 정식 설치)
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.76.4"
+#define MyAppVersion "4.76.8"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppGitHub "https://github.com/AhBiYout-all"
@@ -75,7 +75,7 @@ Name: "compact"; Description: "최소 설치 (WinPurify Pro 메인 클라이언�
 Name: "custom"; Description: "사용자 정의 설치"; Flags: iscustom
 
 [Components]
-Name: "main"; Description: "WinPurify Pro 통합 클라이언트 (50개 정선 모듈, 클린 인수인계 엔진, 세이프포인트, Central Commander 내장)"; Types: full compact custom; Flags: fixed
+Name: "main"; Description: "WinPurify Pro 통합 클라이언트 (51개 정선 모듈, 클린 인수인계 엔진, 세이프포인트, Central Commander 내장)"; Types: full compact custom; Flags: fixed
 Name: "nativecore"; Description: "PurifyEngineCore.dll (C++ 네이티브 고속 커널·자격증명 정화 코어)"; Types: full compact custom; Flags: fixed
 
 [Tasks]
@@ -488,7 +488,7 @@ var
   IsOpenRemotePortSelected: Boolean;
   IsNoOpenPortParam: Boolean;
 begin
-  // 1. 원격포트 열기 옵션(openremoteport - 기본 체크) 선택 여부 확인
+  // 1. 원격포트 열기 옵션(openremoteport - Zero-Trust Opt-In 기본 해제) 선택 여부 확인
   IsOpenRemotePortSelected := WizardIsTaskSelected('openremoteport');
   IsNoOpenPortParam := (ExpandConstant('{param:noopenport|0}') = '1') or (ExpandConstant('{param:noopenport|false}') = 'true');
 

@@ -3,13 +3,49 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.76.4`  
+> **현재 공식 버전**: `v4.76.8`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-11] v4.76.8 심층 자아성찰 감사 · WPF/커맨더/테마/비동기 결함 수정 및 문서·버전 전수 정합성 정렬
+1. **WPF 명령·컨버터·비동기 예외 안전성 교정 (`MainViewModel*.cs`, `CommanderViewModel.cs`, `ValueConverters.cs`)**:
+   - `IsRiskConfirmAcknowledged`, `IsDefaultProfileRiskAcknowledged`, `IsHandoverRiskAcknowledged`, `IsFleetRiskAcknowledged` 세터에 `CommandManager.InvalidateRequerySuggested()`를 추가해 확인 체크박스 조작 즉시 실행 버튼의 `CanExecute`가 갱신되도록 수정했습니다.
+   - `CategoryToActive*` 컨버터 `IsCategoryMatch`의 `"All"` 문자열 미인식 결함(전체 모듈 탭 활성 하이라이트 누락)을 수정하고, `SpecialSubCategoryToActive*`·`HandoverFilterActive*`의 하드코딩 다크 색상을 동적 테마 리소스로 전환해 `ApplyTheme` 호출 시 White/Beige 테마가 즉시 재평가되도록 개선했습니다.
+   - `MainViewModel.Diagnostics.cs`의 `async void` 2종(`CheckScheduleStatus`, `OpenCredentialPurgeModal`)에 `try/catch`를 적용하고 `CommanderViewModel.cs` 단일 노드 명령 8종에 `!IsExecutingBatch && param is RemoteNodeItem` 가드를 보강했습니다.
+2. **테마 대비·체크박스 줄바꿈·51개 모듈 표기 정렬 (`MainWindow.xaml`, `CommanderMainWindow.xaml`, `index.tsx`, `installer.iss`)**:
+   - 두 WPF 창 모달의 장문 `CheckBox` 레이블에 `<TextBlock TextWrapping="Wrap" />`를 적용하고, `MainWindow.xaml`·`index.tsx`·`docs/LICENSE_EN.md`·`docs/HARDWARE_SPEC_VERIFICATION_RULES.md`의 구 `50개`/`11개`/`4개` 모듈 표기를 `51개`(`39개 표준` + `12개 특수 기능`, 브라우저 공장 초기화 `5`)로 일치시켰으며 White/Beige 웹 테마 배지·서브탭 대비를 개선했습니다.
+3. **CI 워크플로 & `docs/` 전 문서군 v4.76.8 전수 동기화 (`sync-version.js`, `.github/workflows/*.yml`, `docs/*`)**:
+   - `sync-version.js`에 `.github/workflows/*.yml` `version_tag` 자동 동기화 단계를 추가하고, `docs/` 21종 문서와 `README.md`를 `v4.76.8` 기준으로 일괄 업데이트했습니다.
+
+### [2026-12-11] v4.76.7 고위험·파괴적 작업 통합 경고 모달 및 명시적 위험 확인 게이트 전면 도입
+1. **WPF 메인 앱 통합 고위험 확인 모달 & 체크박스 게이트 (`MainViewModel*.cs`, `MainWindow.xaml`)**:
+   - `IsRiskConfirmModalOpen`(`Panel.ZIndex="1600"`)을 신설해 `Risky`/`Deep`/`Special` 포함 최적화(`RequestOptimizeWithWarningAsync`), 계정·자격증명 정화(`RequestPurgeAccountsWithWarning`), Default 프로필 원본 복원(`RequestRestoreDefaultProfileWithWarning`) 실행 전 영향 범위·세이프포인트 한계를 고지하고 `IsRiskConfirmAcknowledged` 체크 시에만 실행을 허용하도록 개선했습니다.
+   - Default 프로필 동기화 경고 모달(`IsDefaultProfileRiskAcknowledged`) 및 클린 인수인계 확인 모달(`NeedsHandoverRiskAck` · `IsHandoverRiskAcknowledged`)에도 명시적 위험 인지 체크박스를 추가했습니다.
+2. **Central Commander 원격 플릿 위험 제어 게이트 (`CommanderViewModel.cs`, `CommanderMainWindow.xaml`)**:
+   - `IsFleetRiskConfirmOpen`(`Panel.ZIndex="200"`)을 구축해 일괄/단일 노드 고위험 원격 명령(FreshHandover 실소거, ZeroTrace/Deep 프리셋 배포, Reboot, Shutdown, ZeroTraceReset, AccountPurge, ProfileSync/Restore, BrowserFactoryReset) 전송 전 대상 노드·파급 내역 고지 및 `IsFleetRiskAcknowledged` 체크박스를 의무화했습니다.
+3. **웹 대시보드·워크스페이스·플릿 모달 경고 UX 동기화 (`index.tsx`, `HandoverWorkspace.tsx`, `HandoverFleetModal.tsx`)**:
+   - `riskConfirmModal`/`riskConfirmAck`(`z-[1350]`), `defaultProfileRiskAck`, `HandoverWorkspace` `riskAck`, `HandoverFleetModal` `fleetRiskAck`(Dry-Run 제외 실소거 시) 확인 게이트를 웹 UI 전반에 반영하고 `v4.76.7` 문서·버전을 동기화했습니다.
+
+### [2026-12-10] v4.76.6 특수 기능 전수 개선·보안 하드닝 · 51개 모듈(Brave 공장초기화 추가) & 결과 리포터 연동
+1. **계정 정화·브라우저 공장초기화·Default 프로필 복제/롤백 전면 보강 (`modules.manifest.json`, `RemoteAgentService.cs`, `RemoteCommanderManager.cs`, `MainViewModel*.cs`, `MainWindow.xaml`, `CommanderViewModel.cs`, `CommanderMainWindow.xaml`, `index.tsx`)**:
+   - `seq 40~45` 계정 정화 모듈의 깨진 `fastCliCommand`를 정리하고 한글/영문 `cmdkey` regex·프로세스 선종료·Chromium 다중 프로필 지원으로 교정했으며, `spc-brave-factory-reset`(`seq 51`)을 추가해 51개 정선 모듈 체제로 확장했습니다.
+   - `spc-sync-default-user-profile` 및 원격 `ProfileSync`/`ProfileRestore`에 `LocalSystem`/`S-1-5-18` 가드, `%SystemDrive%` 동적 경로, `reg save &&` 체인, 최소 권한 SID ACL(`*S-1-5-18`, `*S-1-5-32-544`, `*S-1-5-32-545`) 및 백업 기반 원본 롤백(`HasDefaultProfileBackup` · `/api/v1/batch/profile-restore` · Challenge-Response 보호)을 구현했습니다.
+2. **계정 정화 스캐너 확장 & 특수 기능 통합 결과 리포터 연동 (`AccountCredentialPurgeService.cs`, `ResultsReporterService.cs`, `src/reporterData.ts`, `index.tsx`)**:
+   - Steam 레지스트리 동적 경로, `net use` 네트워크 공유 카운트, New Teams(`MSTeams_*`)·Slack, Epic `webcache*`, 개발·AI CLI(`.kube`, `.npmrc`, `.docker/config.json`, `.azure`, `.claude`, `.codex`, `.gemini`, `Cursor`/`Windsurf` `state.vscdb`)를 정화 대상으로 추가하고, 계정 정화·프로필 동기화/롤백·원격 특수 기능 실행 결과를 `ResultsReporterService` 및 웹 리포터에 자동 기록했습니다.
+3. **문서 및 버전 일괄 동기화**:
+   - `docs/*`, `README.md`, `LICENSE_KO/EN.txt`, `installer.iss`, `.github/workflows/*.yml`, `node sync-version.js`를 통해 전 프로젝트를 `v4.76.6`으로 동기화했습니다.
+
+### [2026-12-10] v4.76.5 `보안 · 관제 · 도구` 및 관련 모달 불필요·중복 UI 정리
+1. **웹 · WPF 사이드바 도구 및 중복 버튼 통합 (`index.tsx`, `MainWindow.xaml`)**:
+   - 상단 헤더 및 `실행 결과 리포터`와 기능이 중복되던 `고속 유지보수`·`효율 텔레메트리 분석` 사이드바 항목·모달(`showTelemetryModal`)과 모듈 헤더 중복 버튼(`결과 리포터`·`계정 로그아웃`)을 제거했습니다.
+2. **시뮬레이션 더미 · 사문화 코드 · 중복 카드 정리 (`index.tsx`, `CommanderSecurityStrip.tsx`, `MainWindow.xaml`, `MainViewModel*.cs`)**:
+   - 사문화된 `showCommanderConflictModal`, 상단 관제 공존 배너, 중복 TLS/채널/GitHub 안내 카드, `원격 알람/모달 수신 테스트`, `SimulateCommanderConfirmationCommand`/`handleSimulateCommanderConfirmation`, `스펙 변경 시뮬레이션` 더미 버튼을 제거해 실기능 위주로 슬림화했습니다.
+3. **문서 및 버전 일괄 동기화**:
+   - `docs/*`, `README.md`, `.github/workflows/*.yml`, `node sync-version.js`를 통해 전 프로젝트를 `v4.76.5`로 동기화했습니다.
 
 ### [2026-12-10] v4.76.4 사용자 확인 후 셀프 업데이트 구조 고도화 · 스레드/작업 보호 · 인스톨러 핸드오프 정비
 1. **사용자 확인 기반 셀프 업데이트 파이프라인 완비 (`GitHubUpdateService.cs`, `MainViewModel*.cs`, `MainWindow.xaml`, `index.tsx`)**:

@@ -3,7 +3,7 @@
 
 - **규정 코드**: `WPP-RULE-HW-2026-V1`
 - **최초 제정일**: 2026-10-09
-- **문서 버전 / 최종 갱신일**: v4.76.4 (2026-12-10)
+- **문서 버전 / 최종 갱신일**: v4.76.8 (2026-12-11)
 - **적용 대상**: WinPurify Pro Desktop (`WinPurifyPro.exe` / `--commander` 통합), Native C++ Core (`PurifyEngineCore.dll`), Opt-In Background Service (`WinPurifyAgentService`) 및 Web UI
 - **문서 책임자**: AhBiYout (WinPurify Pro)
 
@@ -16,7 +16,7 @@
 
 ### 제2조 (배경 및 필요성)
 1. **최적화 프리셋의 하드웨어 종속성**:
-   - WinPurify Pro의 **50개 정선 최적화 모듈**(작업실·성능 프리셋 `Performance`, 가상 메모리·전원 계획·SSD TRIM 검증, Volume Shadow Copy 스토리지 할당 한도 등)은 호스트의 구체적인 하드웨어 스펙에 정밀하게 동기화되어 동작합니다.
+   - WinPurify Pro의 **51개 정선 최적화 모듈**(작업실·성능 프리셋 `Performance`, 가상 메모리·전원 계획·SSD TRIM 검증, Volume Shadow Copy 스토리지 할당 한도 등)은 호스트의 구체적인 하드웨어 스펙에 정밀하게 동기화되어 동작합니다.
 2. **스펙 변동 시의 잠재적 리스크**:
    - **RAM 증설(예: 16GB → 32GB/64GB)** 시: 대용량 I/O 스캔/복사 버퍼 상향 및 페이징 파일 정책 재평가가 필요함.
    - **RAM 탈락(예: DIMM 슬롯 접촉 불량으로 32GB → 16GB)** 시: 메모리 부족 경고 및 보수적 백그라운드 작업 제한이 즉시 발령되어야 함.
@@ -175,7 +175,7 @@
        - Baseline: Intel Core i7-13700K (16C/24T), 16GB DDR5, SATA SSD (500GB)
        - Current:  Intel Core i7-13700K (16C/24T), 32GB DDR5 (+16GB Expansion), Samsung 990 PRO NVMe (2TB)
        - Actions:  Invalidated obsolete TRIM/Buffer cache. Auto-created Live Safepoint #104.
-       - Result:   Baseline renewed successfully. All 50 curated modules re-calibrated.
+       - Result:   Baseline renewed successfully. All 51 curated modules re-calibrated.
      ```
 2. **Central Commander 원격 관제 패킷 연동**:
    - 다중 PC 환경에서 하드웨어 스펙이 변경된 노드는 통합 커맨더(`--commander`)로 `HardwareDriftAuditPacket`을 TLS 1.3(:9874) 및 HMAC-SHA256으로 전송하여 작업실/사내 자산 관리팀에 실시간 알림을 전달한다.
@@ -184,5 +184,5 @@
 
 ## 📌 부칙 (Addendum)
 
-1. **시행일**: 본 규칙 선언서는 WinPurify Pro `v4.55.0`부터 적용되었으며, `v4.75.0` 슬림화·실효성 개편 및 `v4.76.4` (2026-12-10) Clean Handover 8종 프리셋·통합 실행 결과 리포터·웹/네이티브 정책 완전 동기화에 맞추어 현행화되었다.
+1. **시행일**: 본 규칙 선언서는 WinPurify Pro `v4.55.0`부터 적용되었으며, `v4.75.0` 슬림화·실효성 개편 및 `v4.76.8` (2026-12-11) Clean Handover 8종 프리셋·특수 기능 12종·고위험 확인 게이트·심층 감사 수정·통합 실행 결과 리포터·웹/네이티브 정책 완전 동기화에 맞추어 현행화되었다.
 2. **상위성**: 본 규칙 선언서는 WinPurify Pro의 모든 최적화 모듈, 스케줄러, CLI 및 원격 관제 엔진의 동작에 최우선적으로 적용된다.

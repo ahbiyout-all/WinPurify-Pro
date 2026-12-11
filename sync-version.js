@@ -277,6 +277,26 @@ function syncVersion() {
     }
   }
 
+  // 10. Sync GitHub Actions workflow_dispatch default version tags
+  const workflowFiles = [
+    path.resolve(__dirname, '.github', 'workflows', 'build-and-release.yml'),
+    path.resolve(__dirname, '.github', 'workflows', 'release.yml')
+  ];
+  for (const wfPath of workflowFiles) {
+    if (fs.existsSync(wfPath)) {
+      try {
+        let wfContent = fs.readFileSync(wfPath, 'utf8');
+        wfContent = wfContent
+          .replace(/\(e\.g\. v\d+\.\d+(\.\d+)?\)/g, `(e.g. v${semverStr})`)
+          .replace(/default: 'v\d+\.\d+(\.\d+)?'/g, `default: 'v${semverStr}'`);
+        fs.writeFileSync(wfPath, wfContent, 'utf8');
+        console.log(`[Version Sync] Updated ${path.basename(wfPath)} -> v${semverStr}`);
+      } catch(e) {
+        console.error(`[Version Sync Error] Failed updating ${path.basename(wfPath)}:`, e.message);
+      }
+    }
+  }
+
   return semverStr;
 }
 
