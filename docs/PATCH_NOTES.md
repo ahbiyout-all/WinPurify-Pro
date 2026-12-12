@@ -2,6 +2,31 @@
 
 ---
 
+## 📌 [v4.77.0] - 2026-12-12 (🚀 새 사용자 환경 초기화 기능 대폭 강화 · 사전 준비도 5대 진단 · 타 세션 자동 로그오프 · 금고/VPN/OS 흔적 확장 · 청정도 점수 · 마법사 고도화)
+
+### 🔍 1. 심층 흔적 & 다중 세션 잠금 탐지 확장 (`Services/FreshHandoverService.cs`, `src/handoverData.ts`)
+- **다중 사용자 연결 끊김(Fast User Switching) Windows 세션 감지**:
+  - `EnumerateForeignWindowsSessions()`(`query.exe session` / `quser.exe` + `HKU\{SID}` 하이브 로드 검사)를 추가하여 백그라운드에 로그인 상태로 대기 중인 이전 사용자 프로필의 `ActiveWindowsSessionId`, `IsDisconnectedSessionLoaded`, `SessionStateLabel`을 자동 식별하고 WPF·웹 프로필 카드에 배지로 표시합니다.
+- **New Outlook · WebView2 · 비밀번호 금고 · VPN · OS 개인정보 흔적 스캔 2종 신설**:
+  - `app-microsoft-office` 범위에 New Outlook(`Local\Microsoft\Olk`), `EdgeWebView`, `Microsoft\Vault`, `WebCache`, `INetCookies` 및 `olk` 프로세스를 확장했습니다.
+  - **`app-vaults-vpn`**(Bitwarden, 1Password, KeePass/KeePassXC, OpenVPN, WireGuard, Cloudflare WARP) 및 **`os-privacy-traces`**(`thumbcache_*.db`, `iconcache_*.db`, `PSReadLine\ConsoleHost_history.txt`, `CrashDumps`, `ScreenSketch\TempState`, `WER`) 아티팩트를 신설하고 8종 상황별 프리셋 및 `ShouldArtifactBeSelectedForPreset` 정책에 연동했습니다.
+
+### 🛡️ 2. 사전 준비도 진단 · 타 세션 자동 로그오프 · 선택적 VSS 복원지점 & 환경 청정도 점수 (`HandoverModels.cs`, `FreshHandoverService.cs`, `HandoverPolicyService.cs`)
+- **사전 준비도 5대 진단 (`EvaluateHandoverReadinessAsync` · `HandoverReadinessReport`)**:
+  - 스캔 및 프리셋 전환 시 ① 관리자 권한(UAC) ② 전환 대기 타 세션(Fast User Switching) ③ 실행 중 잠금 프로세스 ④ `Default` 템플릿 백업 보유 여부 ⑤ 원격 에이전트 활성 상태를 실시간 평가해 WPF(`HasHandoverReadiness`)와 웹(`computeHandoverReadiness`) 상단 스트립에 표시합니다.
+- **연결 끊김 타 사용자 세션 선종료(`LogoffDisconnectedSessions`, 기본 `true`) & 선택적 VSS 복원 지점(`CreateSystemRestorePoint`)**:
+  - 프로필 삭제(`DeleteProfileW`) 전 다른 사용자의 연결 끊김 세션을 `logoff.exe <SessionId>`로 먼저 안전 로그오프해 `NTUSER.DAT` 하이브 잠금 실패를 예방하며(CLI `--logoff-disconnected` / `--no-logoff-disconnected`), 필요 시 실행 직전 네이티브 VSS 시스템 복원 지점을 추가 생성(`--restore-point` / `--no-restore-point`)할 수 있습니다.
+- **환경 청정도 점수(`CleanlinessScore`, 0~100점) 산출 및 인증서·리포터·원격 응답 통합**:
+  - 초기화 완료 후 잔여 프로필·세션·예약 항목 기준으로 `CleanlinessScore`를 산출해 검증 배너, SHA-256 Digest, HTML/JSON 검증 인증서, `ResultsReporterService` 및 원격 `RemoteAgentService` 응답(`CleanlinessScore`)에 기록합니다.
+
+### 🧑‍💻 3. 새 사용자 계정 마법사 & 플릿 원격 배포 UX 고도화 (`MainWindow.xaml`, `MainViewModel.Handover.cs`, `HandoverWorkspace.tsx`, `HandoverAccountWizardModal.tsx`, `HandoverFleetModal.tsx`)
+- **빠른 역할 템플릿 4종 & 암호 확인 검증**:
+  - WPF(`ApplyAccountWizardPresetCommand`) 및 웹(`applyQuickRolePreset`) Step 1에 `신입사원(NewStaff)`, `일반 표준(User)`, `고객 인도(Customer)`, `사내 IT관리(ITAdmin)` 빠른 역할 템플릿과 `C:\Users\Default` 상속 안내를 추가했으며, 웹 마법사 Step 2에 비밀번호 재입력 일치 검증(`confirmPassword`)을 보강했습니다.
+- **검증 배너 즉시 전환 동선 & 원격/웹 동기화**:
+  - 초기화 완료 배너에서 `청정도 {N}점` 뱃지와 `🆕 새 계정·전환` 바로가기 버튼을 제공해 계정 생성 및 로그아웃 전환으로 즉시 이어지며, `HandoverFleetModal.tsx`·`RemoteAgentService.cs`·`RemoteCommanderModels.cs`에 신규 실행 옵션 2종과 51개 모듈 메타데이터 정합성을 반영했습니다.
+
+---
+
 ## 📌 [v4.76.8] - 2026-12-11 (🔍 심층 자아성찰 감사 · WPF/커맨더/테마/비동기 결함 수정 및 문서·버전 전수 정합성 정렬)
 
 ### 🛠️ 1. WPF 명령·컨버터·비동기 예외 안전성 결함 수정 (`MainViewModel*.cs`, `CommanderViewModel.cs`, `Converters/ValueConverters.cs`)

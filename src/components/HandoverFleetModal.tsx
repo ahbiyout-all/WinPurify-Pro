@@ -56,6 +56,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
   const [includeWlanReset, setIncludeWlanReset] = useState(false);
   const [runQuickMaintenance, setRunQuickMaintenance] = useState(false);
   const [skipAutostartWipe, setSkipAutostartWipe] = useState(false);
+  const [logoffDisconnectedSessions, setLogoffDisconnectedSessions] = useState(true);
+  const [createSystemRestorePoint, setCreateSystemRestorePoint] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<FleetHandoverNodeResult[]>([]);
   const [fleetRiskAck, setFleetRiskAck] = useState(false);
@@ -71,6 +73,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
         setIncludeWlanReset(initialLanSafeDefault ? false : norm.includeWlanReset);
         setRunQuickMaintenance(norm.runQuickMaintenance);
         setSkipAutostartWipe(norm.skipAutostartWipe);
+        setLogoffDisconnectedSessions(norm.logoffDisconnectedSessions);
+        setCreateSystemRestorePoint(norm.createSystemRestorePoint);
         return;
       }
     }
@@ -81,6 +85,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     setIncludeWlanReset(initialLanSafeDefault ? false : opts.includeWlanReset);
     setRunQuickMaintenance(opts.runQuickMaintenance);
     setSkipAutostartWipe(opts.skipAutostartWipe);
+    setLogoffDisconnectedSessions(opts.logoffDisconnectedSessions);
+    setCreateSystemRestorePoint(opts.createSystemRestorePoint);
   };
 
   const handleResetDefaults = () => {
@@ -211,8 +217,8 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
         reclaimedText: dryRunOnly ? '2.4 GB 예상' : '2.4 GB',
         executionTimeMs: 410 + Math.floor(Math.random() * 240),
         message: dryRunOnly
-          ? `드라이런 점검 완료 (${resolvedPolicyLabel}, WLAN=${includeWlanReset ? '소거' : '보존'}, Temp=${runQuickMaintenance ? '정리' : '생략'})`
-          : `TLS:${tlsPort} 시뮬레이션 검증 완료 (${resolvedPolicyLabel}, Temp=${runQuickMaintenance ? '정리' : '생략'}${skipAutostartWipe ? ', Startup보존' : ''})`,
+          ? `드라이런 점검 완료 (${resolvedPolicyLabel}, WLAN=${includeWlanReset ? '소거' : '보존'}, Temp=${runQuickMaintenance ? '정리' : '생략'}, 타세션=${logoffDisconnectedSessions ? '로그오프' : '유지'})`
+          : `TLS:${tlsPort} 시뮬레이션 검증 완료 (${resolvedPolicyLabel}, Temp=${runQuickMaintenance ? '정리' : '생략'}${logoffDisconnectedSessions ? ', 타세션로그오프' : ''}${createSystemRestorePoint ? ', VSS복원지점' : ''}${skipAutostartWipe ? ', Startup보존' : ''})`,
         verificationDigest: digestHex,
         mode: dryRunOnly ? 'DryRun' : 'Execute'
       });
@@ -367,6 +373,26 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
                     className="w-3.5 h-3.5 rounded accent-emerald-600"
                   />
                   <span>Startup 자동실행 보존</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={logoffDisconnectedSessions}
+                    disabled={isRunning}
+                    onChange={e => setLogoffDisconnectedSessions(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded accent-amber-500"
+                  />
+                  <span>타 사용자 연결끊김 세션 자동 로그오프</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={createSystemRestorePoint}
+                    disabled={isRunning}
+                    onChange={e => setCreateSystemRestorePoint(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded accent-violet-500"
+                  />
+                  <span>원격 VSS 복원지점 생성</span>
                 </label>
               </div>
             </div>

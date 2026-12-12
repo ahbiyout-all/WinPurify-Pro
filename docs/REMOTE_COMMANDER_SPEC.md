@@ -1,6 +1,6 @@
-# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.76.8`)
+# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.77.0`)
 
-**Version**: `v4.76.8`  
+**Version**: `v4.77.0`  
 **Target Platform**: Windows 10 / 11 (x64) — Unified Desktop Controller (`WinPurifyPro.exe --commander`)  
 **Classification**: Small Workshop & Multi-PC LAN Handover Architecture (Opt-In Zero-Trust TLS 1.3)
 
@@ -64,7 +64,7 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 소규모 �
 ### 4.2 일괄 제어 명령 (`POST /api/v1/batch/*`)
 - **`/api/v1/batch/fresh-handover`** (`FreshHandover`, Challenge 필수):
   - **8종 상황별 기본 프리셋**: `PreviousUsersAndSessions`, `SessionsOnly`, `FullMachineReset`, `CorporateTransfer`, `SharedClassroomReset`, `RepairShopOutbound`, `DevCredentialFocus`, `ResaleFactoryClean` 전체(원격접속 도구·AI/CLI 토큰·점프리스트 분리 타기팅 포함)를 `presetName`/`preset`로 지원하며, 사용자 정의 프리셋 배포 시 `customPresetName`, `customTargetDomains`, `customTargetArtifactIds`(지정 시 해당 ID만 정밀 선택), `removePreviousProfiles`를 함께 전달할 수 있습니다. (단일 노드/일괄 배포 모두 `ExecuteFreshHandoverForNodesAsync` 공용 경로 사용)
-  - **안전·후처리 실행 옵션 오버라이드**: `terminateProcessesBeforePurge`, `createSafepoint`, `schedulePendingReboot`, `includeWlanReset`(미지정 시 프리셋 기본값 승계), `restartExplorerAfterReset`, `runQuickMaintenance`, `skipAutostartWipe`, `dryRunOnly`를 통해 원격 드라이런 점검 또는 실소거를 제어하고 `PendingReboot`/`RemainingProfiles`/`RemainingSessions`/`DryRunPlanned`/`Digest`/`Verified` 상세를 반환합니다. 완료된 일괄 실행 내역은 `ResultsReporter`(`FleetHandover` 유형) 이력에 자동 기록되어 HTML/CSV/JSON/Markdown 다중 감사 리포트로 통합 내보내기할 수 있습니다 (`CommanderMainWindow.xaml` 정책 선택 드롭다운 및 `HandoverFleetModal.tsx` 프리셋 연동 + CSV/HTML 일괄 감사 리포트 지원).
+  - **안전·후처리 실행 옵션 오버라이드**: `terminateProcessesBeforePurge`, `createSafepoint`, `schedulePendingReboot`, `includeWlanReset`(미지정 시 프리셋 기본값 승계), `restartExplorerAfterReset`, `runQuickMaintenance`, `skipAutostartWipe`, `logoffDisconnectedSessions`, `createSystemRestorePoint`, `dryRunOnly`를 통해 원격 드라이런 점검 또는 실소거를 제어하고 `CleanlinessScore`/`PendingReboot`/`RemainingProfiles`/`RemainingSessions`/`DryRunPlanned`/`Digest`/`Verified` 상세를 반환합니다. 완료된 일괄 실행 내역은 `ResultsReporter`(`FleetHandover` 유형) 이력에 자동 기록되어 HTML/CSV/JSON/Markdown 다중 감사 리포트로 통합 내보내기할 수 있습니다 (`CommanderMainWindow.xaml` 정책 선택 드롭다운 및 `HandoverFleetModal.tsx` 프리셋 연동 + CSV/HTML 일괄 감사 리포트 지원).
 - **`/api/v1/batch/account-purge`** (`AccountPurge`, Challenge 필수): 15종 계정 및 세션 타깃 정화
 - **`/api/v1/batch/zero-trace-reset`** (`ZeroTraceReset`, Challenge 필수): `ArgumentList` 기반 직접 실행으로 휴지통/DNS/Temp/고속 유지보수 및 클립보드·히스토리 초기화
 - **`/api/v1/batch/quick-maintenance`** (`QuickMaintenance`): C++ Native / Win32 엔진 기반 고속 유지보수(휴지통 비우기·DNS 캐시 플러시·임시 파일 정리)

@@ -3,13 +3,22 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.76.8`  
+> **현재 공식 버전**: `v4.77.0`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-12] v4.77.0 새 사용자 환경 초기화 기능 강화 (사전 준비도 5대 진단 · 타 세션 자동 로그오프 · 금고/VPN/OS 흔적 확장 · 청정도 점수 · 마법사 고도화)
+1. **심층 세션/흔적 스캐너 확장 & 사전 준비도 진단 (`FreshHandoverService.cs`, `HandoverModels.cs`, `src/handoverData.ts`)**:
+   - `EnumerateForeignWindowsSessions()` 기반 Fast User Switching 타 세션 잠금 탐지(`SessionStateLabel`), New Outlook(`Olk`)/WebView2, 비밀번호 금고·VPN(`app-vaults-vpn`) 및 썸네일·`PSReadLine` 명령 이력·크래시 덤프(`os-privacy-traces`) 탐지를 추가했습니다.
+   - `EvaluateHandoverReadinessAsync` 5대 사전 준비도 진단(UAC 권한·타 세션 점유·잠금 프로세스·Default 백업·원격 에이전트 상태)을 구축하고 `HandoverExecutionOptions`에 `LogoffDisconnectedSessions`·`CreateSystemRestorePoint` 옵션을 신설했습니다.
+2. **사전 세션 로그오프 · VSS 복원지점 · 청정도 점수 · 마법사 고도화 (`MainViewModel.Handover.cs`, `MainWindow.xaml`, `RemoteAgentService.cs`, `HandoverWorkspace.tsx`, `HandoverAccountWizardModal.tsx`, `HandoverFleetModal.tsx`)**:
+   - `DeleteProfileW` 직전 연결 끊김 타 세션 자동 `logoff.exe` 해제, 선택적 네이티브 VSS 복원지점 생성, 0~100점 `CleanlinessScore` 산출/인증서/원격 응답 통합, 빠른 역할 템플릿 4종 및 암호 재확인 검증을 WPF·CLI·원격 에이전트·웹 프리뷰 전반에 반영했습니다.
+3. **CI/문서/버전 전수 동기화 (`docs/*`, `README.md`, `node sync-version.js`)**:
+   - `PATCH_NOTES.md`, `WorkLog.md`, `CLI_AUTOMATION_GUIDE.md`, `WPF_MVVM_ARCHITECTURE_GUIDE.md`, `REMOTE_COMMANDER_SPEC.md` 등 문서군 및 전 프로젝트 바이너리/워크플로 버전을 `v4.77.0`으로 동기화했습니다.
 
 ### [2026-12-11] v4.76.8 심층 자아성찰 감사 · WPF/커맨더/테마/비동기 결함 수정 및 문서·버전 전수 정합성 정렬
 1. **WPF 명령·컨버터·비동기 예외 안전성 교정 (`MainViewModel*.cs`, `CommanderViewModel.cs`, `ValueConverters.cs`)**:

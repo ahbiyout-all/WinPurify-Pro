@@ -265,7 +265,8 @@ namespace WinPurifyPro.Services
                 string currentUsername = Environment.UserName;
                 var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-                logger?.Invoke("[Handover Scan] Windows 사용자 프로필 및 SID 레지스트리 열거 시작...");
+                logger?.Invoke("[Handover Scan] Windows 사용자 프로필, SID 레지스트리 및 활성·전환 대기 세션 열거 시작...");
+                var foreignSessions = EnumerateForeignWindowsSessions();
 
                 try
                 {
@@ -292,6 +293,33 @@ namespace WinPurifyPro.Services
 
                                 bool isSysProtected = isProtectedSid || ProtectedSystemFolderNames.Contains(folderName) || IsPathProtected(expandedPath);
                                 string resolvedUsername = TryResolveAccountNameFromSid(sid) ?? folderName;
+                                string shortUser = resolvedUsername.Contains('\\') ? resolvedUsername.Split('\\').Last() : resolvedUsername;
+
+                                bool isHiveLoaded = false;
+                                try
+                                {
+                                    using var loadedKey = Registry.Users.OpenSubKey(sid, writable: false);
+                                    isHiveLoaded = loadedKey != null;
+                                }
+                                catch { }
+
+                                int? sessionId = null;
+                                string sessionStateLabel = string.Empty;
+                                if (!isCurrent && !isSysProtected)
+                                {
+                                    if (foreignSessions.TryGetValue(shortUser, out var sessInfo) ||
+                                        foreignSessions.TryGetValue(folderName, out sessInfo))
+                                    {
+                                        sessionId = sessInfo.SessionId;
+                                        sessionStateLabel = $"세션 ID:{sessInfo.SessionId} ({sessInfo.State})";
+                                    }
+                                    else if (isHiveLoaded)
+                                    {
+                                        sessionStateLabel = "HKU 하이브 마운트됨";
+                                    }
+                                }
+
+                                bool isForeignLoaded = !isCurrent && !isSysProtected && (sessionId.HasValue || isHiveLoaded);
 
                                 DateTime? lastLoadTime = ReadProfileLoadTime(subKey);
                                 long sizeBytes = Directory.Exists(expandedPath) && !isProtectedSid
@@ -302,6 +330,14 @@ namespace WinPurifyPro.Services
                                 bool hasNtUser = Directory.Exists(expandedPath) && File.Exists(Path.Combine(expandedPath, "NTUSER.DAT"));
 
                                 seenPaths.Add(expandedPath);
+
+                                string statusText = isCurrent
+                                    ? "현재 세션 (보호됨)"
+                                    : isSysProtected
+                                        ? "시스템 보호"
+                                        : isForeignLoaded
+                                            ? $"이전 사용자 ({sessionStateLabel} · 해제 후 제거 권장)"
+                                            : "이전 사용자 감지됨";
 
                                 results.Add(new DetectedUserProfile
                                 {
@@ -315,12 +351,15 @@ namespace WinPurifyPro.Services
                                     IsOrphanedDirectory = false,
                                     HasNtUserDat = hasNtUser,
                                     AppDataSubdirCount = appDataCount,
+                                    ActiveWindowsSessionId = sessionId,
+                                    IsDisconnectedSessionLoaded = isForeignLoaded,
+                                    SessionStateLabel = sessionStateLabel,
                                     ProtectionReason = isCurrent
                                         ? "현재 로그인된 실행 계정 (OS 보호됨)"
                                         : (isSysProtected ? "Windows 시스템 필수 프로필 (보호됨)" : string.Empty),
                                     EstimatedBytes = sizeBytes,
                                     IsSelected = false,
-                                    StatusText = isCurrent ? "현재 세션 (보호됨)" : (isSysProtected ? "시스템 보호" : "이전 사용자 감지됨")
+                                    StatusText = statusText
                                 });
                             }
                             catch { }
@@ -486,19 +525,24 @@ namespace WinPurifyPro.Services
                 // 2. OS / 오피스 / 메신저 / 클라우드 / 크리에이티브 / 개발자 앱 데이터 및 로그인 세션
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "app-microsoft-office",
-                    title: "Microsoft 계정 · WAM TokenBroker · Office/Teams 인증",
+                    title: "Microsoft 계정 · WAM TokenBroker · New Outlook · WebView2 인증",
                     category: HandoverDomainCategory.AppSession,
                     categoryLabel: "OS & 오피스",
-                    description: "IdentityCache, OneAuth, TokenBroker 및 Office/MicrosoftAccount 자격 증명을 일괄 제거합니다.",
-                    processNames: new[] { "Teams", "ms-teams", "ONENOTE", "OUTLOOK", "WINWORD", "EXCEL" },
+                    description: "IdentityCache, OneAuth, TokenBroker, New Outlook(Olk), EdgeWebView, Windows Web Vault 및 Office/MicrosoftAccount 자격 증명을 일괄 제거합니다.",
+                    processNames: new[] { "Teams", "ms-teams", "ONENOTE", "OUTLOOK", "olk", "WINWORD", "EXCEL", "msedgewebview2" },
                     userRoots: scanProfileRoots,
                     relativePaths: new[]
                     {
                         Path.Combine("AppData", "Local", "Microsoft", "IdentityCache"),
                         Path.Combine("AppData", "Local", "Microsoft", "OneAuth"),
-                        Path.Combine("AppData", "Local", "Microsoft", "TokenBroker")
+                        Path.Combine("AppData", "Local", "Microsoft", "TokenBroker"),
+                        Path.Combine("AppData", "Local", "Microsoft", "Olk"),
+                        Path.Combine("AppData", "Local", "Microsoft", "EdgeWebView"),
+                        Path.Combine("AppData", "Local", "Microsoft", "Vault"),
+                        Path.Combine("AppData", "Local", "Microsoft", "Windows", "WebCache"),
+                        Path.Combine("AppData", "Local", "Microsoft", "Windows", "INetCookies")
                     },
-                    credKeywords: new[] { "microsoft", "windowslive", "sso_pop_", "office", "onedrive", "teams" },
+                    credKeywords: new[] { "microsoft", "windowslive", "sso_pop_", "office", "onedrive", "teams", "outlook" },
                     credNames: credNames,
                     regDeleteCommands: new[] { @"reg delete ""HKCU\Software\Microsoft\Office\16.0\Common\Identity"" /f" }
                 ));
@@ -633,6 +677,29 @@ namespace WinPurifyPro.Services
                 // 2-1. 원격 접속 도구 세션 & 키 (PuTTY, WinSCP, AnyDesk, TeamViewer, RustDesk, Tailscale, mRemoteNG)
                 artifacts.Add(await ScanRemoteAccessToolsAsync(scanProfileRoots, credNames));
 
+                // 2-2. 비밀번호 금고 · VPN 클라이언트 · 보안 토큰 (Bitwarden, 1Password, KeePass, OpenVPN, WireGuard, WARP)
+                artifacts.Add(await ScanSimpleAppPathsAsync(
+                    id: "app-vaults-vpn",
+                    title: "비밀번호 금고 · VPN 클라이언트 (Bitwarden · 1Password · KeePass · OpenVPN · WireGuard · WARP)",
+                    category: HandoverDomainCategory.AppSession,
+                    categoryLabel: "보안 금고 & VPN",
+                    description: "비밀번호 관리자 로컬 금고 캐시와 사내·개인 VPN 설정 파일(OpenVPN, WireGuard, Cloudflare WARP)을 초기화합니다.",
+                    processNames: new[] { "Bitwarden", "1Password", "KeePassXC", "KeePass", "openvpn-gui", "wireguard", "Cloudflare WARP" },
+                    userRoots: scanProfileRoots,
+                    relativePaths: new[]
+                    {
+                        Path.Combine("AppData", "Roaming", "Bitwarden"),
+                        Path.Combine("AppData", "Local", "1Password"),
+                        Path.Combine("AppData", "Roaming", "KeePass"),
+                        Path.Combine("AppData", "Roaming", "KeePassXC"),
+                        Path.Combine("OpenVPN", "config"),
+                        Path.Combine("AppData", "Local", "WireGuard"),
+                        Path.Combine("AppData", "Local", "Cloudflare")
+                    },
+                    credKeywords: new[] { "bitwarden", "1password", "keepass", "openvpn", "wireguard", "nordvpn", "protonvpn", "cloudflare" },
+                    credNames: credNames
+                ));
+
                 // 3. Windows OS 자격 증명, RDP/SMB 공유 (점프리스트 분리됨)
                 artifacts.Add(await ScanSystemCredentialAndHistoryAsync(scanProfileRoots, credNames));
 
@@ -644,6 +711,9 @@ namespace WinPurifyPro.Services
 
                 // 3-1. OS 환경 · 작업표시줄 · 시작메뉴 레이아웃 · 자동실행 · 활동기록 · 알림 초기화
                 artifacts.Add(await ScanOsEnvironmentAndAutostartAsync(scanProfileRoots));
+
+                // 3-1b. Windows 썸네일 캐시 · PowerShell 명령 기록(PSReadLine) · 캡처 임시파일 · 크래시 덤프
+                artifacts.Add(await ScanOsPrivacyAndThumbnailTracesAsync(scanProfileRoots));
 
                 // 3-2. 바탕화면·시작메뉴·작업표시줄 고립 바로가기 및 브라우저 PWA 웹앱 아이콘 (.lnk / .url)
                 artifacts.Add(await ScanLeftoverShortcutsAsync(scanProfileRoots));
@@ -1582,6 +1652,87 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             };
         }
 
+        private static async Task<DetectedSessionArtifact> ScanOsPrivacyAndThumbnailTracesAsync(List<string> userRoots)
+        {
+            var matchedPaths = new List<string>();
+            long totalBytes = 0;
+
+            foreach (var root in userRoots)
+            {
+                string explorerDir = Path.Combine(root, "AppData", "Local", "Microsoft", "Windows", "Explorer");
+                if (Directory.Exists(explorerDir) && !IsReparsePointPath(explorerDir))
+                {
+                    try
+                    {
+                        foreach (var f in Directory.GetFiles(explorerDir))
+                        {
+                            string fn = Path.GetFileName(f);
+                            if ((fn.StartsWith("thumbcache_", StringComparison.OrdinalIgnoreCase) ||
+                                 fn.StartsWith("iconcache_", StringComparison.OrdinalIgnoreCase)) &&
+                                !IsPathProtected(f) && !IsReparsePointPath(f))
+                            {
+                                matchedPaths.Add(f);
+                                try { totalBytes += new FileInfo(f).Length; } catch { }
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                string[] targetPaths =
+                {
+                    Path.Combine(root, "AppData", "Roaming", "Microsoft", "Windows", "PowerShell", "PSReadLine", "ConsoleHost_history.txt"),
+                    Path.Combine(root, "AppData", "Local", "CrashDumps"),
+                    Path.Combine(root, "AppData", "Local", "Packages", "Microsoft.ScreenSketch_8wekyb3d8bbwe", "TempState"),
+                    Path.Combine(root, "AppData", "Local", "Microsoft", "Windows", "WER", "ReportArchive"),
+                    Path.Combine(root, "AppData", "Local", "Microsoft", "Windows", "WER", "ReportQueue")
+                };
+
+                foreach (var target in targetPaths)
+                {
+                    if (IsPathProtected(target) || IsReparsePointPath(target)) continue;
+                    if (File.Exists(target))
+                    {
+                        matchedPaths.Add(target);
+                        try { totalBytes += new FileInfo(target).Length; } catch { }
+                    }
+                    else if (Directory.Exists(target))
+                    {
+                        try
+                        {
+                            if (Directory.EnumerateFileSystemEntries(target).Any())
+                            {
+                                matchedPaths.Add(target);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(target);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            matchedPaths = matchedPaths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            return new DetectedSessionArtifact
+            {
+                ArtifactId = "os-privacy-traces",
+                Title = "Windows 썸네일 캐시 · PowerShell 명령 기록 · 캡처 임시파일 · 오류 보고서",
+                DomainCategory = HandoverDomainCategory.OsEnvironment,
+                CategoryLabel = "썸네일 & CLI 기록",
+                UserScope = $"전체 사용자 ({userRoots.Count}개 계정)",
+                TargetPathsSummary = @"Explorer\thumbcache_*.db, PSReadLine\ConsoleHost_history.txt, CrashDumps, WER",
+                Description = "이전 사용자의 이미지·문서 썸네일(thumbcache), PowerShell 실행 명령·토큰 이력(PSReadLine), 화면 캡처 임시파일 및 오류 보고서를 완전 소거합니다.",
+                AssociatedProcessNames = new[] { "pwsh", "powershell", "ScreenSketch" },
+                MatchedPaths = matchedPaths,
+                DetectedCount = matchedPaths.Count,
+                EstimatedBytes = totalBytes,
+                IsSelected = false,
+                StatusText = matchedPaths.Count > 0
+                    ? $"썸네일·CLI·덤프 흔적 {matchedPaths.Count}건 감지"
+                    : "잔여 썸네일·PowerShell 이력 없음"
+            };
+        }
+
         private static async Task<DetectedSessionArtifact> ScanPersonalFoldersAsync(string currentUserProfile)
         {
             var matchedPaths = new List<string>();
@@ -1645,7 +1796,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 Mode = HandoverPresetMode.PreviousUsersAndSessions,
                 Title = "이전 사용자 + 모든 로그인 (권장)",
                 ShortLabel = "이전 사용자+세션",
-                Summary = "이전 사용자 프로필 + 모든 브라우저·앱·원격툴·자격증명·OS 환경 초기화 (현재 개인폴더·원격 에이전트 보존)",
+                Summary = "이전 사용자 프로필 + 모든 브라우저·앱·금고/VPN·자격증명·OS·썸네일/CLI 이력 초기화 (현재 개인폴더·원격 에이전트 보존)",
                 RemovePreviousProfiles = true,
                 DefaultOptions = new HandoverExecutionOptions
                 {
@@ -1656,7 +1807,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RestartExplorer = true,
                     TeardownRemoteAgent = false,
                     RunQuickMaintenance = false,
-                    SkipAutostartWipe = false
+                    SkipAutostartWipe = false,
+                    LogoffDisconnectedSessions = true,
+                    CreateSystemRestorePoint = false
                 }
             },
             HandoverPresetMode.SessionsOnly => new HandoverPresetDescriptor
@@ -1664,7 +1817,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 Mode = HandoverPresetMode.SessionsOnly,
                 Title = "로그인·자격증명만 로그아웃",
                 ShortLabel = "세션만 소거",
-                Summary = "Windows 계정은 그대로 유지하고 브라우저·앱 로그인·원격툴·자격증명·OS 흔적만 일괄 소거",
+                Summary = "Windows 계정은 그대로 유지하고 브라우저·앱 로그인·금고/VPN·원격툴·자격증명·OS 흔적만 일괄 소거",
                 RemovePreviousProfiles = false,
                 DefaultOptions = new HandoverExecutionOptions
                 {
@@ -1675,7 +1828,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RestartExplorer = true,
                     TeardownRemoteAgent = false,
                     RunQuickMaintenance = false,
-                    SkipAutostartWipe = false
+                    SkipAutostartWipe = false,
+                    LogoffDisconnectedSessions = false,
+                    CreateSystemRestorePoint = false
                 }
             },
             HandoverPresetMode.FullMachineReset => new HandoverPresetDescriptor
@@ -1683,7 +1838,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 Mode = HandoverPresetMode.FullMachineReset,
                 Title = "현재 계정 개인폴더 포함 전체",
                 ShortLabel = "개인폴더 포함 전체",
-                Summary = "사내 재배포용: 이전 사용자 + 모든 세션 + 현재 계정 개인 폴더 초기화 (원격 관리·세이프포인트 보존)",
+                Summary = "사내 재배포용: 이전 사용자 + 모든 세션 + 현재 계정 개인 폴더 초기화 (원격 관리·세이프포인트·VSS 복원지점 권장)",
                 RemovePreviousProfiles = true,
                 DefaultOptions = new HandoverExecutionOptions
                 {
@@ -1694,7 +1849,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RestartExplorer = true,
                     TeardownRemoteAgent = false,
                     RunQuickMaintenance = false,
-                    SkipAutostartWipe = false
+                    SkipAutostartWipe = false,
+                    LogoffDisconnectedSessions = true,
+                    CreateSystemRestorePoint = true
                 }
             },
             HandoverPresetMode.CorporateTransfer => new HandoverPresetDescriptor
@@ -1702,7 +1859,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 Mode = HandoverPresetMode.CorporateTransfer,
                 Title = "퇴사자·부서이동 사내 PC 인수인계",
                 ShortLabel = "퇴사·부서이동",
-                Summary = "전임자 계정·Office/WAM·메신저·개발·원격툴·개인 RDP/자격증명 소거 (사내 Wi-Fi · 원격 관제 · 공용 개인폴더 보존)",
+                Summary = "전임자 계정·Office/WAM·메신저·개발·금고/VPN·원격툴·개인 RDP/자격증명 소거 (사내 Wi-Fi · 원격 관제 · 공용 개인폴더 보존)",
                 RemovePreviousProfiles = true,
                 DefaultOptions = new HandoverExecutionOptions
                 {
@@ -1713,7 +1870,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RestartExplorer = true,
                     TeardownRemoteAgent = false,
                     RunQuickMaintenance = false,
-                    SkipAutostartWipe = false
+                    SkipAutostartWipe = false,
+                    LogoffDisconnectedSessions = true,
+                    CreateSystemRestorePoint = false
                 }
             },
             HandoverPresetMode.SharedClassroomReset => new HandoverPresetDescriptor
@@ -1721,7 +1880,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 Mode = HandoverPresetMode.SharedClassroomReset,
                 Title = "공용·교육장·키오스크 일회성 세션 리셋",
                 ShortLabel = "공용·교육장 리셋",
-                Summary = "계정·Wi-Fi·자격증명 금고·Startup 앱·원격 관제는 보존하고 브라우저·메신저·점프리스트·활동기록·Temp/휴지통만 고속 리셋",
+                Summary = "계정·Wi-Fi·자격증명 금고·Startup 앱·원격 관제는 보존하고 브라우저·메신저·점프리스트·활동기록·썸네일·Temp/휴지통만 고속 리셋",
                 RemovePreviousProfiles = false,
                 DefaultOptions = new HandoverExecutionOptions
                 {
@@ -1732,7 +1891,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RestartExplorer = true,
                     TeardownRemoteAgent = false,
                     RunQuickMaintenance = true,
-                    SkipAutostartWipe = true
+                    SkipAutostartWipe = true,
+                    LogoffDisconnectedSessions = false,
+                    CreateSystemRestorePoint = false
                 }
             },
             HandoverPresetMode.RepairShopOutbound => new HandoverPresetDescriptor
@@ -1751,7 +1912,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RestartExplorer = true,
                     TeardownRemoteAgent = true,
                     RunQuickMaintenance = true,
-                    SkipAutostartWipe = false
+                    SkipAutostartWipe = false,
+                    LogoffDisconnectedSessions = true,
+                    CreateSystemRestorePoint = false
                 }
             },
             HandoverPresetMode.DevCredentialFocus => new HandoverPresetDescriptor
@@ -1759,7 +1922,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 Mode = HandoverPresetMode.DevCredentialFocus,
                 Title = "개발자·AI·원격접속 자격증명 집중 소거",
                 ShortLabel = "개발·AI·원격 자격증명",
-                Summary = "계정·OS UI·메신저·바로가기·개인폴더는 유지하고 Git/SSH/AWS/kube/npm·AI·PuTTY/WinSCP/AnyDesk·RDP·Wi-Fi·브라우저 토큰만 소거",
+                Summary = "계정·OS UI·메신저·바로가기·개인폴더는 유지하고 Git/SSH/AWS/kube/npm·AI·금고/VPN·PowerShell이력·원격툴·Wi-Fi·브라우저 토큰만 소거",
                 RemovePreviousProfiles = false,
                 DefaultOptions = new HandoverExecutionOptions
                 {
@@ -1770,7 +1933,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RestartExplorer = false,
                     TeardownRemoteAgent = false,
                     RunQuickMaintenance = false,
-                    SkipAutostartWipe = true
+                    SkipAutostartWipe = true,
+                    LogoffDisconnectedSessions = false,
+                    CreateSystemRestorePoint = false
                 }
             },
             HandoverPresetMode.ResaleFactoryClean => new HandoverPresetDescriptor
@@ -1778,7 +1943,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 Mode = HandoverPresetMode.ResaleFactoryClean,
                 Title = "중고 매각·반납 전 완전 환경 초기화",
                 ShortLabel = "중고·매각 완전초기화",
-                Summary = "이전 계정 + 개인폴더(바탕화면·문서·다운로드) + 모든 자격증명·원격툴·Wi-Fi·Temp/휴지통·원격 서비스 흔적 전면 초기화",
+                Summary = "이전 계정 + 개인폴더(바탕화면·문서·다운로드) + 모든 자격증명·금고/VPN·원격툴·Wi-Fi·썸네일·Temp/휴지통·원격 서비스 흔적 전면 초기화",
                 RemovePreviousProfiles = true,
                 DefaultOptions = new HandoverExecutionOptions
                 {
@@ -1789,7 +1954,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     RestartExplorer = true,
                     TeardownRemoteAgent = true,
                     RunQuickMaintenance = true,
-                    SkipAutostartWipe = false
+                    SkipAutostartWipe = false,
+                    LogoffDisconnectedSessions = true,
+                    CreateSystemRestorePoint = false
                 }
             },
             _ => GetPresetDescriptor(HandoverPresetMode.PreviousUsersAndSessions)
@@ -1823,9 +1990,11 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     || artifact.ArtifactId.Equals("app-clouddrive-dev", StringComparison.OrdinalIgnoreCase)
                     || artifact.ArtifactId.Equals("app-ai-dev-workstation", StringComparison.OrdinalIgnoreCase)
                     || artifact.ArtifactId.Equals("app-remote-access", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("app-vaults-vpn", StringComparison.OrdinalIgnoreCase)
                     || artifact.ArtifactId.Equals("app-microsoft-office", StringComparison.OrdinalIgnoreCase)
                     || artifact.ArtifactId.Equals("os-cred-rdp-mru", StringComparison.OrdinalIgnoreCase)
-                    || artifact.ArtifactId.Equals("os-network-wifi-profiles", StringComparison.OrdinalIgnoreCase),
+                    || artifact.ArtifactId.Equals("os-network-wifi-profiles", StringComparison.OrdinalIgnoreCase)
+                    || artifact.ArtifactId.Equals("os-privacy-traces", StringComparison.OrdinalIgnoreCase),
 
                 _ => artifact.DomainCategory != HandoverDomainCategory.PersonalFolder
             };
@@ -2099,6 +2268,132 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             return report;
         }
 
+        /// <summary>
+        /// 새 사용자 환경 초기화 사전 준비도(Readiness) 및 잠금 위험 5대 지표 평가
+        /// </summary>
+        public static async Task<HandoverReadinessReport> EvaluateHandoverReadinessAsync(
+            IEnumerable<DetectedUserProfile> profiles,
+            IEnumerable<DetectedSessionArtifact> artifacts,
+            HandoverPresetMode preset)
+        {
+            return await Task.Run(() =>
+            {
+                var profileList = profiles.ToList();
+                var artifactList = artifacts.ToList();
+                bool isAdmin = false;
+                try
+                {
+                    using var identity = WindowsIdentity.GetCurrent();
+                    var principal = new WindowsPrincipal(identity);
+                    isAdmin = principal.IsInRole(WindowsBuiltInRole.Administrator);
+                }
+                catch { }
+
+                string sysRoot = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? @"C:\";
+                string defaultBackupNtUser = Path.Combine(sysRoot, "Users", "Default_Backup_WinPurify", "NTUSER.DAT");
+                bool hasDefaultBackup = File.Exists(defaultBackupNtUser);
+
+                int loadedForeignSessions = profileList.Count(p => !p.IsCurrentSession && !p.IsSystemProtected && p.IsDisconnectedSessionLoaded);
+
+                var runningProcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    foreach (var p in Process.GetProcesses())
+                    {
+                        using (p)
+                        {
+                            try { runningProcs.Add(p.ProcessName); } catch { }
+                        }
+                    }
+                }
+                catch { }
+
+                var activeLockers = artifactList
+                    .Where(a => a.IsSelected)
+                    .SelectMany(a => a.AssociatedProcessNames)
+                    .Where(pn => runningProcs.Contains(pn))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                bool remoteAgentActive = RemoteAgentService.Instance.IsRunning || AppEnvironment.IsWindowsServiceRegistered();
+
+                var checks = new List<HandoverReadinessCheck>
+                {
+                    new()
+                    {
+                        Id = "uac-admin",
+                        Title = "관리자 권한(UAC)",
+                        StatusText = isAdmin ? "관리자 권한 활성" : "일반 권한 (제한적)",
+                        Severity = isAdmin ? "Ok" : "Critical",
+                        Detail = isAdmin
+                            ? "Win32 DeleteProfileW · 새 계정 생성 · 재부팅 삭제 예약을 모두 수행할 수 있습니다."
+                            : "이전 사용자 프로필 삭제 및 새 계정 생성을 위해 관리자 권한 실행을 권장합니다."
+                    },
+                    new()
+                    {
+                        Id = "foreign-sessions",
+                        Title = "전환 대기 타 세션",
+                        StatusText = loadedForeignSessions == 0 ? "점유 세션 없음" : $"{loadedForeignSessions}개 세션 점유",
+                        Severity = loadedForeignSessions == 0 ? "Ok" : "Warning",
+                        Detail = loadedForeignSessions == 0
+                            ? "다른 계정의 연결 끊김(Fast User Switching) 하이브 잠금이 없습니다."
+                            : "다른 사용자가 로그인 상태로 대기 중입니다. '타 사용자 세션 자동 로그아웃' 옵션 사용을 권장합니다."
+                    },
+                    new()
+                    {
+                        Id = "locking-procs",
+                        Title = "잠금 프로세스",
+                        StatusText = activeLockers.Count == 0 ? "충돌 없음" : $"{activeLockers.Count}종 실행 중",
+                        Severity = activeLockers.Count == 0 ? "Ok" : "Warning",
+                        Detail = activeLockers.Count == 0
+                            ? "선택 항목을 점유 중인 브라우저·IDE·메신저가 없습니다."
+                            : $"실행 중: {string.Join(", ", activeLockers.Take(6))} (선종료 옵션 활성화 시 자동 해제)"
+                    },
+                    new()
+                    {
+                        Id = "default-template",
+                        Title = "Default 템플릿 백업",
+                        StatusText = hasDefaultBackup ? "원본 백업 보유" : "백업 미생성",
+                        Severity = hasDefaultBackup ? "Ok" : "Ok",
+                        Detail = hasDefaultBackup
+                            ? "C:\\Users\\Default_Backup_WinPurify 원본 백업이 확인되어 새 계정 프로비저닝 시 안전하게 복원할 수 있습니다."
+                            : "신규 계정은 현재 C:\\Users\\Default 템플릿을 상속합니다."
+                    },
+                    new()
+                    {
+                        Id = "remote-agent",
+                        Title = "원격 에이전트 상태",
+                        StatusText = remoteAgentActive ? "원격 수신 활성" : "비활성(로컬 전용)",
+                        Severity = (remoteAgentActive && (preset == HandoverPresetMode.RepairShopOutbound || preset == HandoverPresetMode.ResaleFactoryClean))
+                            ? "Warning"
+                            : "Ok",
+                        Detail = remoteAgentActive
+                            ? "출고·매각용 초기화 시 '원격 에이전트·포트(9874/9871) 자동 철수' 옵션을 확인하세요."
+                            : "원격 에이전트 포트 및 백그라운드 서비스가 비활성 상태입니다."
+                    }
+                };
+
+                int critCount = checks.Count(c => c.Severity == "Critical");
+                int warnCount = checks.Count(c => c.Severity == "Warning");
+                string overallLabel = critCount > 0 ? "권한 확인 필요" : (warnCount > 0 ? $"사전 유의 {warnCount}건" : "인수인계 준비 최상");
+                string overallSummary =
+                    $"UAC {(isAdmin ? "관리자" : "일반")} · 점유 세션 {loadedForeignSessions}개 · 잠금 프로세스 {activeLockers.Count}종 · Default 백업 {(hasDefaultBackup ? "보유" : "없음")}";
+
+                return new HandoverReadinessReport
+                {
+                    EvaluatedAt = DateTime.Now,
+                    IsAdministrator = isAdmin,
+                    HasDefaultProfileBackup = hasDefaultBackup,
+                    IsRemoteAgentRunning = remoteAgentActive,
+                    LoadedForeignSessionsCount = loadedForeignSessions,
+                    RunningLockingProcessesCount = activeLockers.Count,
+                    OverallLabel = overallLabel,
+                    OverallSummary = overallSummary,
+                    Checks = checks
+                };
+            });
+        }
+
         private static readonly Regex ValidLocalUsernameRegex = new(@"^[a-zA-Z0-9._-]{2,20}$", RegexOptions.Compiled);
         private static readonly HashSet<string> ReservedAccountNames = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -2238,7 +2533,9 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             bool restartExplorerAfterOsReset = true,
             bool teardownRemoteAgent = false,
             bool runQuickMaintenance = false,
-            bool skipAutostartWipe = false)
+            bool skipAutostartWipe = false,
+            bool logoffDisconnectedSessions = true,
+            bool createSystemRestorePoint = false)
         {
             return await Task.Run(async () =>
             {
@@ -2288,6 +2585,15 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                         spRes.Success
                             ? $"[Handover Safepoint 완료] {spRes.Message} ({spRes.ElapsedMs}ms)"
                             : $"[Handover Safepoint 경고] {spRes.Message} ({spRes.ElapsedMs}ms) - 로컬 JSON 백업 유지 후 소거 진행");
+                }
+
+                if (createSystemRestorePoint)
+                {
+                    EmitProgress(1, "Windows VSS 복원 지점 생성", 14, "시스템 복원 지점", "[Handover VSS] 초기화 직전 Windows 시스템 복원 지점 생성 시도 중...");
+                    var (rpSuccess, rpSeq, rpMsg) = NativeEngineService.TryCreateNativeRestorePoint($"WinPurify Pro Handover ({presetUsed})");
+                    logger?.Invoke(rpSuccess
+                        ? $"[Handover VSS 완료] 시스템 복원 지점 #{rpSeq} 생성됨 ({rpMsg})"
+                        : $"[Handover VSS 안내] 시스템 복원 지점 생성 건너뜀 ({rpMsg})");
                 }
 
                 // 1. 잠금 프로세스 선행 종료 (트리 종료 + 백그라운드 웹뷰/업데이터 포함)
@@ -2514,6 +2820,14 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
                     try
                     {
+                        if (logoffDisconnectedSessions && profile.ActiveWindowsSessionId.HasValue && !profile.IsCurrentSession)
+                        {
+                            int sidId = profile.ActiveWindowsSessionId.Value;
+                            logger?.Invoke($"[Handover 세션 해제] 프로필 '{profile.Username}'의 전환 대기 Windows 세션(ID:{sidId}) 안전 로그오프 실행...");
+                            RunDirectProcess("logoff.exe", new[] { sidId.ToString() });
+                            await Task.Delay(400);
+                        }
+
                         if (!string.IsNullOrWhiteSpace(profile.Sid) && StrictDomainSidRegex.IsMatch(profile.Sid))
                         {
                             RunDirectProcess("reg.exe", new[] { "unload", $@"HKU\{profile.Sid}" });
@@ -2777,18 +3091,30 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 bool hasPendingReboot = pendingRebootPaths.Count > 0;
                 bool cleanVerified = remainingSelectedProfiles == 0 && remainingSessions == 0 && !remainingPersonal && !hadUnresolvedErrors && !hasPendingReboot;
 
+                int cleanlinessScore = cleanVerified
+                    ? 100
+                    : Math.Clamp(
+                        100
+                        - (remainingSelectedProfiles * 20)
+                        - (remainingSessions * 10)
+                        - (remainingPersonal ? 15 : 0)
+                        - (hadUnresolvedErrors ? 15 : 0)
+                        - Math.Min(20, pendingRebootPaths.Count * 5),
+                        10,
+                        99);
+
                 string summaryMsg;
                 if (cleanVerified)
                 {
-                    summaryMsg = $"새 사용자 환경 인수인계 검증 완료: 프로필 {purgedProfiles}개 · 세션 {purgedSessions}건 소거 ({DetectedUserProfile.FormatBytes(reclaimedBytes)} 확보 · 예외 보존 {excludedCount}건)";
+                    summaryMsg = $"새 사용자 환경 인수인계 검증 완료 (청정도 {cleanlinessScore}점): 프로필 {purgedProfiles}개 · 세션 {purgedSessions}건 소거 ({DetectedUserProfile.FormatBytes(reclaimedBytes)} 확보 · 예외 보존 {excludedCount}건)";
                 }
                 else if (hasPendingReboot && !hadUnresolvedErrors)
                 {
-                    summaryMsg = $"초기화 및 재부팅 자동 소거 예약 완료: 프로필 {purgedProfiles}개 · 세션 {purgedSessions}건 처리, 잠금 {pendingRebootPaths.Count}건 재부팅 시 자동 제거 대기";
+                    summaryMsg = $"초기화 및 재부팅 자동 소거 예약 완료 (청정도 {cleanlinessScore}점): 프로필 {purgedProfiles}개 · 세션 {purgedSessions}건 처리, 잠금 {pendingRebootPaths.Count}건 재부팅 시 자동 제거 대기";
                 }
                 else
                 {
-                    summaryMsg = $"인수인계 정화 완료 (확인 필요): 미제거 선택 프로필 {remainingSelectedProfiles}개 · 잔여 세션 {remainingSessions}건 · 재부팅 예약 {pendingRebootPaths.Count}건";
+                    summaryMsg = $"인수인계 정화 완료 (청정도 {cleanlinessScore}점 · 확인 필요): 미제거 선택 프로필 {remainingSelectedProfiles}개 · 잔여 세션 {remainingSessions}건 · 재부팅 예약 {pendingRebootPaths.Count}건";
                 }
 
                 if (teardownRemoteAgent)
@@ -2813,6 +3139,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     DryRunPlannedCount = preDryRun.PlannedTargets.Count,
                     DryRunEstimatedBytes = preDryRun.EstimatedReclaimBytes,
                     ProvisionedAccountName = (provisionedAccountName ?? string.Empty).Trim(),
+                    CleanlinessScore = cleanlinessScore,
                     IsCleanHandoverVerified = cleanVerified,
                     SummaryMessage = summaryMsg,
                     PendingRebootPaths = pendingRebootPaths.OrderBy(p => p).ToList(),
@@ -2837,6 +3164,8 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             bool? overrideTeardown = null;
             bool? overrideQuickMaintenance = null;
             bool? overrideSkipAutostart = null;
+            bool? overrideLogoffDisconnected = null;
+            bool? overrideRestorePoint = null;
 
             foreach (string arg in args)
             {
@@ -2895,6 +3224,10 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 else if (arg.Equals("--no-quick-maintenance", StringComparison.OrdinalIgnoreCase)) overrideQuickMaintenance = false;
                 else if (arg.Equals("--skip-autostart", StringComparison.OrdinalIgnoreCase)) overrideSkipAutostart = true;
                 else if (arg.Equals("--wipe-autostart", StringComparison.OrdinalIgnoreCase)) overrideSkipAutostart = false;
+                else if (arg.Equals("--logoff-disconnected", StringComparison.OrdinalIgnoreCase)) overrideLogoffDisconnected = true;
+                else if (arg.Equals("--no-logoff-disconnected", StringComparison.OrdinalIgnoreCase)) overrideLogoffDisconnected = false;
+                else if (arg.Equals("--restore-point", StringComparison.OrdinalIgnoreCase)) overrideRestorePoint = true;
+                else if (arg.Equals("--no-restore-point", StringComparison.OrdinalIgnoreCase)) overrideRestorePoint = false;
             }
 
             var customPreset = !string.IsNullOrWhiteSpace(customPresetName)
@@ -2916,9 +3249,11 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             if (overrideTeardown.HasValue) execOpts.TeardownRemoteAgent = overrideTeardown.Value;
             if (overrideQuickMaintenance.HasValue) execOpts.RunQuickMaintenance = overrideQuickMaintenance.Value;
             if (overrideSkipAutostart.HasValue) execOpts.SkipAutostartWipe = overrideSkipAutostart.Value;
+            if (overrideLogoffDisconnected.HasValue) execOpts.LogoffDisconnectedSessions = overrideLogoffDisconnected.Value;
+            if (overrideRestorePoint.HasValue) execOpts.CreateSystemRestorePoint = overrideRestorePoint.Value;
 
             string presetLabel = customPreset != null ? $"Custom:{customPreset.Name}" : preset.ToString();
-            LoggerService.Instance.LogMain($"[Headless Handover] 자동 클린 인수인계 시작 (Preset: {presetLabel}, WLAN: {execOpts.IncludeWlanReset}, QuickMaint: {execOpts.RunQuickMaintenance}, SkipAutostart: {execOpts.SkipAutostartWipe}, ExplorerRestart: {execOpts.RestartExplorer}, TeardownRemote: {execOpts.TeardownRemoteAgent})");
+            LoggerService.Instance.LogMain($"[Headless Handover] 자동 클린 인수인계 시작 (Preset: {presetLabel}, WLAN: {execOpts.IncludeWlanReset}, QuickMaint: {execOpts.RunQuickMaintenance}, SkipAutostart: {execOpts.SkipAutostartWipe}, LogoffDisc: {execOpts.LogoffDisconnectedSessions}, RestorePoint: {execOpts.CreateSystemRestorePoint}, ExplorerRestart: {execOpts.RestartExplorer}, TeardownRemote: {execOpts.TeardownRemoteAgent})");
 
             var profiles = await ScanUserProfilesAsync(m => LoggerService.Instance.LogMain(m));
             var artifacts = await ScanSessionArtifactsAsync(profiles, m => LoggerService.Instance.LogMain(m));
@@ -2944,13 +3279,15 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 restartExplorerAfterOsReset: execOpts.RestartExplorer,
                 teardownRemoteAgent: execOpts.TeardownRemoteAgent,
                 runQuickMaintenance: execOpts.RunQuickMaintenance,
-                skipAutostartWipe: execOpts.SkipAutostartWipe
+                skipAutostartWipe: execOpts.SkipAutostartWipe,
+                logoffDisconnectedSessions: execOpts.LogoffDisconnectedSessions,
+                createSystemRestorePoint: execOpts.CreateSystemRestorePoint
             );
             headlessSw.Stop();
 
             try
             {
-                string optsDesc = $"CLI 무인 실행 · Wi-Fi {(execOpts.IncludeWlanReset ? "소거" : "유지")} · Startup {(execOpts.SkipAutostartWipe ? "보존" : "정리")} · Temp {(execOpts.RunQuickMaintenance ? "정리" : "생략")}";
+                string optsDesc = $"CLI 무인 실행 · Wi-Fi {(execOpts.IncludeWlanReset ? "소거" : "유지")} · Startup {(execOpts.SkipAutostartWipe ? "보존" : "정리")} · Temp {(execOpts.RunQuickMaintenance ? "정리" : "생략")} · 청정도 {summary.CleanlinessScore}점";
                 ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromHandoverSummary(
                     summary,
                     headlessSw.ElapsedMilliseconds,
@@ -2966,6 +3303,59 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
         // ====================================================================
         // Internal Win32 / Filesystem / Registry Helpers
         // ====================================================================
+
+        private static Dictionary<string, (int SessionId, string State)> EnumerateForeignWindowsSessions()
+        {
+            var map = new Dictionary<string, (int SessionId, string State)>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var (code, stdout, _) = RunDirectProcessWithOutput("query.exe", new[] { "session" }, 3000);
+                if (code != 0 && string.IsNullOrWhiteSpace(stdout))
+                {
+                    (code, stdout, _) = RunDirectProcessWithOutput("quser.exe", Array.Empty<string>(), 3000);
+                }
+                if (string.IsNullOrWhiteSpace(stdout)) return map;
+
+                string currentUser = Environment.UserName;
+                var lines = stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (var raw in lines.Skip(1))
+                {
+                    var line = raw.TrimStart('>', ' ');
+                    var tokens = Regex.Split(line.Trim(), @"\s{2,}");
+                    if (tokens.Length < 3) continue;
+
+                    // query session format: [SESSIONNAME] [USERNAME] [ID] [STATE] ...
+                    // When SESSIONNAME is empty (e.g., Disconnected), token[0] is USERNAME, token[1] is ID
+                    int idIdx = -1;
+                    int parsedId = -1;
+                    for (int i = 0; i < Math.Min(tokens.Length, 4); i++)
+                    {
+                        if (int.TryParse(tokens[i], out int candidateId) && candidateId > 0 && candidateId < 65535)
+                        {
+                            idIdx = i;
+                            parsedId = candidateId;
+                            break;
+                        }
+                    }
+
+                    if (idIdx <= 0) continue;
+                    string user = tokens[idIdx - 1].Trim();
+                    if (string.IsNullOrWhiteSpace(user) || user.Equals(currentUser, StringComparison.OrdinalIgnoreCase) ||
+                        user.Equals("services", StringComparison.OrdinalIgnoreCase) || user.Equals("console", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string state = idIdx + 1 < tokens.Length ? tokens[idIdx + 1].Trim() : "Loaded";
+                    if (!map.ContainsKey(user))
+                    {
+                        map[user] = (parsedId, state);
+                    }
+                }
+            }
+            catch { }
+            return map;
+        }
 
         private static string? TryResolveAccountNameFromSid(string sidString)
         {

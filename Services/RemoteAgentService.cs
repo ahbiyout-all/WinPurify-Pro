@@ -763,6 +763,8 @@ namespace WinPurifyPro.Services
                     bool includeWlan = req.IncludeWlanReset ?? defaultOpts.IncludeWlanReset;
                     bool runQuickMaint = req.RunQuickMaintenance ?? defaultOpts.RunQuickMaintenance;
                     bool skipAutostart = req.SkipAutostartWipe ?? defaultOpts.SkipAutostartWipe;
+                    bool logoffDisc = req.LogoffDisconnectedSessions ?? defaultOpts.LogoffDisconnectedSessions;
+                    bool restorePoint = req.CreateSystemRestorePoint ?? defaultOpts.CreateSystemRestorePoint;
 
                     bool hasCustomTargets =
                         (req.CustomTargetArtifactIds != null && req.CustomTargetArtifactIds.Count > 0) ||
@@ -795,7 +797,7 @@ namespace WinPurifyPro.Services
                         sw.Stop();
                         response.Success = true;
                         response.Message = $"[사전 드라이런] 제거 예정 프로필 {dryReport.ProfilesToRemoveCount}개 · 세션 {dryReport.ArtifactsToPurgeCount}건 · 예외 {dryReport.ExcludedItemsCount}건 (예상 확보 {dryReport.FormattedEstimatedReclaim})";
-                        response.ExecutionDetails = $"Mode: DryRun, Preset: {presetLabel}, DryRunPlanned: {dryReport.PlannedTargets.Count}, ProfilesPlanned: {dryReport.ProfilesToRemoveCount}, ArtifactsPlanned: {dryReport.ArtifactsToPurgeCount}, Excluded: {dryReport.ExcludedItemsCount}, LockedWarnings: {dryReport.LockedWarningCount}, EstimatedReclaim: {dryReport.FormattedEstimatedReclaim}, WlanReset: {includeWlan}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}";
+                        response.ExecutionDetails = $"Mode: DryRun, Preset: {presetLabel}, DryRunPlanned: {dryReport.PlannedTargets.Count}, ProfilesPlanned: {dryReport.ProfilesToRemoveCount}, ArtifactsPlanned: {dryReport.ArtifactsToPurgeCount}, Excluded: {dryReport.ExcludedItemsCount}, LockedWarnings: {dryReport.LockedWarningCount}, EstimatedReclaim: {dryReport.FormattedEstimatedReclaim}, WlanReset: {includeWlan}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}, LogoffDisc: {logoffDisc}, RestorePoint: {restorePoint}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                         response.FreedBytes = dryReport.EstimatedReclaimBytes;
                     }
@@ -813,12 +815,14 @@ namespace WinPurifyPro.Services
                             restartExplorerAfterOsReset: restartExplorer,
                             teardownRemoteAgent: false,
                             runQuickMaintenance: runQuickMaint,
-                            skipAutostartWipe: skipAutostart);
+                            skipAutostartWipe: skipAutostart,
+                            logoffDisconnectedSessions: logoffDisc,
+                            createSystemRestorePoint: restorePoint);
 
                         sw.Stop();
                         response.Success = summary.IsCleanHandoverVerified || summary.HasPendingReboot;
                         response.Message = summary.SummaryMessage;
-                        response.ExecutionDetails = $"Preset: {presetLabel}, PurgedProfiles: {summary.PurgedProfilesCount}, PurgedSessions: {summary.PurgedSessionsCount}, DryRunPlanned: {summary.DryRunPlannedCount}, PendingReboot: {summary.PendingRebootCount}, RemainingProfiles: {summary.RemainingPreviousProfiles}, RemainingSessions: {summary.RemainingActiveSessions}, Reclaimed: {summary.FormattedReclaimedSize}, WlanReset: {includeWlan}, ExplorerRestart: {restartExplorer}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}, Verified: {summary.IsCleanHandoverVerified}, Digest: {summary.VerificationDigest}";
+                        response.ExecutionDetails = $"Preset: {presetLabel}, PurgedProfiles: {summary.PurgedProfilesCount}, PurgedSessions: {summary.PurgedSessionsCount}, DryRunPlanned: {summary.DryRunPlannedCount}, PendingReboot: {summary.PendingRebootCount}, RemainingProfiles: {summary.RemainingPreviousProfiles}, RemainingSessions: {summary.RemainingActiveSessions}, Reclaimed: {summary.FormattedReclaimedSize}, CleanlinessScore: {summary.CleanlinessScore}, WlanReset: {includeWlan}, ExplorerRestart: {restartExplorer}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}, LogoffDisc: {logoffDisc}, RestorePoint: {restorePoint}, Verified: {summary.IsCleanHandoverVerified}, Digest: {summary.VerificationDigest}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                         response.FreedBytes = summary.ReclaimedBytes;
                     }

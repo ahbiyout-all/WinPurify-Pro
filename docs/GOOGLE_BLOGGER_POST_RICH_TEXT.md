@@ -1,13 +1,13 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.76.8  
-> **생성 일자**: 2026-12-11  
+> **최신 버전**: v4.77.0  
+> **생성 일자**: 2026-12-12  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.76.8 - 심층 감사·테마/커맨더 안정화 & 고위험 작업 확인 게이트, 클린 인수인계 8종 프리셋, 51개 정선 모듈, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
+WinPurify Pro v4.77.0 - 새 사용자 환경 초기화 대폭 강화(사전 준비 진단·타인 세션 자동 로그오프·볼트/VPN/OS 추적 소거·청정도 스코어링·역할별 계정 프리셋), 8종 프리셋, 51개 정선 모듈, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
 
 ---
 
@@ -17,13 +17,18 @@ WinPurify Pro v4.76.8 - 심층 감사·테마/커맨더 안정화 & 고위험 �
 
 .NET 런타임 지연과 불필요한 셸 호출을 줄이기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, Win32 네이티브 API 기반의 빠른 파일·잠금 프로세스·자격증명 정화 속도를 제공합니다.
 
-최신 **v4.76.8**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **51개 정선 모듈** 위에 전수 심층 감사로 교정한 **체크박스·커맨드 실시간 재평가, Light/Beige 테마 고대비, 모달 줄바꿈 및 비동기 예외 보호**, **WPF·Central Commander·웹 전반의 고위험·파괴적 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, **특수 기능(`Special`) 12종(Brave 공장초기화·Default 프로필 원본 롤백 및 SID ACL 보안)**, **사용자 확인 기반 셀프 업데이트**, **8종 업무 상황별 클린 인수인계 프리셋 + 사용자 정의 프리셋**까지 완벽하게 동기화했습니다.
+최신 **v4.77.0**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **51개 정선 모듈** 위에 **새 사용자 환경 초기화(Clean Handover) 전면 강화(사전 준비 상태 실시간 진단 5종 게이트, 연결 끊김 타인 세션 자동 로그오프, 선택적 VSS 시스템 복원 지점, 패스워드 볼트/VPN·New Outlook/Windows Web Vault·썸네일/PSReadLine 추적 소거, 사후 청정도 스코어 0~100, 역할별 빠른 프리셋 4종 새 계정 마법사)**, **고위험 작업 확인 게이트**, **특수 기능(`Special`) 12종**, **사용자 확인 기반 셀프 업데이트**, **8종 업무 상황별 프리셋 + 사용자 정의 프리셋**까지 완벽하게 동기화했습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.76.8 주요 개선 하이라이트
+### ✨ v4.77.0 주요 개선 하이라이트
+* **🧼 새 사용자 환경 초기화(Clean Handover) 정밀 강화 (`v4.77.0`)**:
+  * **사전 준비 상태 실시간 진단 스트립 (`EvaluateHandoverReadiness`)**: 관리자 권한, 연결 끊김 타인 세션(`query user`/WTS 열거), 잔여 구 프로필 수, 볼트/원격 앱 락, SafePoint 안전옵션 등 5대 준비 상태를 `양호/경고/위험`으로 즉시 점검합니다.
+  * **연결 끊김 타인 세션 자동 로그오프 & 선택적 VSS 복원 지점 (`10대 실행 옵션`)**: 파일/레지스트리 하이브(`NTUSER.DAT`) 점유를 유발하는 disconnected 세션을 실행 전 자동 로그오프하고 필요 시 원클릭 VSS 복원 지점을 생성합니다.
+  * **볼트·VPN·신규 Outlook·OS 추적 확장 소거 & 사후 청정도 스코어(0~100)**: 1Password/Bitwarden/KeePass/OpenVPN/WireGuard/Tailscale/Cisco(`app-vaults-vpn`), New Outlook(`Olk`)·WebView2·Windows Web Vault(`app-microsoft-office`), 탐색기 썸네일 DB·PowerShell `PSReadLine` 명령 이력·타임라인(`os-privacy-traces`)을 정밀 소거하고 실행 후 청정도 점수를 산출합니다.
+  * **새 계정 전환 마법사 강화**: 4종 빠른 역할 프리셋(`신규 임직원`, `일반 사용자`, `수리점 출고`, `관리자 계정`), `C:\Users\Default` 상속 안내 및 웹 UI 비밀번호 확인 검증을 제공합니다.
 * **🔍 심층 자아성찰 감사 · WPF/커맨더/테마 안정화 (`v4.76.8`)**:
   * 위험 인지 체크박스 조작 즉시 실행 버튼의 `CanExecute`가 재평가되도록 `CommandManager.InvalidateRequerySuggested()`를 보강하고, `전체 모듈` 버튼 활성 하이라이트(`All`) 누락과 `Special`/`Handover` 필터 컨버터의 Light/Beige 테마 대비 결함을 수정했습니다.
   * 모달 체크박스 줄바꿈(`TextWrapping="Wrap"`), 단일 노드 명령 배치 잠금 가드, `async void` 예외 보호, 51개 모듈 표기 통일 및 `sync-version.js` CI 워크플로 자동 동기화를 반영했습니다.
@@ -138,11 +143,11 @@ WinPurify Pro v4.76.8 - 심층 감사·테마/커맨더 안정화 & 고위험 �
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.76.8`
-* **어셈블리 버전**: `4.76.8.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.76.8)
+* **공식 애플리케이션 버전**: `v4.77.0`
+* **어셈블리 버전**: `4.77.0.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.77.0)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File, `--commander` 통합 단일 EXE)
-* **릴리스 일자**: 2026년 12월 11일
+* **릴리스 일자**: 2026년 12월 12일
 
 ---
 
@@ -169,6 +174,7 @@ WinPurify Pro v4.76.8 - 심층 감사·테마/커맨더 안정화 & 고위험 �
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.77.0 (2026-12-12)**: 새 사용자 환경 초기화(Clean Handover) 대폭 강화 — 사전 준비 상태 실시간 진단 5종, 연결 끊김 타인 세션 열거·자동 로그오프, 선택적 VSS 복원 지점, 패스워드 볼트/VPN·New Outlook/Web Vault·썸네일/PSReadLine 추적 소거, 사후 청정도 스코어(0~100), 역할별 빠른 프리셋 4종 새 계정 마법사 및 CLI/원격/웹/문서 전수 동기화.
 * **v4.76.8 (2026-12-11)**: 전수 자아성찰 감사 수정(위험 체크박스 `CanExecute` 재평가, `All` 카테고리 활성 하이라이트, Light/Beige 테마 고대비, 모달 체크박스 줄바꿈, 단일 노드 배치 잠금, `async void` 예외 보호 & 51모듈/CI/문서 전수 동기화).
 * **v4.76.7 (2026-12-11)**: WPF·Central Commander·웹 UI 고위험·파괴적 작업 통합 경고 모달 및 명시적 위험 인지 체크박스 확인 게이트 전면 도입.
 * **v4.76.6 (2026-12-10)**: 특수 기능 전수 개선·51개 모듈 확장(Brave 공장초기화 추가), Default 프로필 원본 롤백 및 SID ACL 보안, Steam/New Teams/Slack/Epic/AI CLI 정화 확장 & 결과 리포터 연동.

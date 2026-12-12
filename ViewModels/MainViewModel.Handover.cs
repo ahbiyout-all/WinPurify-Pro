@@ -43,6 +43,7 @@ namespace WinPurifyPro.ViewModels
         public ObservableCollection<DetectedSessionArtifact> FilteredHandoverArtifacts { get; } = new();
         public ObservableCollection<HandoverExclusionRule> HandoverExclusions { get; } = new();
         public ObservableCollection<CustomHandoverPreset> CustomHandoverPresets { get; } = new();
+        public ObservableCollection<HandoverReadinessCheck> HandoverReadinessChecks { get; } = new();
         public ObservableCollection<string> HandoverLiveLogs { get; } = new();
 
         private HandoverScanPhase _handoverPhase = HandoverScanPhase.Idle;
@@ -146,7 +147,9 @@ namespace WinPurifyPro.ViewModels
                 string quickMaint = HandoverRunQuickMaintenance ? "Temp·휴지통 정리" : "Temp 생략";
                 string remote = HandoverTeardownRemoteAgent ? "원격서비스 철수" : "원격서비스 유지";
                 string safe = HandoverCreateSafepoint ? "세이프포인트 ON" : "세이프포인트 OFF";
-                return $"활성 정책: {title}  ·  {safe}  ·  {wlan}  ·  {explorer}  ·  {startup}  ·  {quickMaint}  ·  {remote}";
+                string logoffDisc = HandoverLogoffDisconnectedSessions ? "타세션 로그오프" : "타세션 유지";
+                string vss = HandoverCreateSystemRestorePoint ? " · VSS복원지점 ON" : "";
+                return $"활성 정책: {title}  ·  {safe}  ·  {wlan}  ·  {explorer}  ·  {startup}  ·  {quickMaint}  ·  {logoffDisc}  ·  {remote}{vss}";
             }
         }
 
@@ -327,6 +330,38 @@ namespace WinPurifyPro.ViewModels
             set { if (_handoverSkipAutostartWipe != value) { _handoverSkipAutostartWipe = value; OnPropertyChanged(); OnPropertyChanged(nameof(ActiveHandoverPolicySummary)); } }
         }
 
+        private bool _handoverLogoffDisconnectedSessions = true;
+        public bool HandoverLogoffDisconnectedSessions
+        {
+            get => _handoverLogoffDisconnectedSessions;
+            set { if (_handoverLogoffDisconnectedSessions != value) { _handoverLogoffDisconnectedSessions = value; OnPropertyChanged(); OnPropertyChanged(nameof(ActiveHandoverPolicySummary)); } }
+        }
+
+        private bool _handoverCreateSystemRestorePoint = false;
+        public bool HandoverCreateSystemRestorePoint
+        {
+            get => _handoverCreateSystemRestorePoint;
+            set { if (_handoverCreateSystemRestorePoint != value) { _handoverCreateSystemRestorePoint = value; OnPropertyChanged(); OnPropertyChanged(nameof(ActiveHandoverPolicySummary)); } }
+        }
+
+        private HandoverReadinessReport? _handoverReadiness;
+        public HandoverReadinessReport? HandoverReadiness
+        {
+            get => _handoverReadiness;
+            set
+            {
+                _handoverReadiness = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasHandoverReadiness));
+                OnPropertyChanged(nameof(HandoverReadinessOverallLabel));
+                OnPropertyChanged(nameof(HandoverReadinessSummary));
+            }
+        }
+
+        public bool HasHandoverReadiness => HandoverReadiness != null && HandoverReadiness.Checks.Count > 0;
+        public string HandoverReadinessOverallLabel => HandoverReadiness?.OverallLabel ?? "사전 진단 대기";
+        public string HandoverReadinessSummary => HandoverReadiness?.OverallSummary ?? "스캔 시 UAC·타 세션·잠금 프로세스·Default 백업을 자동 점검합니다.";
+
         public ObservableCollection<HandoverDryRunItem> FilteredDryRunItems { get; } = new();
 
         private HandoverDryRunReport? _currentDryRunReport;
@@ -443,6 +478,23 @@ namespace WinPurifyPro.ViewModels
         }
 
         public bool HasHandoverDigest => !string.IsNullOrEmpty(_handoverVerificationDigestShort);
+
+        private int _handoverCleanlinessScore = 100;
+        public int HandoverCleanlinessScore
+        {
+            get => _handoverCleanlinessScore;
+            set
+            {
+                if (_handoverCleanlinessScore != value)
+                {
+                    _handoverCleanlinessScore = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(HandoverCleanlinessScoreText));
+                }
+            }
+        }
+
+        public string HandoverCleanlinessScoreText => $"청정도 {_handoverCleanlinessScore}점";
 
         private string _provisionedAccountName = string.Empty;
 
@@ -605,7 +657,7 @@ namespace WinPurifyPro.ViewModels
         public ICommand? DeselectAllFilteredArtifactsCommand { get; private set; }
         public ICommand? InspectHandoverArtifactCommand { get; private set; }
         public ICommand? CloseHandoverDetailCommand { get; private set; }
-        private (bool TerminateProcesses, bool CreateSafepoint, bool SchedulePendingReboot, bool IncludeWlanReset, bool RestartExplorer, bool TeardownRemoteAgent, bool RunQuickMaintenance, bool SkipAutostartWipe)? _handoverConfirmSnapshot;
+        private (bool TerminateProcesses, bool CreateSafepoint, bool SchedulePendingReboot, bool IncludeWlanReset, bool RestartExplorer, bool TeardownRemoteAgent, bool RunQuickMaintenance, bool SkipAutostartWipe, bool LogoffDisconnectedSessions, bool CreateSystemRestorePoint)? _handoverConfirmSnapshot;
         private (string Username, string DisplayName, bool IsAdmin, bool ForcePwdChange)? _accountWizardSnapshot;
 
         public ICommand? OpenHandoverExclusionModalCommand { get; private set; }
@@ -625,6 +677,7 @@ namespace WinPurifyPro.ViewModels
         public ICommand? OpenAccountWizardCommand { get; private set; }
         public ICommand? CloseAccountWizardCommand { get; private set; }
         public ICommand? ResetAccountWizardDefaultsCommand { get; private set; }
+        public ICommand? ApplyAccountWizardPresetCommand { get; private set; }
         public ICommand? NextAccountWizardStepCommand { get; private set; }
         public ICommand? PrevAccountWizardStepCommand { get; private set; }
         public ICommand? ExecuteProvisionLocalAccountCommand { get; private set; }
@@ -640,6 +693,8 @@ namespace WinPurifyPro.ViewModels
             HandoverTeardownRemoteAgent = opts.TeardownRemoteAgent;
             HandoverRunQuickMaintenance = opts.RunQuickMaintenance;
             HandoverSkipAutostartWipe = opts.SkipAutostartWipe;
+            HandoverLogoffDisconnectedSessions = opts.LogoffDisconnectedSessions;
+            HandoverCreateSystemRestorePoint = opts.CreateSystemRestorePoint;
             OnPropertyChanged(nameof(ActiveHandoverPolicySummary));
         }
 
@@ -686,6 +741,7 @@ namespace WinPurifyPro.ViewModels
                     var desc = FreshHandoverService.GetPresetDescriptor(mode);
                     HandoverStatusBanner = $"정책 적용: {desc.Title} ({ActiveHandoverPolicySummary})";
                     AddLog($"[인수인계 프리셋] '{desc.Title}' 적용 (Wi-Fi 소거: {opts.IncludeWlanReset}, Explorer 재시작: {opts.RestartExplorer}, Startup 보존: {opts.SkipAutostartWipe}, Temp·휴지통 정리: {opts.RunQuickMaintenance}, 원격 철수: {opts.TeardownRemoteAgent})");
+                    _ = RefreshHandoverReadinessAsync();
                 }
             });
 
@@ -716,7 +772,9 @@ namespace WinPurifyPro.ViewModels
                     RestartExplorer = HandoverRestartExplorer,
                     TeardownRemoteAgent = HandoverTeardownRemoteAgent,
                     RunQuickMaintenance = HandoverRunQuickMaintenance,
-                    SkipAutostartWipe = HandoverSkipAutostartWipe
+                    SkipAutostartWipe = HandoverSkipAutostartWipe,
+                    LogoffDisconnectedSessions = HandoverLogoffDisconnectedSessions,
+                    CreateSystemRestorePoint = HandoverCreateSystemRestorePoint
                 };
 
                 var (success, message, saved, all) = HandoverPolicyService.UpsertCustomPreset(
@@ -759,6 +817,7 @@ namespace WinPurifyPro.ViewModels
                 UpdateHandoverCounters();
                 HandoverStatusBanner = $"사용자 정의 프리셋 '{target.Name}' 적용 완료 ({target.SummaryMeta})";
                 AddLog($"[사용자 정의 프리셋 적용] '{target.Name}' 적용 ({target.SummaryMeta})");
+                _ = RefreshHandoverReadinessAsync();
             }, _ => !IsHandoverBusy && SelectedCustomPreset != null);
 
             DeleteCustomHandoverPresetCommand = new RelayCommand(param =>
@@ -871,7 +930,7 @@ namespace WinPurifyPro.ViewModels
 
             OpenHandoverConfirmModalCommand = new RelayCommand(_ =>
             {
-                _handoverConfirmSnapshot = (HandoverTerminateProcesses, HandoverCreateSafepoint, HandoverSchedulePendingReboot, HandoverIncludeWlanReset, HandoverRestartExplorer, HandoverTeardownRemoteAgent, HandoverRunQuickMaintenance, HandoverSkipAutostartWipe);
+                _handoverConfirmSnapshot = (HandoverTerminateProcesses, HandoverCreateSafepoint, HandoverSchedulePendingReboot, HandoverIncludeWlanReset, HandoverRestartExplorer, HandoverTeardownRemoteAgent, HandoverRunQuickMaintenance, HandoverSkipAutostartWipe, HandoverLogoffDisconnectedSessions, HandoverCreateSystemRestorePoint);
                 DryRunPreviewTab = "Targets";
                 IsHandoverRiskAcknowledged = false;
                 string dryRunPresetLabel = string.IsNullOrWhiteSpace(_activeCustomPresetName)
@@ -897,6 +956,8 @@ namespace WinPurifyPro.ViewModels
                     HandoverTeardownRemoteAgent = snap.TeardownRemoteAgent;
                     HandoverRunQuickMaintenance = snap.RunQuickMaintenance;
                     HandoverSkipAutostartWipe = snap.SkipAutostartWipe;
+                    HandoverLogoffDisconnectedSessions = snap.LogoffDisconnectedSessions;
+                    HandoverCreateSystemRestorePoint = snap.CreateSystemRestorePoint;
                     _handoverConfirmSnapshot = null;
                 }
                 IsHandoverConfirmModalOpen = false;
@@ -972,6 +1033,39 @@ namespace WinPurifyPro.ViewModels
                 AccountWizardError = string.Empty;
                 AccountWizardStep = 1;
                 AddLog("[새 계정 마법사] 입력 및 권한 옵션을 기본값으로 복원했습니다.");
+            });
+
+            ApplyAccountWizardPresetCommand = new RelayCommand(param =>
+            {
+                string key = param?.ToString() ?? "newstaff";
+                AccountWizardError = string.Empty;
+                switch (key)
+                {
+                    case "standard":
+                        NewAccountUsername = "User";
+                        NewAccountDisplayName = "Standard User";
+                        NewAccountIsAdmin = false;
+                        NewAccountForcePwdChange = false;
+                        break;
+                    case "repair":
+                        NewAccountUsername = "Customer";
+                        NewAccountDisplayName = "Customer Account";
+                        NewAccountIsAdmin = true;
+                        NewAccountForcePwdChange = true;
+                        break;
+                    case "admin":
+                        NewAccountUsername = "ITAdmin";
+                        NewAccountDisplayName = "IT Administrator";
+                        NewAccountIsAdmin = true;
+                        NewAccountForcePwdChange = true;
+                        break;
+                    default: // newstaff
+                        NewAccountUsername = "NewStaff";
+                        NewAccountDisplayName = "New Employee";
+                        NewAccountIsAdmin = false;
+                        NewAccountForcePwdChange = true;
+                        break;
+                }
             });
 
             NextAccountWizardStepCommand = new RelayCommand(_ =>
@@ -1124,6 +1218,8 @@ namespace WinPurifyPro.ViewModels
                     FreshHandoverService.ApplyHandoverPreset(profiles, artifacts, HandoverPreset);
                 }
 
+                var readiness = await FreshHandoverService.EvaluateHandoverReadinessAsync(profiles, artifacts, HandoverPreset);
+
                 RunOnUiThread(() =>
                 {
                     HandoverProfiles.Clear();
@@ -1140,6 +1236,13 @@ namespace WinPurifyPro.ViewModels
                         HandoverArtifacts.Add(a);
                     }
 
+                    HandoverReadinessChecks.Clear();
+                    foreach (var c in readiness.Checks)
+                    {
+                        HandoverReadinessChecks.Add(c);
+                    }
+                    HandoverReadiness = readiness;
+
                     FilterHandoverArtifacts();
                     UpdateHandoverCounters();
 
@@ -1148,7 +1251,7 @@ namespace WinPurifyPro.ViewModels
                         ? $"스캔 완료: 이전 사용자 {DetectedPreviousProfilesCount}개 · 활성 세션 영역 {DetectedSessionArtifactsCount}건 탐지됨 (총 {HandoverEstimatedSpaceText})"
                         : $"스캔 완료: 이전 사용자 {DetectedPreviousProfilesCount}개 · 활성 세션 영역 {DetectedSessionArtifactsCount}건 탐지됨 (기본 전체 해제 상태 · 원하는 항목 또는 정책 프리셋 선택)";
                     StatusText = HandoverStatusBanner;
-                    AddLog($"[인수인계 스캔 완료] {HandoverStatusBanner}");
+                    AddLog($"[인수인계 스캔 완료] {HandoverStatusBanner} | 사전진단: {readiness.OverallLabel}");
                 });
             }
             catch (Exception ex)
@@ -1160,6 +1263,26 @@ namespace WinPurifyPro.ViewModels
                     AddLog($"[인수인계 스캔 오류] {ex.Message}");
                 });
             }
+        }
+
+        private async Task RefreshHandoverReadinessAsync()
+        {
+            try
+            {
+                var profiles = HandoverProfiles.ToList();
+                var artifacts = HandoverArtifacts.ToList();
+                var readiness = await FreshHandoverService.EvaluateHandoverReadinessAsync(profiles, artifacts, HandoverPreset);
+                RunOnUiThread(() =>
+                {
+                    HandoverReadinessChecks.Clear();
+                    foreach (var c in readiness.Checks)
+                    {
+                        HandoverReadinessChecks.Add(c);
+                    }
+                    HandoverReadiness = readiness;
+                });
+            }
+            catch { }
         }
 
         private async Task ExecuteHandoverPurgeFromUiAsync()
@@ -1204,7 +1327,9 @@ namespace WinPurifyPro.ViewModels
                     restartExplorerAfterOsReset: HandoverRestartExplorer,
                     teardownRemoteAgent: HandoverTeardownRemoteAgent,
                     runQuickMaintenance: HandoverRunQuickMaintenance,
-                    skipAutostartWipe: HandoverSkipAutostartWipe
+                    skipAutostartWipe: HandoverSkipAutostartWipe,
+                    logoffDisconnectedSessions: HandoverLogoffDisconnectedSessions,
+                    createSystemRestorePoint: HandoverCreateSystemRestorePoint
                 );
                 handoverSw.Stop();
 
@@ -1220,11 +1345,12 @@ namespace WinPurifyPro.ViewModels
                     FilterHandoverArtifacts();
                     HandoverPendingRebootCount = summary.PendingRebootCount;
                     IsHandoverCleanVerified = summary.IsCleanHandoverVerified;
+                    HandoverCleanlinessScore = summary.CleanlinessScore;
                     HasHandoverVerification = true;
                     HandoverVerificationMessage = summary.SummaryMessage;
                     HandoverVerificationDigestShort = string.IsNullOrEmpty(summary.VerificationDigest)
                         ? string.Empty
-                        : $"SHA-256: {summary.VerificationDigest.Substring(0, Math.Min(16, summary.VerificationDigest.Length))}…";
+                        : $"SHA-256: {summary.VerificationDigest.Substring(0, Math.Min(16, summary.VerificationDigest.Length))}… · 청정도 {summary.CleanlinessScore}점";
                     HandoverPhase = HandoverScanPhase.Verified;
                     HandoverStatusBanner = summary.SummaryMessage;
                     StatusText = summary.IsCleanHandoverVerified

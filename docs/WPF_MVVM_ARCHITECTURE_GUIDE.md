@@ -1,6 +1,6 @@
-# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.76.8`)
+# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.77.0`)
 
-본 문서는 **WinPurify Pro (`v4.76.8` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 51개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
+본 문서는 **WinPurify Pro (`v4.77.0` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 51개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
 
 ---
 
@@ -75,11 +75,11 @@ WinPurifyPro/
 1. **단일 통합 실행 파일 & Partial ViewModel 분할 패턴**:
    - 기존에 분리되어 있던 `WinPurifyCommander.csproj`, Electron, PWA 중복 런타임을 제거하고 `WinPurifyPro.exe` 단일 바이너리가 기본 앱·`--commander` 관제 콘솔·`--service` 데몬을 모두 담당합니다.
    - `MainViewModel`은 핵심 상태(`MainViewModel.cs`), 클린 인수인계(`MainViewModel.Handover.cs`), 모듈·고속 유지보수 실행(`MainViewModel.Optimization.cs`), 통합 실행 결과 리포터(`MainViewModel.Reporter.cs`), 진단·업데이트(`MainViewModel.Diagnostics.cs`) 5개 파일로 분할되어 유지보수성을 높였습니다.
-2. **Clean Handover 8종 상황별 프리셋 · 통합 실행 결과 리포터 & 고위험 확인 게이트 (`v4.75.0` ~ `v4.76.8` 고도화)**:
-   - `MainViewModel` 생성 직후 백그라운드에서 `FreshHandoverService.ScanUserProfilesAsync()` 및 `ScanSessionArtifactsAsync()`(`app-remote-access`, `app-ai-dev-workstation`, `os-jump-lists-mru`, `OsEnvironment`, `os-network-wifi-profiles` 포함)를 비파괴 실행하며, 기동 시 모든 체크박스는 기본 해제(`false`) 상태로 시작합니다.
-   - 8종 상황별 기본 프리셋(`PreviousUsersAndSessions`, `SessionsOnly`, `FullMachineReset`, `CorporateTransfer`, `SharedClassroomReset`, `RepairShopOutbound`, `DevCredentialFocus`, `ResaleFactoryClean`) 및 `HandoverPolicyService`의 사용자 정의 프리셋(`handover_custom_presets.json`) 선택 시 **대상 항목과 하단 8대 안전·후처리 실행 옵션(`HandoverExecutionOptions`: `RunQuickMaintenance` · `SkipAutostartWipe` 포함)을 동시에 전환**합니다.
-   - GUI(`MainViewModel` 클린 인수인계·최적화·계정 정화·Default 프로필 복제/롤백)·LAN 원격 플릿(핸드오버·특수 기능)·무인 CLI(`--handover-auto`, `--schedule-run`) 완료 시 `ResultsReporterService`가 처리 내역과 소요 시간·SHA-256 다이제스트를 `execution_reports_history.json`에 자동 저장하며, HTML/CSV/JSON/Markdown 내보내기를 제공합니다.
-   - 실제 삭제 전 **`BuildDryRunReport` 드라이런 미리보기 + 통합 고위험 확인 게이트(`IsRiskConfirmModalOpen`/`IsFleetRiskConfirmOpen`/`IsHandoverConfirmModalOpen` + 명시적 체크박스 확인) + Live SafePoint 백업 게이트** 확인이 선행되며, **OneDrive KFM 리디렉션 경로 보호**, **NTFS ReparsePoint 차단**, **OEM 자동실행 화이트리스트 보존**, **`RestartExplorerSafely` 실패 임계치 제어**, **`TeardownBenchRemoteAgent`** 작업실 에이전트 자동 철수, **`ExecuteQuickMaintenance`(휴지통·DNS·Temp) 후처리** 및 **`Default` 프로필 `LocalSystem` 가드·SID ACL·원본 롤백**을 수행합니다.
+2. **Clean Handover 8종 상황별 프리셋 · 사전 준비도 5대 진단 · 청정도 점수 & 고위험 확인 게이트 (`v4.75.0` ~ `v4.77.0` 고도화)**:
+   - `MainViewModel` 생성 직후 백그라운드에서 `FreshHandoverService.ScanUserProfilesAsync()`(연결 끊김 Fast User Switching 타 세션 탐지 포함) 및 `ScanSessionArtifactsAsync()`(`app-vaults-vpn`, `os-privacy-traces`, New Outlook/WebView2, `app-remote-access`, `app-ai-dev-workstation`, `os-jump-lists-mru`, `OsEnvironment`, `os-network-wifi-profiles` 포함)와 `EvaluateHandoverReadinessAsync()` 5대 사전 준비도 진단을 비파괴 실행하며, 기동 시 모든 체크박스는 기본 해제(`false`) 상태로 시작합니다.
+   - 8종 상황별 기본 프리셋(`PreviousUsersAndSessions`, `SessionsOnly`, `FullMachineReset`, `CorporateTransfer`, `SharedClassroomReset`, `RepairShopOutbound`, `DevCredentialFocus`, `ResaleFactoryClean`) 및 `HandoverPolicyService`의 사용자 정의 프리셋(`handover_custom_presets.json`) 선택 시 **대상 항목과 하단 10대 안전·후처리 실행 옵션(`HandoverExecutionOptions`: `LogoffDisconnectedSessions` · `CreateSystemRestorePoint` · `RunQuickMaintenance` · `SkipAutostartWipe` 포함)을 동시에 전환**합니다.
+   - GUI(`MainViewModel` 클린 인수인계·최적화·계정 정화·Default 프로필 복제/롤백)·LAN 원격 플릿(핸드오버·특수 기능)·무인 CLI(`--handover-auto`, `--schedule-run`) 완료 시 `CleanlinessScore`(0~100점) 및 SHA-256 다이제스트를 산출해 `ResultsReporterService`가 `execution_reports_history.json`에 자동 저장하며, HTML/CSV/JSON/Markdown 내보내기를 제공합니다.
+   - 실제 삭제 전 **`BuildDryRunReport` 드라이런 미리보기 + 통합 고위험 확인 게이트(`IsRiskConfirmModalOpen`/`IsFleetRiskConfirmOpen`/`IsHandoverConfirmModalOpen` + 명시적 체크박스 확인) + Live SafePoint(및 선택적 VSS 복원지점) 백업 게이트** 확인이 선행되며, 연결 끊김 타 세션 자동 로그오프, **OneDrive KFM 리디렉션 경로 보호**, **NTFS ReparsePoint 차단**, **OEM 자동실행 화이트리스트 보존**, **`RestartExplorerSafely` 실패 임계치 제어**, **`TeardownBenchRemoteAgent`** 작업실 에이전트 자동 철수, **`ExecuteQuickMaintenance`(휴지통·DNS·Temp) 후처리** 및 **`Default` 프로필 `LocalSystem` 가드·SID ACL·원본 롤백**을 수행합니다.
 3. **단일 진실 원천 (`modules.manifest.json` v3.0) — 51개 정선 모듈 & 실용 유지보수**:
    - 효과가 없는 위약 트윅(RAM 압축·Standby List 강제 비우기·게이밍 부스트·레지스트리 조각모음 등 94종)을 제거하고 Brave 공장초기화(`spc-brave-factory-reset`)를 더한 **51개 정선 모듈**을 제공하며, `build.bat`·`build.ps1`·`dev-server.js`가 모두 동일 매니페스트를 참조합니다.
    - `ProfilePresetManager`는 `Safe` / `Deep` / `Performance`(작업실·성능) / `Privacy` / `ZeroTrace` 프리셋을 제공하며, 1-Click 유지보수로 `ExecuteQuickMaintenance`(휴지통 비우기·DNS 캐시 플러시·Temp 정리)를 실행합니다.

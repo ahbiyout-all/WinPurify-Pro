@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   CheckCircle2,
   Download,
   Eye,
+  FileText,
   KeyRound,
   Plus,
   Power,
@@ -29,6 +31,7 @@ import {
   HandoverProgressState,
   HandoverScanPhase,
   HandoverVerificationSummary,
+  computeHandoverReadiness,
   formatBytesReadable,
   getPresetDefaultExecutionOptions,
   getPresetMeta,
@@ -274,6 +277,11 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
 
   const isBusy = phase === 'scanning' || phase === 'purging';
 
+  const readiness = useMemo(
+    () => computeHandoverReadiness(profiles, artifacts, preset),
+    [profiles, artifacts, preset]
+  );
+
   const handleAddArtifactExclusion = (item: DetectedSessionArtifact) => {
     const baseId = item.artifactId.split('::')[0];
     if (exclusions.some(e => e.ruleType === 'ArtifactId' && (e.value === baseId || e.value === item.artifactId))) {
@@ -448,6 +456,38 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
             </div>
           </div>
         </div>
+        {/* Pre-Flight Readiness Audit Strip */}
+        <div className={`mt-4 pt-3 border-t flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs ${tokens.rowBorder}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Activity className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span className={`font-semibold ${tokens.accentBlue}`}>사전 준비도: {readiness.overallLabel}</span>
+            <span className={tokens.muted}>· {readiness.overallSummary}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {readiness.checks.map(chk => (
+              <span
+                key={chk.id}
+                title={chk.detail}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-medium cursor-default ${
+                  chk.severity === 'Critical'
+                    ? isLight
+                      ? 'bg-rose-50 border-rose-300 text-rose-800'
+                      : 'bg-rose-950/50 border-rose-700/70 text-rose-300'
+                    : chk.severity === 'Warning'
+                      ? isLight
+                        ? 'bg-amber-50 border-amber-300 text-amber-800'
+                        : 'bg-amber-950/45 border-amber-700/70 text-amber-300'
+                      : isLight
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                        : 'bg-emerald-950/45 border-emerald-700/70 text-emerald-300'
+                }`}
+              >
+                <span className="opacity-80">{chk.title}</span>
+                <span className="font-semibold">{chk.statusText}</span>
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
 
       {/* Verification Proof Banner (Post-Purge) */}
@@ -479,12 +519,17 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                 }`}
               />
               <div className="text-[13px]">
-                <div className="font-semibold">
-                  {verification.isCleanHandoverVerified
-                    ? '클린 환경 검증 완료 — 새 사용자 인수인계 준비됨'
-                    : hasPendingReboot
-                      ? `사용 중 파일 ${verification.pendingRebootPaths.length}건 재부팅 자동 삭제 예약 완료`
-                      : '부분 초기화 완료 (일부 잠금 항목 확인 필요)'}
+                <div className="font-semibold flex flex-wrap items-center gap-2">
+                  <span>
+                    {verification.isCleanHandoverVerified
+                      ? '클린 환경 검증 완료 — 새 사용자 인수인계 준비됨'
+                      : hasPendingReboot
+                        ? `사용 중 파일 ${verification.pendingRebootPaths.length}건 재부팅 자동 삭제 예약 완료`
+                        : '부분 초기화 완료 (일부 잠금 항목 확인 필요)'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded border border-emerald-500/50 bg-emerald-950/60 text-emerald-300 text-[11px] font-mono tabular-nums">
+                    청정도 {verification.cleanlinessScore ?? 100}점
+                  </span>
                 </div>
                 <div className="text-xs mt-0.5 font-mono tabular-nums opacity-90">
                   {verification.summaryMessage} · 검증 시각 {verification.completedAt}
@@ -495,6 +540,14 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onOpenAccountWizard}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>새 계정 · 전환</span>
+              </button>
               <button
                 type="button"
                 onClick={onOpenReporter}
@@ -647,9 +700,11 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
               Wi-Fi {executionOptions.includeWlanReset ? '소거' : '유지'} · Explorer{' '}
               {executionOptions.restartExplorer ? '재시작' : '유지'} · Startup{' '}
               {executionOptions.skipAutostartWipe ? '보존' : '정리'} · Temp/휴지통{' '}
-              {executionOptions.runQuickMaintenance ? '정리' : '생략'} · 원격서비스{' '}
+              {executionOptions.runQuickMaintenance ? '정리' : '생략'} · 타세션{' '}
+              {executionOptions.logoffDisconnectedSessions ? '로그오프' : '유지'} · 원격서비스{' '}
               {executionOptions.teardownRemoteAgent ? '철수' : '유지'} · 세이프포인트{' '}
               {executionOptions.createSafepoint ? 'ON' : 'OFF'}
+              {executionOptions.createSystemRestorePoint ? ' · VSS복원지점 ON' : ''}
             </span>
           </div>
 
@@ -880,7 +935,14 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-semibold truncate">{p.username}</span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[13px] font-semibold truncate">{p.username}</span>
+                          {p.isDisconnectedSessionLoaded && p.sessionStateLabel && (
+                            <span className="px-1.5 py-0.5 rounded border border-amber-500/50 bg-amber-950/50 text-amber-300 text-[10px] font-mono shrink-0">
+                              {p.sessionStateLabel}
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[12px] font-mono tabular-nums font-medium shrink-0">
                           {p.isSystemProtected ? '보호됨' : formatBytesReadable(p.estimatedBytes)}
                         </span>
@@ -1323,6 +1385,24 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                   className="w-3.5 h-3.5 rounded accent-emerald-600"
                 />
                 <span>공용 Startup/Run 자동실행 프로그램 보존 (키오스크·교육장 고정 프로그램 유지)</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={executionOptions.logoffDisconnectedSessions}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, logoffDisconnectedSessions: e.target.checked })}
+                  className="w-3.5 h-3.5 rounded accent-amber-500"
+                />
+                <span>연결 끊김(Fast User Switching) 상태의 이전 사용자 Windows 세션 자동 로그오프 후 프로필 삭제 (권장)</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={executionOptions.createSystemRestorePoint}
+                  onChange={e => onChangeExecutionOptions({ ...executionOptions, createSystemRestorePoint: e.target.checked })}
+                  className="w-3.5 h-3.5 rounded accent-violet-500"
+                />
+                <span>초기화 실행 직전 Windows 시스템 복원 지점(VSS Restore Point) 추가 생성 (선택 · 약 10~20초 소요)</span>
               </label>
             </div>
 

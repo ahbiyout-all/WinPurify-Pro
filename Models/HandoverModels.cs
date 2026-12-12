@@ -27,6 +27,8 @@ namespace WinPurifyPro.Models
         public bool TeardownRemoteAgent { get; set; } = false;
         public bool RunQuickMaintenance { get; set; } = false;
         public bool SkipAutostartWipe { get; set; } = false;
+        public bool LogoffDisconnectedSessions { get; set; } = true;
+        public bool CreateSystemRestorePoint { get; set; } = false;
 
         public HandoverExecutionOptions Clone() => new()
         {
@@ -37,7 +39,9 @@ namespace WinPurifyPro.Models
             RestartExplorer = RestartExplorer,
             TeardownRemoteAgent = TeardownRemoteAgent,
             RunQuickMaintenance = RunQuickMaintenance,
-            SkipAutostartWipe = SkipAutostartWipe
+            SkipAutostartWipe = SkipAutostartWipe,
+            LogoffDisconnectedSessions = LogoffDisconnectedSessions,
+            CreateSystemRestorePoint = CreateSystemRestorePoint
         };
     }
 
@@ -64,7 +68,7 @@ namespace WinPurifyPro.Models
         public DateTime UpdatedAt { get; set; } = DateTime.Now;
 
         public string SummaryMeta =>
-            $"프로필 {(RemovePreviousProfiles ? "제거" : "유지")} · 영역 {SelectedArtifactIds.Count}건 · Wi-Fi {(ExecutionOptions.IncludeWlanReset ? "소거" : "유지")} · Temp·휴지통 {(ExecutionOptions.RunQuickMaintenance ? "정리" : "생략")} · 원격철수 {(ExecutionOptions.TeardownRemoteAgent ? "예" : "유지")}";
+            $"프로필 {(RemovePreviousProfiles ? "제거" : "유지")} · 영역 {SelectedArtifactIds.Count}건 · Wi-Fi {(ExecutionOptions.IncludeWlanReset ? "소거" : "유지")} · Temp·휴지통 {(ExecutionOptions.RunQuickMaintenance ? "정리" : "생략")} · 원격철수 {(ExecutionOptions.TeardownRemoteAgent ? "예" : "유지")}{(ExecutionOptions.CreateSystemRestorePoint ? " · VSS복원지점" : "")}";
     }
 
     public enum HandoverScanPhase
@@ -155,6 +159,28 @@ namespace WinPurifyPro.Models
         public List<HandoverDryRunItem> ProtectedOrExcluded { get; set; } = new();
     }
 
+    public class HandoverReadinessCheck
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string StatusText { get; set; } = string.Empty;
+        public string Severity { get; set; } = "Ok"; // "Ok" | "Warning" | "Critical"
+        public string Detail { get; set; } = string.Empty;
+    }
+
+    public class HandoverReadinessReport
+    {
+        public DateTime EvaluatedAt { get; set; } = DateTime.Now;
+        public bool IsAdministrator { get; set; }
+        public bool HasDefaultProfileBackup { get; set; }
+        public bool IsRemoteAgentRunning { get; set; }
+        public int LoadedForeignSessionsCount { get; set; }
+        public int RunningLockingProcessesCount { get; set; }
+        public string OverallLabel { get; set; } = "준비 양호";
+        public string OverallSummary { get; set; } = string.Empty;
+        public List<HandoverReadinessCheck> Checks { get; set; } = new();
+    }
+
     public class LocalAccountProvisionResult
     {
         public bool Success { get; set; }
@@ -186,6 +212,9 @@ namespace WinPurifyPro.Models
         public string ProtectionReason { get; set; } = string.Empty;
         public bool PendingRebootScheduled { get; set; }
         public string LockedHints { get; set; } = string.Empty;
+        public int? ActiveWindowsSessionId { get; set; }
+        public bool IsDisconnectedSessionLoaded { get; set; }
+        public string SessionStateLabel { get; set; } = string.Empty;
 
         private long _estimatedBytes;
         public long EstimatedBytes
@@ -367,6 +396,7 @@ namespace WinPurifyPro.Models
         public long DryRunEstimatedBytes { get; set; }
         public string ProvisionedAccountName { get; set; } = string.Empty;
         public string VerificationDigest { get; set; } = string.Empty;
+        public int CleanlinessScore { get; set; } = 100;
         public bool IsCleanHandoverVerified { get; set; }
         public string SummaryMessage { get; set; } = string.Empty;
         public List<string> PendingRebootPaths { get; set; } = new();

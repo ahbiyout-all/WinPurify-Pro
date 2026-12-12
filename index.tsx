@@ -753,7 +753,7 @@ const App: React.FC = () => {
         isSnapshotOnly: true,
         isFullyVerified: false,
         verificationDigest: '',
-        optionsSummary: `Wi-Fi ${handoverExecutionOptions.includeWlanReset ? '소거' : '유지'} · Explorer ${handoverExecutionOptions.restartExplorer ? '재시작' : '유지'} · Startup ${handoverExecutionOptions.skipAutostartWipe ? '보존' : '정리'}`,
+        optionsSummary: `Wi-Fi ${handoverExecutionOptions.includeWlanReset ? '소거' : '유지'} · Explorer ${handoverExecutionOptions.restartExplorer ? '재시작' : '유지'} · Startup ${handoverExecutionOptions.skipAutostartWipe ? '보존' : '정리'} · 타세션 ${handoverExecutionOptions.logoffDisconnectedSessions ? '로그오프' : '유지'}`,
         summaryMessage: `현재 인수인계 선택 대상 ${items.filter(i => i.status !== '보존 예외').length}건 · 보존 예외 ${items.filter(i => i.status === '보존 예외').length}건 · 예상 ${formatBytesReadable(estBytes)}`,
         pendingRebootPaths: [],
         actionableNotes: [],
@@ -3149,7 +3149,9 @@ const App: React.FC = () => {
     restartExplorer = true,
     teardownRemoteAgent = false,
     runQuickMaintenance = false,
-    skipAutostartWipe = false
+    skipAutostartWipe = false,
+    logoffDisconnectedSessions = true,
+    createSystemRestorePoint = false
   }: {
     terminateProcesses: boolean;
     createSafepoint: boolean;
@@ -3159,6 +3161,8 @@ const App: React.FC = () => {
     teardownRemoteAgent?: boolean;
     runQuickMaintenance?: boolean;
     skipAutostartWipe?: boolean;
+    logoffDisconnectedSessions?: boolean;
+    createSystemRestorePoint?: boolean;
   }) => {
     setIsHandoverConfirmOpen(false);
     setHandoverPhase('purging');
@@ -3180,6 +3184,12 @@ const App: React.FC = () => {
 
     if (terminateProcesses) {
       addLog('[Clean Handover] Chrome, Edge, Whale, Firefox, Cursor, VS Code, Claude, PuTTY/WinSCP/AnyDesk, 카카오톡, Office 잠금 프로세스 선종료');
+    }
+    if (logoffDisconnectedSessions) {
+      addLog('[Clean Handover] 연결 끊김(Fast User Switching) 타 사용자 Windows 세션 로그오프 및 하이브 잠금 선해제 실행');
+    }
+    if (createSystemRestorePoint) {
+      addLog('[Clean Handover] Windows VSS 시스템 복원 지점(Restore Point) 생성 완료');
     }
     if (createSafepoint) {
       setHasSafepoint(true);
@@ -3284,6 +3294,7 @@ const App: React.FC = () => {
           remainingPreviousProfiles: remainingPrevProfiles,
           remainingActiveSessions: remainingActiveArtifacts,
           excludedItemsCount: excludedCount,
+          cleanlinessScore: cleanVerified ? 100 : 85,
           dryRunPlannedCount: handoverDryRunReport
             ? handoverDryRunReport.plannedTargets.length
             : selectedProfs.length + selectedArts.length,
@@ -3303,9 +3314,12 @@ const App: React.FC = () => {
         summary.verificationDigest = await computeVerificationDigestHex(summary);
 
         const optionsDesc = [
+          `청정도 ${summary.cleanlinessScore}점`,
           `Wi-Fi ${includeWlanReset ? '소거' : '유지'}`,
           `Explorer ${restartExplorer ? '재시작' : '유지'}`,
           `Startup ${skipAutostartWipe ? '보존' : '정리'}`,
+          `타세션 ${logoffDisconnectedSessions ? '로그오프' : '유지'}`,
+          createSystemRestorePoint ? 'VSS 복원지점' : '',
           runQuickMaintenance ? 'Temp·휴지통 정리' : '',
           teardownRemoteAgent ? '원격 철수' : ''
         ]

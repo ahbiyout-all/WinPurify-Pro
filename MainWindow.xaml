@@ -821,6 +821,69 @@
                     <!-- Active Policy & Coupled Safety Indicator -->
                     <TextBlock Text="{Binding ActiveHandoverPolicySummary}" FontSize="11" Foreground="{DynamicResource TextSecondary}" Margin="2,0,0,4" TextTrimming="CharacterEllipsis" />
 
+                    <!-- Pre-Flight Readiness Audit Strip -->
+                    <Border Visibility="{Binding HasHandoverReadiness, Converter={StaticResource BoolToVis}}"
+                            Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" CornerRadius="7" Padding="10,6" Margin="0,2,0,4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                                <TextBlock Text="🩺 사전 준비도: " FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding HandoverReadinessOverallLabel}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentCyan}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Text="{Binding HandoverReadinessSummary}" FontSize="10.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <ItemsControl Grid.Column="1" ItemsSource="{Binding HandoverReadinessChecks}" HorizontalAlignment="Right">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="4" Padding="6,2" Margin="4,1,0,1" BorderThickness="1" ToolTip="{Binding Detail}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#064E3B" />
+                                                    <Setter Property="BorderBrush" Value="#10B981" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                                                            <Setter Property="Background" Value="#451A03" />
+                                                            <Setter Property="BorderBrush" Value="#F59E0B" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Severity}" Value="Critical">
+                                                            <Setter Property="Background" Value="#4C0519" />
+                                                            <Setter Property="BorderBrush" Value="#F43F5E" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Title}" FontSize="10" Foreground="#CBD5E1" Margin="0,0,4,0" />
+                                                <TextBlock Text="{Binding StatusText}" FontSize="10" FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#34D399" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                                                                    <Setter Property="Foreground" Value="#FBBF24" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Severity}" Value="Critical">
+                                                                    <Setter Property="Foreground" Value="#FB7185" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </Border>
+
                     <!-- Collapsible Custom Preset Save/Apply/Delete Strip -->
                     <Border Visibility="{Binding IsCustomPresetBarOpen, Converter={StaticResource BoolToVis}}"
                             Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" CornerRadius="7" Padding="10,8" Margin="0,2,0,0">
@@ -902,7 +965,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{Binding HandoverVerificationTitle}" FontWeight="Bold" FontSize="12">
+                                    <TextBlock Text="{Binding HandoverVerificationTitle}" FontWeight="Bold" FontSize="12" VerticalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Setter Property="Foreground" Value="#4ADE80" />
@@ -914,7 +977,10 @@
                                             </Style>
                                         </TextBlock.Style>
                                     </TextBlock>
-                                    <TextBlock Text="{Binding HandoverVerificationMessage}" Foreground="#F8FAFC" FontSize="12" TextWrapping="Wrap" />
+                                    <Border Background="#0F172A" BorderBrush="#10B981" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="4,0,6,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding HandoverCleanlinessScoreText}" FontSize="10.5" FontWeight="Bold" Foreground="#34D399" />
+                                    </Border>
+                                    <TextBlock Text="{Binding HandoverVerificationMessage}" Foreground="#F8FAFC" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding HandoverPendingRebootCount, StringFormat=' ({0}건 예약)'}"
                                                Visibility="{Binding HasPendingRebootItems, Converter={StaticResource BoolToVis}}"
                                                Foreground="#FBBF24" FontWeight="Bold" FontSize="11.5" VerticalAlignment="Center" Margin="4,0,0,0" />
@@ -924,6 +990,11 @@
                                            FontFamily="Consolas" FontSize="10" Foreground="#94A3B8" Margin="0,3,0,0" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <Button Content="🆕 새 계정·전환" Command="{Binding OpenAccountWizardCommand}"
+                                        Background="#0F766E" Foreground="#F8FAFC" BorderBrush="#14B8A6" BorderThickness="1"
+                                        Padding="10,5" FontSize="11" FontWeight="Bold" Margin="0,0,6,0" Cursor="Hand">
+                                    <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="5"/></Style></Button.Resources>
+                                </Button>
                                 <Button Content="📊 결과 리포터" Command="{Binding OpenResultsReporterModalCommand}"
                                         Background="#0369A1" Foreground="#F8FAFC" BorderBrush="#0284C7" BorderThickness="1"
                                         Padding="10,5" FontSize="11" FontWeight="Bold" Margin="0,0,6,0" Cursor="Hand">
@@ -1002,9 +1073,15 @@
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
                                                             <TextBlock Grid.Column="0" Text="{Binding Username}" FontWeight="Bold" FontSize="12.5" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                            <Border Grid.Column="1" Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding AccountType}" FontSize="9.5" Foreground="{DynamicResource AccentCyan}" />
-                                                            </Border>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                                                                <Border Visibility="{Binding IsDisconnectedSessionLoaded, Converter={StaticResource BoolToVis}}"
+                                                                        Background="#451A03" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,4,0">
+                                                                    <TextBlock Text="{Binding SessionStateLabel}" FontSize="9.5" Foreground="#FBBF24" />
+                                                                </Border>
+                                                                <Border Background="{DynamicResource BgDark}" BorderBrush="{DynamicResource BorderDark}" BorderThickness="1" CornerRadius="4" Padding="5,1">
+                                                                    <TextBlock Text="{Binding AccountType}" FontSize="9.5" Foreground="{DynamicResource AccentCyan}" />
+                                                                </Border>
+                                                            </StackPanel>
                                                         </Grid>
                                                         <TextBlock Text="{Binding ProfilePath}" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                                                     </StackPanel>
@@ -2876,8 +2953,14 @@
                     <CheckBox IsChecked="{Binding HandoverRunQuickMaintenance, Mode=TwoWay}" Foreground="#38BDF8" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
                         <TextBlock Text="초기화 완료 후 휴지통 비우기 · DNS 캐시 플러시 · Temp 임시 파일 고속 정리 (출고·매각·공용 권장)" TextWrapping="Wrap" />
                     </CheckBox>
-                    <CheckBox IsChecked="{Binding HandoverSkipAutostartWipe, Mode=TwoWay}" Foreground="#34D399" FontSize="11.5" Margin="0,0,0,10" VerticalContentAlignment="Center">
+                    <CheckBox IsChecked="{Binding HandoverSkipAutostartWipe, Mode=TwoWay}" Foreground="#34D399" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
                         <TextBlock Text="공용 Startup/Run 자동실행 프로그램 보존 (키오스크·교육장 고정 앱 유지)" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding HandoverLogoffDisconnectedSessions, Mode=TwoWay}" Foreground="#FBBF24" FontSize="11.5" Margin="0,0,0,4" VerticalContentAlignment="Center">
+                        <TextBlock Text="연결 끊김(Fast User Switching) 상태의 이전 사용자 Windows 세션 자동 로그오프 후 프로필 삭제 (권장)" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <CheckBox IsChecked="{Binding HandoverCreateSystemRestorePoint, Mode=TwoWay}" Foreground="#A78BFA" FontSize="11.5" Margin="0,0,0,10" VerticalContentAlignment="Center">
+                        <TextBlock Text="초기화 실행 직전 Windows 시스템 복원 지점(VSS Restore Point) 추가 생성 (선택 · 약 10~20초 소요)" TextWrapping="Wrap" />
                     </CheckBox>
 
                     <!-- Explicit High-Risk Acknowledgement Box -->
@@ -2957,6 +3040,14 @@
 
                     <!-- Step 1: Account Name & Role -->
                     <StackPanel Visibility="{Binding AccountWizardStepStr, Converter={StaticResource StrEqToVis}, ConverterParameter=1}">
+                        <TextBlock Text="빠른 역할 템플릿 선택 (선택 사항)" FontSize="11" Foreground="#94A3B8" Margin="0,0,0,5" />
+                        <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
+                            <Button Content="👔 신입사원 (NewStaff)" Command="{Binding ApplyAccountWizardPresetCommand}" CommandParameter="newstaff" Style="{StaticResource PresetButton}" Foreground="#38BDF8" Padding="8,4" FontSize="10.5" Margin="0,0,5,4" />
+                            <Button Content="👤 일반 표준 (User)" Command="{Binding ApplyAccountWizardPresetCommand}" CommandParameter="standard" Style="{StaticResource PresetButton}" Foreground="#34D399" Padding="8,4" FontSize="10.5" Margin="0,0,5,4" />
+                            <Button Content="🛠️ 고객 인도 (Customer)" Command="{Binding ApplyAccountWizardPresetCommand}" CommandParameter="repair" Style="{StaticResource PresetButton}" Foreground="#FBBF24" Padding="8,4" FontSize="10.5" Margin="0,0,5,4" />
+                            <Button Content="🔑 사내 IT관리 (ITAdmin)" Command="{Binding ApplyAccountWizardPresetCommand}" CommandParameter="admin" Style="{StaticResource PresetButton}" Foreground="#C084FC" Padding="8,4" FontSize="10.5" Margin="0,0,0,4" />
+                        </WrapPanel>
+
                         <TextBlock Text="새 Windows 계정 이름 (영문·숫자·._- 2~20자)" FontSize="11.5" Foreground="#CBD5E1" Margin="0,0,0,4" />
                         <TextBox Text="{Binding NewAccountUsername, UpdateSourceTrigger=PropertyChanged}"
                                  Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" BorderThickness="1" Padding="9,7" FontSize="12" Margin="0,0,0,10" />
@@ -2965,9 +3056,10 @@
                         <TextBox Text="{Binding NewAccountDisplayName, UpdateSourceTrigger=PropertyChanged}"
                                  Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" BorderThickness="1" Padding="9,7" FontSize="12" Margin="0,0,0,10" />
 
-                        <CheckBox IsChecked="{Binding NewAccountIsAdmin, Mode=TwoWay}" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,14" VerticalContentAlignment="Center">
+                        <CheckBox IsChecked="{Binding NewAccountIsAdmin, Mode=TwoWay}" Foreground="#E2E8F0" FontSize="11.5" Margin="0,0,0,8" VerticalContentAlignment="Center">
                             <TextBlock Text="관리자 그룹(Administrators) 권한 부여 (미선택 시 일반 표준 사용자)" TextWrapping="Wrap" />
                         </CheckBox>
+                        <TextBlock Text="ℹ️ 생성된 계정은 첫 로그인 시 C:\Users\Default 클린 템플릿 환경을 자동으로 상속받습니다." FontSize="10.5" Foreground="#94A3B8" TextWrapping="Wrap" Margin="0,0,0,12" />
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Content="🔄 기본값 복원" Command="{Binding ResetAccountWizardDefaultsCommand}" CommandParameter="{Binding ElementName=WizardAccountPasswordBox}"

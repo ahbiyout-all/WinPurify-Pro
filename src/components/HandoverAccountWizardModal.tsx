@@ -44,6 +44,7 @@ export const HandoverAccountWizardModal: React.FC<HandoverAccountWizardModalProp
   const [displayName, setDisplayName] = useState('');
   const [makeAdministrator, setMakeAdministrator] = useState(false);
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [forcePwdChange, setForcePwdChange] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -62,10 +63,12 @@ export const HandoverAccountWizardModal: React.FC<HandoverAccountWizardModalProp
       snapshotRef.current = { username, displayName, makeAdministrator, forcePwdChange };
       setStep(1);
       setPassword('');
+      setConfirmPassword('');
       setErrorMsg('');
     }
     if (!isOpen && wasOpenRef.current) {
       setPassword('');
+      setConfirmPassword('');
     }
     wasOpenRef.current = isOpen;
   }, [isOpen, username, displayName, makeAdministrator, forcePwdChange]);
@@ -127,6 +130,7 @@ export const HandoverAccountWizardModal: React.FC<HandoverAccountWizardModalProp
 
   const handleCloseCancel = () => {
     setPassword('');
+    setConfirmPassword('');
     setErrorMsg('');
     if (step < 3 && snapshotRef.current) {
       setUsername(snapshotRef.current.username);
@@ -143,9 +147,35 @@ export const HandoverAccountWizardModal: React.FC<HandoverAccountWizardModalProp
     setMakeAdministrator(false);
     setForcePwdChange(true);
     setPassword('');
+    setConfirmPassword('');
     setErrorMsg('');
     setResult(null);
     setStep(1);
+  };
+
+  const applyQuickRolePreset = (role: 'newstaff' | 'standard' | 'repair' | 'admin') => {
+    setErrorMsg('');
+    if (role === 'standard') {
+      setUsername('User');
+      setDisplayName('Standard User');
+      setMakeAdministrator(false);
+      setForcePwdChange(false);
+    } else if (role === 'repair') {
+      setUsername('Customer');
+      setDisplayName('Customer Account');
+      setMakeAdministrator(true);
+      setForcePwdChange(true);
+    } else if (role === 'admin') {
+      setUsername('ITAdmin');
+      setDisplayName('IT Administrator');
+      setMakeAdministrator(true);
+      setForcePwdChange(true);
+    } else {
+      setUsername('NewStaff');
+      setDisplayName('New Employee');
+      setMakeAdministrator(false);
+      setForcePwdChange(true);
+    }
   };
 
   const handleNextStep = () => {
@@ -168,10 +198,15 @@ export const HandoverAccountWizardModal: React.FC<HandoverAccountWizardModalProp
       setErrorMsg('임시 비밀번호는 6~127자 범위여야 하며 줄바꿈이나 제어 문자를 포함할 수 없습니다.');
       return;
     }
+    if (password !== confirmPassword) {
+      setErrorMsg('임시 비밀번호 확인 입력이 일치하지 않습니다.');
+      return;
+    }
     setIsSubmitting(true);
     setErrorMsg('');
     const transientPassword = password;
     setPassword('');
+    setConfirmPassword('');
 
     try {
       const res = await onProvisionAccount({
@@ -233,6 +268,28 @@ export const HandoverAccountWizardModal: React.FC<HandoverAccountWizardModalProp
           {step === 1 && (
             <div className="space-y-3">
               <div>
+                <div className={`text-[11px] font-semibold mb-1.5 ${tokens.muted}`}>
+                  빠른 역할 템플릿 선택 (선택 사항)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'newstaff', label: '신입사원 (NewStaff)' },
+                    { id: 'standard', label: '일반 표준 (User)' },
+                    { id: 'repair', label: '고객 인도 (Customer)' },
+                    { id: 'admin', label: '사내 IT관리 (ITAdmin)' }
+                  ].map(presetBtn => (
+                    <button
+                      key={presetBtn.id}
+                      type="button"
+                      onClick={() => applyQuickRolePreset(presetBtn.id as 'newstaff' | 'standard' | 'repair' | 'admin')}
+                      className={`px-2.5 py-1 rounded border text-[11px] font-semibold cursor-pointer ${tokens.btnSecondary}`}
+                    >
+                      {presetBtn.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
                 <label className={`block mb-1 font-semibold ${tokens.muted}`}>
                   새 Windows 계정 이름 (영문·숫자·._- 2~20자)
                 </label>
@@ -265,6 +322,9 @@ export const HandoverAccountWizardModal: React.FC<HandoverAccountWizardModalProp
                 />
                 <span>관리자 그룹(Administrators) 권한 부여 (미선택 시 일반 표준 사용자)</span>
               </label>
+              <p className={`text-[11px] ${tokens.muted}`}>
+                생성된 계정은 첫 로그인 시 <span className="font-mono">C:\Users\Default</span> 클린 템플릿 환경을 자동으로 상속받습니다.
+              </p>
             </div>
           )}
 
@@ -295,6 +355,23 @@ export const HandoverAccountWizardModal: React.FC<HandoverAccountWizardModalProp
                     autoComplete="new-password"
                     onChange={e => setPassword(e.target.value)}
                     placeholder="새 사용자 초기 암호 입력"
+                    className={`w-full pl-8 pr-3 py-2 rounded-lg border text-xs focus:outline-none ${tokens.input}`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className={`block mb-1 font-semibold ${tokens.muted}`}>
+                  임시 로그인 암호 확인
+                </label>
+                <div className="relative">
+                  <KeyRound className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${tokens.muted}`} />
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    autoComplete="new-password"
+                    onChange={e => setConfirmPassword(e.target.value)}
+                    placeholder="비밀번호 재입력"
                     className={`w-full pl-8 pr-3 py-2 rounded-lg border text-xs focus:outline-none ${tokens.input}`}
                   />
                 </div>

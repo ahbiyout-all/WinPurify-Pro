@@ -40,6 +40,8 @@ namespace WinPurifyPro.Models
         public bool? CreateSafepoint { get; set; }
         public bool? RunQuickMaintenance { get; set; }
         public bool? SkipAutostartWipe { get; set; }
+        public bool? LogoffDisconnectedSessions { get; set; }
+        public bool? CreateSystemRestorePoint { get; set; }
         public bool? RemovePreviousProfiles { get; set; }
         public string? CustomPresetName { get; set; }
         public List<string>? CustomTargetDomains { get; set; }
@@ -166,7 +168,7 @@ namespace WinPurifyPro.Models
         private int _appliedRules;
         public int AppliedRules { get => _appliedRules; set { _appliedRules = value; OnPropertyChanged(); } }
 
-        private int _totalRules = 50;
+        private int _totalRules = 51;
         public int TotalRules { get => _totalRules; set { _totalRules = value; OnPropertyChanged(); } }
 
         private string _lastSeen = "방금 전";

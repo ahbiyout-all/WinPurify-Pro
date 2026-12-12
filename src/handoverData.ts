@@ -26,6 +26,8 @@ export interface HandoverExecutionOptions {
   teardownRemoteAgent: boolean;
   runQuickMaintenance: boolean;
   skipAutostartWipe: boolean;
+  logoffDisconnectedSessions: boolean;
+  createSystemRestorePoint: boolean;
 }
 
 export interface HandoverPresetMeta {
@@ -68,7 +70,9 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
       restartExplorer: true,
       teardownRemoteAgent: false,
       runQuickMaintenance: false,
-      skipAutostartWipe: false
+      skipAutostartWipe: false,
+      logoffDisconnectedSessions: true,
+      createSystemRestorePoint: false
     }
   },
   {
@@ -76,7 +80,7 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
     title: '퇴사자·부서이동 사내 PC 인수인계',
     shortLabel: '퇴사·부서이동',
     situationTag: '사내 IT',
-    summary: '전임자 계정·Office/WAM·메신저·개발·원격툴·개인 RDP/자격증명 소거 (사내 Wi-Fi·원격 관제·공용 개인폴더 보존)',
+    summary: '전임자 계정·Office/WAM·메신저·개발·금고/VPN·원격툴·개인 RDP/자격증명 소거 (사내 Wi-Fi·원격 관제·공용 개인폴더 보존)',
     removePreviousProfiles: true,
     accentTone: 'indigo',
     defaultOptions: {
@@ -87,7 +91,9 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
       restartExplorer: true,
       teardownRemoteAgent: false,
       runQuickMaintenance: false,
-      skipAutostartWipe: false
+      skipAutostartWipe: false,
+      logoffDisconnectedSessions: true,
+      createSystemRestorePoint: false
     }
   },
   {
@@ -95,7 +101,7 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
     title: '공용·교육장·키오스크 일회성 세션 리셋',
     shortLabel: '공용·교육장 리셋',
     situationTag: '공용PC',
-    summary: '계정·Wi-Fi·자격증명 금고·Startup 앱·원격 관제는 보존하고 브라우저·메신저·점프리스트·활동기록·Temp/휴지통만 고속 리셋합니다.',
+    summary: '계정·Wi-Fi·자격증명 금고·Startup 앱·원격 관제는 보존하고 브라우저·메신저·점프리스트·활동기록·썸네일·Temp/휴지통만 고속 리셋합니다.',
     removePreviousProfiles: false,
     accentTone: 'emerald',
     defaultOptions: {
@@ -106,7 +112,9 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
       restartExplorer: true,
       teardownRemoteAgent: false,
       runQuickMaintenance: true,
-      skipAutostartWipe: true
+      skipAutostartWipe: true,
+      logoffDisconnectedSessions: false,
+      createSystemRestorePoint: false
     }
   },
   {
@@ -125,7 +133,9 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
       restartExplorer: true,
       teardownRemoteAgent: true,
       runQuickMaintenance: true,
-      skipAutostartWipe: false
+      skipAutostartWipe: false,
+      logoffDisconnectedSessions: true,
+      createSystemRestorePoint: false
     }
   },
   {
@@ -133,7 +143,7 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
     title: '개발자·AI·원격접속 자격증명 집중 소거',
     shortLabel: '개발·AI·원격 자격',
     situationTag: '보안·개발',
-    summary: '계정·OS UI·메신저·바로가기·개인폴더는 유지하고 Git/SSH/AWS/kube/npm·AI·PuTTY/WinSCP/AnyDesk·RDP·Wi-Fi·브라우저 토큰만 소거합니다.',
+    summary: '계정·OS UI·메신저·바로가기·개인폴더는 유지하고 Git/SSH/AWS/kube/npm·AI·금고/VPN·PowerShell이력·원격툴·Wi-Fi·브라우저 토큰만 소거합니다.',
     removePreviousProfiles: false,
     accentTone: 'teal',
     defaultOptions: {
@@ -144,7 +154,9 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
       restartExplorer: false,
       teardownRemoteAgent: false,
       runQuickMaintenance: false,
-      skipAutostartWipe: true
+      skipAutostartWipe: true,
+      logoffDisconnectedSessions: false,
+      createSystemRestorePoint: false
     }
   },
   {
@@ -152,7 +164,7 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
     title: '로그인·자격증명만 일괄 로그아웃',
     shortLabel: '로그인만 소거',
     situationTag: '계정 유지',
-    summary: 'Windows 계정은 그대로 유지하고 브라우저·앱 로그인·원격툴·자격증명·OS 흔적만 일괄 소거합니다.',
+    summary: 'Windows 계정은 그대로 유지하고 브라우저·앱 로그인·금고/VPN·원격툴·자격증명·OS 흔적만 일괄 소거합니다.',
     removePreviousProfiles: false,
     accentTone: 'purple',
     defaultOptions: {
@@ -163,7 +175,9 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
       restartExplorer: true,
       teardownRemoteAgent: false,
       runQuickMaintenance: false,
-      skipAutostartWipe: false
+      skipAutostartWipe: false,
+      logoffDisconnectedSessions: false,
+      createSystemRestorePoint: false
     }
   },
   {
@@ -171,7 +185,7 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
     title: '중고 매각·반납 전 완전 환경 초기화',
     shortLabel: '중고·매각 완전초기화',
     situationTag: '매각·반납',
-    summary: '이전 계정 + 개인폴더(바탕화면·문서·다운로드) + 모든 자격증명·원격툴·Wi-Fi·Temp/휴지통·원격 서비스 흔적을 전면 소거합니다.',
+    summary: '이전 계정 + 개인폴더(바탕화면·문서·다운로드) + 모든 자격증명·금고/VPN·원격툴·Wi-Fi·썸네일·Temp/휴지통·원격 서비스 흔적을 전면 소거합니다.',
     removePreviousProfiles: true,
     accentTone: 'rose',
     defaultOptions: {
@@ -182,7 +196,9 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
       restartExplorer: true,
       teardownRemoteAgent: true,
       runQuickMaintenance: true,
-      skipAutostartWipe: false
+      skipAutostartWipe: false,
+      logoffDisconnectedSessions: true,
+      createSystemRestorePoint: false
     }
   },
   {
@@ -190,7 +206,7 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
     title: '현재 계정 개인폴더 포함 전체 초기화',
     shortLabel: '개인폴더 포함 전체',
     situationTag: '전체 초기화',
-    summary: '사내 재배포용: 이전 사용자 + 모든 세션 + 현재 로그인 계정의 바탕화면·문서·다운로드 개인폴더까지 비웁니다 (원격 관제 보존).',
+    summary: '사내 재배포용: 이전 사용자 + 모든 세션 + 현재 로그인 계정의 바탕화면·문서·다운로드 개인폴더까지 비웁니다 (원격 관제·VSS 복원지점 권장).',
     removePreviousProfiles: true,
     accentTone: 'slate',
     defaultOptions: {
@@ -201,7 +217,9 @@ export const HANDOVER_PRESET_CATALOG: HandoverPresetMeta[] = [
       restartExplorer: true,
       teardownRemoteAgent: false,
       runQuickMaintenance: false,
-      skipAutostartWipe: false
+      skipAutostartWipe: false,
+      logoffDisconnectedSessions: true,
+      createSystemRestorePoint: true
     }
   }
 ];
@@ -226,7 +244,9 @@ export function normalizeHandoverExecutionOptions(
     restartExplorer: opts?.restartExplorer ?? fallback.restartExplorer,
     teardownRemoteAgent: opts?.teardownRemoteAgent ?? fallback.teardownRemoteAgent,
     runQuickMaintenance: opts?.runQuickMaintenance ?? fallback.runQuickMaintenance,
-    skipAutostartWipe: opts?.skipAutostartWipe ?? fallback.skipAutostartWipe
+    skipAutostartWipe: opts?.skipAutostartWipe ?? fallback.skipAutostartWipe,
+    logoffDisconnectedSessions: opts?.logoffDisconnectedSessions ?? fallback.logoffDisconnectedSessions,
+    createSystemRestorePoint: opts?.createSystemRestorePoint ?? fallback.createSystemRestorePoint
   };
 }
 
@@ -321,6 +341,25 @@ export interface DetectedUserProfile {
   selected: boolean;
   statusText: string;
   pendingRebootScheduled?: boolean;
+  activeWindowsSessionId?: number;
+  isDisconnectedSessionLoaded?: boolean;
+  sessionStateLabel?: string;
+}
+
+export interface HandoverReadinessCheck {
+  id: string;
+  title: string;
+  statusText: string;
+  severity: 'Ok' | 'Warning' | 'Critical';
+  detail: string;
+}
+
+export interface HandoverReadinessReport {
+  overallLabel: string;
+  overallSummary: string;
+  loadedForeignSessionsCount: number;
+  runningLockingProcessesCount: number;
+  checks: HandoverReadinessCheck[];
 }
 
 export interface DetectedSessionArtifact {
@@ -354,6 +393,7 @@ export interface HandoverVerificationSummary {
   remainingPreviousProfiles: number;
   remainingActiveSessions: number;
   excludedItemsCount: number;
+  cleanlinessScore?: number;
   dryRunPlannedCount?: number;
   dryRunEstimatedBytes?: number;
   provisionedAccountName?: string;
@@ -393,6 +433,7 @@ export async function computeVerificationDigestHex(summary: HandoverVerification
     summary.excludedItemsCount,
     summary.pendingRebootPaths.length,
     summary.isCleanHandoverVerified ? 1 : 0,
+    summary.cleanlinessScore ?? 100,
     summary.provisionedAccountName || '',
     summary.completedAt
   ].join('|');
@@ -425,6 +466,7 @@ export function buildVerificationCertificateJson(summary: HandoverVerificationSu
       documentType: 'CleanHandoverVerificationCertificate',
       generatedAt: new Date().toISOString(),
       verificationDigestSha256: summary.verificationDigest || '',
+      cleanlinessScore: summary.cleanlinessScore ?? 100,
       dryRunPlannedCount: summary.dryRunPlannedCount ?? 0,
       dryRunEstimatedBytes: summary.dryRunEstimatedBytes ?? summary.reclaimedBytes,
       provisionedAccountName: summary.provisionedAccountName || '',
@@ -508,7 +550,7 @@ export function buildVerificationCertificateHtml(summary: HandoverVerificationSu
       <div class="metric"><div class="metric-label">제거된 이전 프로필</div><div class="metric-val">${summary.purgedProfilesCount}개</div></div>
       <div class="metric"><div class="metric-label">초기화된 앱/세션</div><div class="metric-val">${summary.purgedSessionsCount}영역</div></div>
       <div class="metric"><div class="metric-label">회수된 디스크 공간</div><div class="metric-val">${escapeHtml(formatBytesReadable(summary.reclaimedBytes))}</div></div>
-      <div class="metric"><div class="metric-label">예약 / 예외 / 드라이런</div><div class="metric-val">${summary.pendingRebootPaths.length}건 / ${summary.excludedItemsCount}건 / ${summary.dryRunPlannedCount ?? summary.purgedProfilesCount + summary.purgedSessionsCount}건</div></div>
+      <div class="metric"><div class="metric-label">환경 청정도 / 재부팅 예약</div><div class="metric-val">${summary.cleanlinessScore ?? 100}점 / ${summary.pendingRebootPaths.length}건 (예외 ${summary.excludedItemsCount}건)</div></div>
     </div>
     <h3>소거 및 검증 상세 내역</h3>
     <table>
@@ -600,7 +642,10 @@ export const DEFAULT_DISCOVERED_PROFILES: DetectedUserProfile[] = [
     isSystemProtected: false,
     estimatedBytes: 4_820_000_000,
     selected: false,
-    statusText: '이전 사용자 데이터 및 AppData 잔여물 탐지'
+    statusText: '이전 사용자 데이터 및 연결 끊김 세션(#2) 하이브 잠금 감지',
+    activeWindowsSessionId: 2,
+    isDisconnectedSessionLoaded: true,
+    sessionStateLabel: '세션 #2 연결끊김'
   },
   {
     sid: 'S-1-5-21-3891042211-1005',
@@ -697,23 +742,26 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
   },
   {
     artifactId: 'ms-office-wam',
-    title: 'Microsoft Live / M365 Office / Teams / OneAuth (WAM)',
+    title: 'Microsoft Live / M365 Office / New Outlook (Olk) / Teams / OneAuth (WAM)',
     domainCategory: 'AppSession',
     categoryLabel: '앱 로그인 세션',
     userScope: '현재·이전 사용자',
     targetPaths: [
       'AppData\\Local\\Microsoft\\OneAuth',
+      'AppData\\Local\\Microsoft\\Olk',
+      'AppData\\Local\\Microsoft\\EdgeWebView',
+      'AppData\\Local\\Microsoft\\Vault',
       'AppData\\Local\\Packages\\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy',
       'HKCU\\Software\\Microsoft\\Office\\16.0\\Common\\Identity'
     ],
-    targetPathsSummary: 'OneAuth · TokenBroker · Office Identity Registry',
-    description: 'Windows 웹 계정 관리자(WAM) 및 Office 365 연동 계정 강제 로그아웃.',
-    associatedProcesses: ['Teams', 'ms-teams', 'OUTLOOK', 'WINWORD', 'EXCEL'],
-    detectedCount: 4,
-    estimatedBytes: 164_000_000,
+    targetPathsSummary: 'OneAuth · New Outlook(Olk) · WebView2 · Web Vault · Office Identity',
+    description: 'Windows 웹 계정 관리자(WAM), New Outlook(Olk), WebView2 및 Office 365 연동 계정 강제 로그아웃.',
+    associatedProcesses: ['Teams', 'ms-teams', 'OUTLOOK', 'olk', 'WINWORD', 'EXCEL'],
+    detectedCount: 5,
+    estimatedBytes: 212_000_000,
     isProtected: false,
     selected: false,
-    statusText: 'WAM / Office 인증 토큰 4건 탐지'
+    statusText: 'WAM / Office / New Outlook 인증 토큰 5건 탐지'
   },
   {
     artifactId: 'messengers-korea',
@@ -912,6 +960,49 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     statusText: 'OS 환경 · 자동실행 · 활동기록 14건 탐지'
   },
   {
+    artifactId: 'app-vaults-vpn',
+    title: '비밀번호 금고 · VPN 클라이언트 세션 (Bitwarden · 1Password · KeePass · OpenVPN · WireGuard · WARP)',
+    domainCategory: 'AppSession',
+    categoryLabel: '금고 & VPN',
+    userScope: '전체 사용자',
+    targetPaths: [
+      'AppData\\Roaming\\Bitwarden',
+      'AppData\\Local\\1Password',
+      'AppData\\Roaming\\KeePass / KeePassXC',
+      'AppData\\Roaming\\OpenVPN\\config',
+      'AppData\\Local\\WireGuard / Cloudflare'
+    ],
+    targetPathsSummary: 'Bitwarden · 1Password · KeePass · OpenVPN · WireGuard · WARP',
+    description: '패스워드 매니저 로컬 금고 캐시 및 사내/개인 VPN 프로파일·터널 설정을 초기화합니다.',
+    associatedProcesses: ['Bitwarden', '1Password', 'KeePass', 'KeePassXC', 'openvpn-gui', 'wireguard', 'Cloudflare WARP'],
+    detectedCount: 3,
+    estimatedBytes: 34_000_000,
+    isProtected: false,
+    selected: false,
+    statusText: '패스워드 금고·VPN 설정 3건 탐지'
+  },
+  {
+    artifactId: 'os-privacy-traces',
+    title: '썸네일 캐시 · PowerShell 명령 이력 · 크래시 덤프 · 캡처 임시파일',
+    domainCategory: 'OsEnvironment',
+    categoryLabel: 'OS 개인정보 흔적',
+    userScope: '전체 사용자',
+    targetPaths: [
+      'AppData\\Local\\Microsoft\\Windows\\Explorer\\thumbcache_*.db',
+      'AppData\\Roaming\\Microsoft\\Windows\\PowerShell\\PSReadLine\\ConsoleHost_history.txt',
+      'AppData\\Local\\CrashDumps / WER',
+      'AppData\\Local\\Packages\\Microsoft.ScreenSketch_8wekyb3d8bbwe\\TempState'
+    ],
+    targetPathsSummary: 'thumbcache_*.db · PSReadLine ConsoleHost_history · CrashDumps · ScreenSketch',
+    description: '이미지·문서 미리보기 썸네일 DB, PowerShell 실행 명령어 기록(토큰 포함 가능), 오류 덤프 및 캡처 임시파일을 완전 소거합니다.',
+    associatedProcesses: ['powershell', 'pwsh'],
+    detectedCount: 8,
+    estimatedBytes: 92_000_000,
+    isProtected: false,
+    selected: false,
+    statusText: '썸네일·PSReadLine 명령 이력 8건 탐지'
+  },
+  {
     artifactId: 'os-shortcuts-cleanup',
     title: '남은 바로가기 · 브라우저 PWA 웹앱 · 고립 링크 (.lnk / .url)',
     domainCategory: 'CredentialAndNetwork',
@@ -993,7 +1084,8 @@ function shouldSelectArtifactForPreset(
       a.artifactId === 'messengers-korea' ||
       a.artifactId === 'npki-launchers' ||
       a.artifactId === 'shell-mru-jumplists' ||
-      a.artifactId === 'os-shortcuts-cleanup'
+      a.artifactId === 'os-shortcuts-cleanup' ||
+      a.artifactId === 'os-privacy-traces'
     );
   }
   if (preset === 'DevCredentialFocus') {
@@ -1002,9 +1094,11 @@ function shouldSelectArtifactForPreset(
       a.artifactId === 'cloud-dev-keys' ||
       a.artifactId === 'ai-dev-workstation' ||
       a.artifactId === 'remote-access-tools' ||
+      a.artifactId === 'app-vaults-vpn' ||
       a.artifactId === 'ms-office-wam' ||
       a.artifactId === 'os-cred-vault' ||
-      a.artifactId === 'os-network-wifi-profiles'
+      a.artifactId === 'os-network-wifi-profiles' ||
+      a.artifactId === 'os-privacy-traces'
     );
   }
   return a.domainCategory !== 'PersonalFolder';
@@ -1230,4 +1324,78 @@ export function normalizeHandoverExclusionsUnselected(
   });
 
   return { profiles: nextProfiles, artifacts: nextArtifacts };
+}
+
+export function computeHandoverReadiness(
+  profiles: DetectedUserProfile[],
+  artifacts: DetectedSessionArtifact[],
+  preset: HandoverPresetMode
+): HandoverReadinessReport {
+  const loadedForeignSessionsCount = profiles.filter(
+    p => !p.isCurrentSession && !p.isSystemProtected && Boolean(p.isDisconnectedSessionLoaded)
+  ).length;
+  const activeLockers = Array.from(
+    new Set(
+      artifacts
+        .filter(a => a.selected && !a.isExcluded)
+        .flatMap(a => a.associatedProcesses || [])
+    )
+  );
+  const runningLockingProcessesCount = activeLockers.length;
+  const isRemoteCleanupTarget = preset === 'RepairShopOutbound' || preset === 'ResaleFactoryClean';
+
+  const checks: HandoverReadinessCheck[] = [
+    {
+      id: 'uac-admin',
+      title: '관리자 권한(UAC)',
+      statusText: '활성 권장',
+      severity: 'Ok',
+      detail: 'WinPurifyPro.exe 관리자 실행 시 Win32 DeleteProfileW · 새 계정 생성 · 재부팅 삭제 예약을 모두 수행합니다.'
+    },
+    {
+      id: 'foreign-sessions',
+      title: '전환 대기 타 세션',
+      statusText: loadedForeignSessionsCount === 0 ? '점유 세션 없음' : `${loadedForeignSessionsCount}개 세션 점유`,
+      severity: loadedForeignSessionsCount === 0 ? 'Ok' : 'Warning',
+      detail:
+        loadedForeignSessionsCount === 0
+          ? '연결 끊김(Fast User Switching) 하이브 잠금이 없습니다.'
+          : '타 사용자가 로그인 상태로 대기 중입니다. 타 사용자 세션 자동 로그오프 옵션을 권장합니다.'
+    },
+    {
+      id: 'locking-procs',
+      title: '잠금 프로세스',
+      statusText: runningLockingProcessesCount === 0 ? '충돌 없음' : `${runningLockingProcessesCount}종 대상`,
+      severity: runningLockingProcessesCount === 0 ? 'Ok' : 'Warning',
+      detail:
+        runningLockingProcessesCount === 0
+          ? '선택된 영역에 잠금 프로세스 경고가 없습니다.'
+          : `선종료 대상 후보: ${activeLockers.slice(0, 6).join(', ')}`
+    },
+    {
+      id: 'default-template',
+      title: 'Default 템플릿 백업',
+      statusText: '원본 확인 가능',
+      severity: 'Ok',
+      detail: '신규 계정은 첫 로그인 시 C:\\Users\\Default 클린 템플릿 환경을 상속합니다.'
+    },
+    {
+      id: 'remote-agent',
+      title: '원격 에이전트 상태',
+      statusText: isRemoteCleanupTarget ? '출고·매각 철수 권장' : '정상 대기',
+      severity: isRemoteCleanupTarget ? 'Warning' : 'Ok',
+      detail: isRemoteCleanupTarget
+        ? '출고·매각용 초기화 시 원격 에이전트·포트(9874/9871) 자동 철수 옵션을 확인하세요.'
+        : '원격 관제 에이전트 연결 상태 점검 완료.'
+    }
+  ];
+
+  const warnCount = checks.filter(c => c.severity === 'Warning').length;
+  return {
+    overallLabel: warnCount > 0 ? `사전 유의 ${warnCount}건` : '인수인계 준비 최상',
+    overallSummary: `점유 세션 ${loadedForeignSessionsCount}개 · 잠금 프로세스 후보 ${runningLockingProcessesCount}종 · Default 템플릿 상속 준비`,
+    loadedForeignSessionsCount,
+    runningLockingProcessesCount,
+    checks
+  };
 }

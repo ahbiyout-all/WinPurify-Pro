@@ -353,6 +353,7 @@ namespace WinPurifyPro.Services
               .Append(summary.RemainingActiveSessions).Append('|')
               .Append(summary.ExcludedItemsCount).Append('|')
               .Append(summary.PendingRebootCount).Append('|')
+              .Append(summary.CleanlinessScore).Append('|')
               .Append(summary.IsCleanHandoverVerified).Append('|')
               .Append(summary.ProvisionedAccountName);
 
@@ -382,6 +383,7 @@ namespace WinPurifyPro.Services
                 dryRunPlannedCount = summary.DryRunPlannedCount,
                 dryRunEstimatedBytes = summary.DryRunEstimatedBytes,
                 provisionedAccountName = summary.ProvisionedAccountName,
+                cleanlinessScore = summary.CleanlinessScore,
                 isCleanHandoverVerified = summary.IsCleanHandoverVerified,
                 purgedProfilesCount = summary.PurgedProfilesCount,
                 purgedSessionsCount = summary.PurgedSessionsCount,
@@ -487,7 +489,7 @@ namespace WinPurifyPro.Services
       <div class=""metric""><div class=""metric-label"">제거된 이전 프로필</div><div class=""metric-val"">{summary.PurgedProfilesCount}개</div></div>
       <div class=""metric""><div class=""metric-label"">초기화된 앱/세션</div><div class=""metric-val"">{summary.PurgedSessionsCount}영역</div></div>
       <div class=""metric""><div class=""metric-label"">회수된 디스크 공간</div><div class=""metric-val"">{E(summary.FormattedReclaimedSize)}</div></div>
-      <div class=""metric""><div class=""metric-label"">재부팅 예약 / 예외</div><div class=""metric-val"">{summary.PendingRebootCount}건 / {summary.ExcludedItemsCount}건</div></div>
+      <div class=""metric""><div class=""metric-label"">청정도 점수 / 예약·예외</div><div class=""metric-val"">{summary.CleanlinessScore}점 · {summary.PendingRebootCount}건/{summary.ExcludedItemsCount}건</div></div>
     </div>
 
     <h3>소거 및 검증 상세 내역 (드라이런 계획 {summary.DryRunPlannedCount}건 · 예상 {E(DetectedUserProfile.FormatBytes(summary.DryRunEstimatedBytes))})</h3>
