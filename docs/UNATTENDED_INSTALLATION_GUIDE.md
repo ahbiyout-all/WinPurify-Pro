@@ -1,4 +1,4 @@
-# WinPurify Pro Enterprise Unattended Installation Guide (`v4.77.0`)
+# WinPurify Pro Enterprise Unattended Installation Guide (`v4.77.1`)
 
 This guide covers silent, non-interactive (unattended) deployment strategies for **WinPurify Pro** across small workshops and corporate fleet environments via IT automation tools such as Microsoft Intune, SCCM (MECM), Group Policy (GPO), PDQ Deploy, and Ansible.
 

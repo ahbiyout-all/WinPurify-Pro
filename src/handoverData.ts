@@ -995,7 +995,7 @@ export const DEFAULT_DISCOVERED_ARTIFACTS: DetectedSessionArtifact[] = [
     ],
     targetPathsSummary: 'thumbcache_*.db · PSReadLine ConsoleHost_history · CrashDumps · ScreenSketch',
     description: '이미지·문서 미리보기 썸네일 DB, PowerShell 실행 명령어 기록(토큰 포함 가능), 오류 덤프 및 캡처 임시파일을 완전 소거합니다.',
-    associatedProcesses: ['powershell', 'pwsh'],
+    associatedProcesses: ['ScreenSketch'],
     detectedCount: 8,
     estimatedBytes: 92_000_000,
     isProtected: false,

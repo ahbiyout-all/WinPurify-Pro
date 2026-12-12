@@ -1,4 +1,4 @@
-# WinPurify Pro (`v4.77.0`)
+# WinPurify Pro (`v4.77.1`)
 
 **Clean Handover & Fresh Environment Suite (Workshop & Multi-PC Edition)** — 소규모 작업실·수리점·사내 다수 PC 인수인계를 위해 **8종 업무 상황별 프리셋과 사용자 정의 프리셋**, 대상+10대 안전·후처리 실행 옵션(`LogoffDisconnectedSessions` · `CreateSystemRestorePoint` · `RunQuickMaintenance` · `SkipAutostartWipe` 포함) 동시 전환, **사전 준비도 5대 진단(UAC·연결끊김 타 세션·잠금 프로세스·Default 백업·원격 에이전트)**, 이전 Windows 사용자 프로필(현재 로그인 계정 보존 + 타 세션 자동 로그오프), 다중 브라우저 프로필(Chrome·Edge·Whale·Brave·Firefox), 메신저·New Outlook/WebView2·비밀번호 금고/VPN·개발·AI·원격 접속 도구, OS 작업표시줄·점프리스트·썸네일/PSReadLine 이력·자동실행·활동기록·Wi-Fi/RDP 프로파일까지 사전 드라이런 시뮬레이션과 Live Safepoint(및 선택적 VSS 복원지점) 게이트로 안전하게 초기화하고, 빠른 역할 템플릿 기반 3단계 새 계정 전환 마법사·통합 실행 결과 리포터·환경 청정도 점수(0~100점) 및 SHA-256 검증 인증서·51개 정선 최적화 모듈·통합 Central Commander 원격 플릿 관제 및 무인 CLI 자동화를 제공하는 Windows 10/11(x64) 전용 솔루션입니다.
 

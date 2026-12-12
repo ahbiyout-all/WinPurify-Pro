@@ -1722,7 +1722,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 UserScope = $"전체 사용자 ({userRoots.Count}개 계정)",
                 TargetPathsSummary = @"Explorer\thumbcache_*.db, PSReadLine\ConsoleHost_history.txt, CrashDumps, WER",
                 Description = "이전 사용자의 이미지·문서 썸네일(thumbcache), PowerShell 실행 명령·토큰 이력(PSReadLine), 화면 캡처 임시파일 및 오류 보고서를 완전 소거합니다.",
-                AssociatedProcessNames = new[] { "pwsh", "powershell", "ScreenSketch" },
+                AssociatedProcessNames = new[] { "ScreenSketch" },
                 MatchedPaths = matchedPaths,
                 DetectedCount = matchedPaths.Count,
                 EstimatedBytes = totalBytes,
@@ -2134,18 +2134,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             };
 
             var exclusions = HandoverPolicyService.LoadExclusions();
-            var runningProcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                foreach (var p in Process.GetProcesses())
-                {
-                    using (p)
-                    {
-                        try { runningProcs.Add(p.ProcessName); } catch { }
-                    }
-                }
-            }
-            catch { }
+            var runningProcs = ProcessSafetyHelper.GetRunningKillableProcessNamesSnapshot();
 
             foreach (var p in profiles)
             {
@@ -2227,7 +2216,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 if (!a.IsSelected) continue;
 
                 var activeMatches = a.AssociatedProcessNames
-                    .Where(pn => runningProcs.Contains(pn))
+                    .Where(pn => !ProcessSafetyHelper.IsProtectedProcessName(pn) && runningProcs.Contains(ProcessSafetyHelper.NormalizeProcessImageName(pn)))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
@@ -2295,23 +2284,12 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
                 int loadedForeignSessions = profileList.Count(p => !p.IsCurrentSession && !p.IsSystemProtected && p.IsDisconnectedSessionLoaded);
 
-                var runningProcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                try
-                {
-                    foreach (var p in Process.GetProcesses())
-                    {
-                        using (p)
-                        {
-                            try { runningProcs.Add(p.ProcessName); } catch { }
-                        }
-                    }
-                }
-                catch { }
+                var runningProcs = ProcessSafetyHelper.GetRunningKillableProcessNamesSnapshot();
 
                 var activeLockers = artifactList
                     .Where(a => a.IsSelected)
                     .SelectMany(a => a.AssociatedProcessNames)
-                    .Where(pn => runningProcs.Contains(pn))
+                    .Where(pn => !ProcessSafetyHelper.IsProtectedProcessName(pn) && runningProcs.Contains(ProcessSafetyHelper.NormalizeProcessImageName(pn)))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
@@ -2596,37 +2574,16 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                         : $"[Handover VSS 안내] 시스템 복원 지점 생성 건너뜀 ({rpMsg})");
                 }
 
-                // 1. 잠금 프로세스 선행 종료 (트리 종료 + 백그라운드 웹뷰/업데이터 포함)
+                // 1. 잠금 프로세스 안전 해제 (자기·조상 트리·OS/셸 프로세스 철저 보호)
                 if (terminateProcessesBeforePurge)
                 {
-                    EmitProgress(1, "잠금 프로세스 안전 해제", 16, "브라우저·메신저·개발도구 종료", "[Handover Step 1/4] 파일·세션 잠금 해제를 위한 브라우저 및 백그라운드 프로세스 안전 종료 중...");
-                    int currentPid = Process.GetCurrentProcess().Id;
+                    EmitProgress(1, "잠금 프로세스 안전 해제", 16, "브라우저·메신저·개발도구 종료", "[Handover Step 1/4] 파일·세션 잠금 해제를 위한 비보호 연관 프로세스 안전 종료 중...");
                     var procNames = selectedArtifacts
                         .SelectMany(a => a.AssociatedProcessNames)
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .ToList();
 
-                    foreach (string procName in procNames)
-                    {
-                        try
-                        {
-                            foreach (var proc in Process.GetProcessesByName(procName))
-                            {
-                                using (proc)
-                                {
-                                    if (proc.Id == currentPid) continue;
-                                    try
-                                    {
-                                        proc.Kill(true);
-                                        proc.WaitForExit(1500);
-                                    }
-                                    catch { }
-                                }
-                            }
-                            RunDirectProcess("taskkill.exe", new[] { "/F", "/T", "/IM", $"{procName}.exe" });
-                        }
-                        catch { }
-                    }
+                    ProcessSafetyHelper.SafeTerminateProcessesByNames(procNames, logger);
                     await Task.Delay(250);
                 }
                 else
@@ -2823,9 +2780,10 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                         if (logoffDisconnectedSessions && profile.ActiveWindowsSessionId.HasValue && !profile.IsCurrentSession)
                         {
                             int sidId = profile.ActiveWindowsSessionId.Value;
-                            logger?.Invoke($"[Handover 세션 해제] 프로필 '{profile.Username}'의 전환 대기 Windows 세션(ID:{sidId}) 안전 로그오프 실행...");
-                            RunDirectProcess("logoff.exe", new[] { sidId.ToString() });
-                            await Task.Delay(400);
+                            if (ProcessSafetyHelper.SafeLogoffDisconnectedSession(sidId, profile.Username, logger))
+                            {
+                                await Task.Delay(400);
+                            }
                         }
 
                         if (!string.IsNullOrWhiteSpace(profile.Sid) && StrictDomainSidRegex.IsMatch(profile.Sid))
@@ -3306,55 +3264,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
         private static Dictionary<string, (int SessionId, string State)> EnumerateForeignWindowsSessions()
         {
-            var map = new Dictionary<string, (int SessionId, string State)>(StringComparer.OrdinalIgnoreCase);
-            try
-            {
-                var (code, stdout, _) = RunDirectProcessWithOutput("query.exe", new[] { "session" }, 3000);
-                if (code != 0 && string.IsNullOrWhiteSpace(stdout))
-                {
-                    (code, stdout, _) = RunDirectProcessWithOutput("quser.exe", Array.Empty<string>(), 3000);
-                }
-                if (string.IsNullOrWhiteSpace(stdout)) return map;
-
-                string currentUser = Environment.UserName;
-                var lines = stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                foreach (var raw in lines.Skip(1))
-                {
-                    var line = raw.TrimStart('>', ' ');
-                    var tokens = Regex.Split(line.Trim(), @"\s{2,}");
-                    if (tokens.Length < 3) continue;
-
-                    // query session format: [SESSIONNAME] [USERNAME] [ID] [STATE] ...
-                    // When SESSIONNAME is empty (e.g., Disconnected), token[0] is USERNAME, token[1] is ID
-                    int idIdx = -1;
-                    int parsedId = -1;
-                    for (int i = 0; i < Math.Min(tokens.Length, 4); i++)
-                    {
-                        if (int.TryParse(tokens[i], out int candidateId) && candidateId > 0 && candidateId < 65535)
-                        {
-                            idIdx = i;
-                            parsedId = candidateId;
-                            break;
-                        }
-                    }
-
-                    if (idIdx <= 0) continue;
-                    string user = tokens[idIdx - 1].Trim();
-                    if (string.IsNullOrWhiteSpace(user) || user.Equals(currentUser, StringComparison.OrdinalIgnoreCase) ||
-                        user.Equals("services", StringComparison.OrdinalIgnoreCase) || user.Equals("console", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    string state = idIdx + 1 < tokens.Length ? tokens[idIdx + 1].Trim() : "Loaded";
-                    if (!map.ContainsKey(user))
-                    {
-                        map[user] = (parsedId, state);
-                    }
-                }
-            }
-            catch { }
-            return map;
+            return ProcessSafetyHelper.EnumerateForeignDisconnectedSessions();
         }
 
         private static string? TryResolveAccountNameFromSid(string sidString)
@@ -3504,19 +3414,15 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
         private static string FindRunningAssociatedProcesses(string[] processNames)
         {
             if (processNames == null || processNames.Length == 0) return string.Empty;
+            var killableRunning = ProcessSafetyHelper.GetRunningKillableProcessNamesSnapshot();
             var active = new List<string>();
             foreach (var name in processNames)
             {
-                try
+                string norm = ProcessSafetyHelper.NormalizeProcessImageName(name);
+                if (!ProcessSafetyHelper.IsProtectedProcessName(norm) && killableRunning.Contains(norm))
                 {
-                    var procs = Process.GetProcessesByName(name);
-                    if (procs.Length > 0)
-                    {
-                        active.Add(name);
-                    }
-                    foreach (var p in procs) p.Dispose();
+                    active.Add(name);
                 }
-                catch { }
             }
             return string.Join(", ", active);
         }

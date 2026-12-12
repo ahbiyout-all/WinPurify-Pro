@@ -3,13 +3,20 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.77.0`  
+> **현재 공식 버전**: `v4.77.1`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-12] v4.77.1 작업 중 자체 프로세스·조상 셸 트리·활성 세션 강제 종료 방지 핫픽스
+1. **공통 프로세스·세션 보호 엔진 신설 (`Services/ProcessSafetyHelper.cs`)**:
+   - `CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS)` 기반 조상 PID 역추적(`WinPurifyPro` 및 모든 조상 셸/IDE/터미널 프로세스)과 핵심 OS/셸 보호 블랙리스트를 결합한 `SafeTerminateProcessesByNames`를 구현하고, `Kill(true)`/`taskkill /F /T /IM` 일괄 트리 종료를 전면 제거했습니다.
+   - `wtsapi32.dll` (`WTSEnumerateSessionsW` · `WTSQuerySessionInformationW` · `WTSLogoffSession`) 기반 `EnumerateForeignDisconnectedSessions` 및 `SafeLogoffDisconnectedSession` 3중 검증을 도입해 현재 `SessionId` 또는 활성(`WTSActive`) 데스크톱 세션 오인 로그오프를 원천 차단했습니다.
+2. **전 서비스·네이티브 C++·모듈 카탈로그 방어 일괄 적용 (`FreshHandoverService.cs`, `AccountCredentialPurgeService.cs`, `RemoteAgentService.cs`, `main.cpp`, `modules.manifest.json`, `src/handoverData.ts`)**:
+   - `os-privacy-traces` 연관 프로세스에서 `pwsh`/`powershell`을 제거(`ScreenSketch`만 유지)하고, 계정 정화/원격 브라우저 초기화/Restart Manager 잠금 해제(`IsPidProtectedNative` · `case 16` 네이티브 전환) 및 브라우저 공장초기화 `fastCliCommand`의 `/t` 플래그 제거까지 전 경로를 정비해 `v4.77.1`로 동기화했습니다.
 
 ### [2026-12-12] v4.77.0 새 사용자 환경 초기화 기능 강화 (사전 준비도 5대 진단 · 타 세션 자동 로그오프 · 금고/VPN/OS 흔적 확장 · 청정도 점수 · 마법사 고도화)
 1. **심층 세션/흔적 스캐너 확장 & 사전 준비도 진단 (`FreshHandoverService.cs`, `HandoverModels.cs`, `src/handoverData.ts`)**:

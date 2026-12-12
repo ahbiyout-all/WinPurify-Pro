@@ -2,6 +2,29 @@
 
 ---
 
+## 📌 [v4.77.1] - 2026-12-12 (🛡️ 작업 중 자체 프로세스·조상 셸/IDE 트리·활성 세션 강제 종료 원천 차단 핫픽스)
+
+### 🛡️ 1. 공통 프로세스 · 조상 트리 · 활성 Windows 세션 보호 엔진 신설 (`Services/ProcessSafetyHelper.cs`)
+- **Toolhelp32 조상 PID 역추적 + 핵심 OS/셸 블랙리스트 가드 (`SafeTerminateProcessesByNames`)**:
+  - `CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS)`로 현재 `WinPurifyPro.exe` 및 동반 실행 중인 모든 `WinPurify*` 인스턴스의 **전체 조상 프로세스 체인(PowerShell·pwsh·cmd·VS Code·Cursor·Windsurf·Windows Terminal·conhost 등)**을 역추적해 보호 목록에 등록합니다.
+  - 기존 `Process.Kill(true)`(`entireProcessTree`) 및 `taskkill.exe /F /T /IM` 일괄 트리 종료 호출을 전면 폐기하고, 보호 대상을 제외한 **비보호 대상 프로세스 및 그 비보호 하위 프로세스만 개별 종료(`Kill(false)`)**해 작업 도중 앱 자체가 강제 종료되어 후속 단계가 중단되던 현상을 원천 차단했습니다.
+- **Win32 WTS 세션 열거 및 3중 검증 로그오프 가드 (`EnumerateForeignDisconnectedSessions`, `SafeLogoffDisconnectedSession`)**:
+  - 공백 파싱에 취약했던 `query.exe session` 문자열 파싱을 **`wtsapi32.dll` (`WTSEnumerateSessionsW` · `WTSQuerySessionInformationW` · `WTSLogoffSession`)** Win32 네이티브 열거로 대체했습니다.
+  - 현재 실행 세션(`Process.SessionId`)과 `WTSActive` 등 비-연결끊김 세션을 철저히 제외하고, 실제 로그오프 직전에도 `SessionId != currentSessionId` · `State == WTSDisconnected` · 타인 사용자 계정을 3중 재검증하여 현재 로그인된 데스크톱 세션이 강제 로그오프되면서 앱이 종료되던 문제를 해소했습니다.
+
+### 🔧 2. 클린 인수인계 · 계정 정화 · 원격 에이전트 · C++ 네이티브 · 모듈 카탈로그 일괄 하드닝
+- **`FreshHandoverService.cs` · `src/handoverData.ts`**:
+  - `os-privacy-traces`의 `AssociatedProcessNames`에서 사용자 셸·부모 터미널을 종료할 수 있던 `"pwsh"`, `"powershell"`을 제거(`ScreenSketch`만 유지)하고, 사전 드라이런(`BuildDryRunReport`), 준비도 진단(`EvaluateHandoverReadinessAsync`), `FindRunningAssociatedProcesses`, `ExecuteHandoverPurgeAsync` 전반에 `ProcessSafetyHelper`를 적용했습니다.
+- **`AccountCredentialPurgeService.cs` · `RemoteAgentService.cs`**:
+  - 계정 정화 선행 종료(`PurgeTargetsAsync`)와 원격 브라우저 공장 초기화(`KillNamedProcessSafe`)에서 `Kill(true)` 및 `taskkill /F /T /IM`을 제거하고 `ProcessSafetyHelper.SafeTerminateProcessesByNames`로 일원화했습니다.
+- **Native C++ 코어 (`main.cpp`)**:
+  - `UnlockAndForceDeleteFile`의 Windows Restart Manager 잠금 해제 루프에 `CollectProtectedProcessIdsNative` · `IsPidProtectedNative`를 도입해 자기 PID, 조상 PID 체인, `WinPurify*`, `RmCritical` (`ApplicationType == 1000`) 및 핵심 OS/셸 프로세스(`csrss.exe`, `conhost.exe`, `dwm.exe`, `explorer.exe`, `powershell.exe`, `pwsh.exe` 등) 종료를 차단했습니다.
+  - `PurifyApplicationSessionTokens` `case 16` 선행 종료를 `cmd.exe /c taskkill`에서 조상·자기보호가 적용된 네이티브 `SafeTerminateProcessesByImageNamesW`로 전환했습니다.
+- **모듈 카탈로그 (`modules.manifest.json`, `seq 46~49, 51`)**:
+  - Chrome·Edge·Whale·Firefox·Brave 공장 초기화 `fastCliCommand`에서 연쇄 트리 종료를 유발하는 `/t` 스위치를 제거하고 `powerShellCommand` 파이프라인에 `$_.Id -ne $PID -and $_.ProcessName -notlike '*WinPurify*'` 가드를 추가했습니다.
+
+---
+
 ## 📌 [v4.77.0] - 2026-12-12 (🚀 새 사용자 환경 초기화 기능 대폭 강화 · 사전 준비도 5대 진단 · 타 세션 자동 로그오프 · 금고/VPN/OS 흔적 확장 · 청정도 점수 · 마법사 고도화)
 
 ### 🔍 1. 심층 흔적 & 다중 세션 잠금 탐지 확장 (`Services/FreshHandoverService.cs`, `src/handoverData.ts`)

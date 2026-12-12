@@ -575,38 +575,19 @@ namespace WinPurifyPro.Services
 
                 var selectedTargets = targets.Where(t => t.IsSelected).ToList();
 
-                // 1. 소거 전 잠금 프로세스 선행 종료 (Process Pre-Termination)
+                // 1. 소거 전 잠금 프로세스 안전 해제 (자기·조상 트리·OS/셸 프로세스 철저 보호)
                 if (terminateInUseProcesses)
                 {
-                    progressLogger?.Invoke("[*] [Pre-Termination] 세션 잠금 방지를 위한 대상 프로세스 자동 종료 시작...");
-                    NativeEngineService.TryPurifyAppSession(16); // C++ Native Pre-termination
+                    progressLogger?.Invoke("[*] [Pre-Termination] 세션 잠금 방지를 위한 대상 프로세스 안전 종료 시작...");
+                    NativeEngineService.TryPurifyAppSession(16); // C++ Native Pre-termination (Ancestor/Self Guarded)
 
-                    foreach (var target in selectedTargets)
-                    {
-                        foreach (var procName in target.AssociatedProcessNames)
-                        {
-                            try
-                            {
-                                var runningProcs = Process.GetProcessesByName(procName);
-                                foreach (var p in runningProcs)
-                                {
-                                    using (p)
-                                    {
-                                        try
-                                        {
-                                            p.Kill(true);
-                                            p.WaitForExit(1500);
-                                        }
-                                        catch { }
-                                    }
-                                }
-                                RunDirectProcess("taskkill.exe", "/F", "/T", "/IM", $"{procName}.exe");
-                            }
-                            catch { }
-                        }
-                    }
+                    var allProcNames = selectedTargets
+                        .SelectMany(t => t.AssociatedProcessNames)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    ProcessSafetyHelper.SafeTerminateProcessesByNames(allProcNames, progressLogger);
                     System.Threading.Thread.Sleep(200);
-                    progressLogger?.Invoke("[+] [Pre-Termination] 관련 프로세스 종료 완료.");
+                    progressLogger?.Invoke("[+] [Pre-Termination] 관련 프로세스 안전 종료 완료.");
                 }
 
                 // 2. 각 타깃별 정화 수행

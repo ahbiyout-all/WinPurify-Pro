@@ -940,26 +940,7 @@ namespace WinPurifyPro.Services
 
                     static void KillNamedProcessSafe(params string[] procNames)
                     {
-                        foreach (var procName in procNames)
-                        {
-                            try
-                            {
-                                foreach (var proc in Process.GetProcessesByName(procName))
-                                {
-                                    using (proc)
-                                    {
-                                        try { proc.Kill(true); proc.WaitForExit(1500); } catch { }
-                                    }
-                                }
-                                using var tk = Process.Start(new ProcessStartInfo("taskkill.exe", $"/F /T /IM \"{procName}.exe\"")
-                                {
-                                    UseShellExecute = false,
-                                    CreateNoWindow = true
-                                });
-                                tk?.WaitForExit(1500);
-                            }
-                            catch { }
-                        }
+                        ProcessSafetyHelper.SafeTerminateProcessesByNames(procNames);
                     }
 
                     if (target == "all" || target == "chrome")

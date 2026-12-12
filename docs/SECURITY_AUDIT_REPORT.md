@@ -84,6 +84,13 @@ WinPurify Pro(`v4.77.0`)는 PC 양도·초기화를 위한 **이전 사용자 �
   - **고위험·파괴적 작업 통합 경고 및 명시적 확인 게이트 (`v4.76.7` ~ `v4.76.8`)**: WPF(`IsRiskConfirmModalOpen`, `IsHandoverRiskAcknowledged`, `IsDefaultProfileRiskAcknowledged` + `CommandManager.InvalidateRequerySuggested()` 실시간 재평가), Central Commander(`IsFleetRiskConfirmOpen`, 15종 일괄/단일 위험 명령 + 단일 노드 배치 잠금 가드), Web UI(`riskConfirmModal`, `HandoverWorkspace` `riskAck`, `HandoverFleetModal` `fleetRiskAck`) 전반에 위험 등급·영향 대상·세이프포인트 한계 안내 및 체크박스 기반 확인 게이트를 적용하고 `async void` 예외 가드까지 보강해 안정성을 확보했습니다.
   - **실측 기반 실행 통계**: 웹 텔레메트리 요약 모달이 정적 샘플 수치 대신 실제 누적된 `executionReports` 이력만 집계하도록 정비했습니다.
 
+### ✅ 10. 자기·조상 프로세스 트리 및 활성 Windows 세션 강제 종료 원천 차단 (`v4.77.1`)
+- **적용 위치**: `Services/ProcessSafetyHelper.cs`, `Services/FreshHandoverService.cs`, `Services/AccountCredentialPurgeService.cs`, `Services/RemoteAgentService.cs`, `main.cpp`, `modules.manifest.json`
+- **구현 내용**:
+  - **조상 PID 역추적 & 트리 종료(`/T`) 폐기**: `CreateToolhelp32Snapshot`으로 `WinPurifyPro.exe` 및 동반 `WinPurify*` 인스턴스의 전체 부모·조상 프로세스(PowerShell/pwsh/cmd/VS Code/Cursor/터미널 등)와 핵심 OS/셸 프로세스를 보호 집합에 등록해 `Kill(true)`·`taskkill /F /T /IM`에 의한 자체 강제 종료를 원천 차단했습니다.
+  - **Win32 WTS 3중 검증 세션 로그오프**: `WTSEnumerateSessionsW` · `WTSQuerySessionInformationW` · `WTSLogoffSession`을 사용해 `SessionId != currentSessionId`, `State == WTSDisconnected`, 타인 사용자 여부를 실행 직전까지 재검증해 활성 데스크톱 세션의 오인 로그오프를 방지합니다.
+  - **C++ Restart Manager 방어**: `UnlockAndForceDeleteFile` 및 `case 16` 선행 종료에서도 조상 PID, `WinPurify*`, `RmCritical`, 핵심 OS/셸 이미지를 필터링해 잠금 해제 중 호스트 앱 종료를 막았습니다.
+
 ---
 
 ## 📦 3. 서드파티 패키지 감사 현황 (Dependency Audit Status)

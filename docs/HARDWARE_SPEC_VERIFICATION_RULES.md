@@ -3,7 +3,7 @@
 
 - **규정 코드**: `WPP-RULE-HW-2026-V1`
 - **최초 제정일**: 2026-10-09
-- **문서 버전 / 최종 갱신일**: v4.77.0 (2026-12-12)
+- **문서 버전 / 최종 갱신일**: v4.77.1 (2026-12-12)
 - **적용 대상**: WinPurify Pro Desktop (`WinPurifyPro.exe` / `--commander` 통합), Native C++ Core (`PurifyEngineCore.dll`), Opt-In Background Service (`WinPurifyAgentService`) 및 Web UI
 - **문서 책임자**: AhBiYout (WinPurify Pro)
 

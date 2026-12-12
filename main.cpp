@@ -14,6 +14,8 @@
 #include <mutex>
 #include <iostream>
 #include <algorithm>
+#include <unordered_set>
+#include <unordered_map>
 
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "credui.lib")
@@ -275,6 +277,148 @@ static int PurgeChromiumProfilesNative(const std::wstring& userDataDir) {
     return cleaned > 0 ? 1 : 0;
 }
 
+static std::wstring ToLowerAsciiW(const std::wstring& input) {
+    std::wstring out = input;
+    for (wchar_t& ch : out) {
+        if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch + (L'a' - L'A'));
+    }
+    return out;
+}
+
+static bool IsCriticalProtectedProcessImageW(const wchar_t* exeName) {
+    if (!exeName || exeName[0] == L'\0') return true;
+    std::wstring lower = ToLowerAsciiW(exeName);
+    if (lower.find(L"winpurify") != std::wstring::npos) return true;
+
+    static const wchar_t* const kProtectedNames[] = {
+        L"system", L"idle", L"registry", L"smss.exe", L"csrss.exe", L"wininit.exe",
+        L"winlogon.exe", L"lsass.exe", L"services.exe", L"svchost.exe", L"dwm.exe",
+        L"conhost.exe", L"openconsole.exe", L"sihost.exe", L"fontdrvhost.exe",
+        L"audiodg.exe", L"taskmgr.exe", L"dllhost.exe", L"runtimebroker.exe",
+        L"searchindexer.exe", L"explorer.exe", L"cmd.exe", L"powershell.exe",
+        L"pwsh.exe", L"windowsterminal.exe", L"wt.exe", L"dotnet.exe"
+    };
+    for (const wchar_t* pName : kProtectedNames) {
+        if (_wcsicmp(exeName, pName) == 0) return true;
+    }
+    return false;
+}
+
+static std::unordered_set<DWORD> CollectProtectedProcessIdsNative(
+    std::unordered_map<DWORD, std::wstring>* outPidNames = nullptr)
+{
+    std::unordered_set<DWORD> protectedPids;
+    std::unordered_map<DWORD, DWORD> parentMap;
+    std::unordered_map<DWORD, std::wstring> nameMap;
+
+    DWORD myPid = GetCurrentProcessId();
+    protectedPids.insert(0);
+    protectedPids.insert(4);
+    protectedPids.insert(myPid);
+
+    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (hSnap != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W pe;
+        ZeroMemory(&pe, sizeof(pe));
+        pe.dwSize = sizeof(PROCESSENTRY32W);
+        if (Process32FirstW(hSnap, &pe)) {
+            do {
+                parentMap[pe.th32ProcessID] = pe.th32ParentProcessID;
+                nameMap[pe.th32ProcessID] = std::wstring(pe.szExeFile);
+            } while (Process32NextW(hSnap, &pe));
+        }
+        CloseHandle(hSnap);
+    }
+
+    auto protectAncestors = [&](DWORD seedPid) {
+        DWORD cursor = seedPid;
+        std::unordered_set<DWORD> visited;
+        for (int depth = 0; depth < 64; ++depth) {
+            if (cursor <= 4 || visited.find(cursor) != visited.end()) break;
+            visited.insert(cursor);
+            protectedPids.insert(cursor);
+            auto it = parentMap.find(cursor);
+            if (it == parentMap.end() || it->second == cursor) break;
+            cursor = it->second;
+        }
+    };
+
+    protectAncestors(myPid);
+
+    for (const auto& kv : nameMap) {
+        if (IsCriticalProtectedProcessImageW(kv.second.c_str())) {
+            protectedPids.insert(kv.first);
+            std::wstring lower = ToLowerAsciiW(kv.second);
+            if (lower.find(L"winpurify") != std::wstring::npos) {
+                protectAncestors(kv.first);
+            }
+        }
+    }
+
+    if (outPidNames) {
+        *outPidNames = std::move(nameMap);
+    }
+    return protectedPids;
+}
+
+static bool IsPidProtectedNative(
+    DWORD pid,
+    int rmAppType,
+    const std::unordered_set<DWORD>& protectedPids,
+    const std::unordered_map<DWORD, std::wstring>& pidNames)
+{
+    if (pid <= 4 || rmAppType == 1000) return true; // RmCritical / System
+    if (protectedPids.find(pid) != protectedPids.end()) return true;
+
+    auto it = pidNames.find(pid);
+    if (it != pidNames.end()) {
+        if (IsCriticalProtectedProcessImageW(it->second.c_str())) return true;
+        return false;
+    }
+
+    // Fallback check for newly spawned PIDs missing from snapshot
+    HANDLE hQuery = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (hQuery) {
+        wchar_t pathBuf[MAX_PATH] = {0};
+        DWORD len = MAX_PATH;
+        BOOL ok = QueryFullProcessImageNameW(hQuery, 0, pathBuf, &len);
+        CloseHandle(hQuery);
+        if (ok && len > 0) {
+            const wchar_t* base = wcsrchr(pathBuf, L'\\');
+            base = base ? (base + 1) : pathBuf;
+            if (IsCriticalProtectedProcessImageW(base)) return true;
+        }
+    }
+    return false;
+}
+
+static void SafeTerminateProcessesByImageNamesW(const std::vector<const wchar_t*>& targetImageNames) {
+    std::unordered_map<DWORD, std::wstring> pidNames;
+    std::unordered_set<DWORD> protectedPids = CollectProtectedProcessIdsNative(&pidNames);
+
+    for (const auto& kv : pidNames) {
+        DWORD pid = kv.first;
+        if (pid <= 4 || protectedPids.find(pid) != protectedPids.end()) continue;
+        if (IsCriticalProtectedProcessImageW(kv.second.c_str())) continue;
+
+        bool matched = false;
+        for (const wchar_t* targetName : targetImageNames) {
+            if (_wcsicmp(kv.second.c_str(), targetName) == 0) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) continue;
+
+        HANDLE hProc = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+        if (hProc) {
+            TerminateProcess(hProc, 1);
+            WaitForSingleObject(hProc, 500);
+            CloseHandle(hProc);
+        }
+    }
+}
+
 // ============================================================================
 // Native Engine Exported API
 // ============================================================================
@@ -351,14 +495,15 @@ extern "C" {
                             std::vector<RM_PROCESS_INFO_LIGHT> apps(nProcInfoNeeded);
                             nProcInfo = nProcInfoNeeded;
                             if (pGetList(dwSession, &nProcInfoNeeded, &nProcInfo, apps.data(), &dwRebootReasons) == ERROR_SUCCESS) {
-                                DWORD myPid = GetCurrentProcessId();
+                                std::unordered_map<DWORD, std::wstring> pidNames;
+                                std::unordered_set<DWORD> protectedPids = CollectProtectedProcessIdsNative(&pidNames);
                                 for (UINT i = 0; i < nProcInfo; ++i) {
                                     DWORD pid = apps[i].Process.dwProcessId;
-                                    // Protect critical system processes and ourselves
-                                    if (pid <= 4 || pid == myPid) continue;
+                                    // Protect self, ancestor shell/IDE tree, RmCritical, and critical OS/shell processes
+                                    if (IsPidProtectedNative(pid, apps[i].ApplicationType, protectedPids, pidNames)) continue;
 
                                     if (terminateLockingProcess) {
-                                        HANDLE hProc = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
+                                        HANDLE hProc = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
                                         if (hProc) {
                                             TerminateProcess(hProc, 1);
                                             WaitForSingleObject(hProc, 500);
@@ -1013,11 +1158,15 @@ extern "C" {
                 break;
             }
             case 16: {
-                // Process Pre-Termination (Kill In-Use Session Lockers)
-                std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"taskkill /f /im chrome.exe /im msedge.exe /im KakaoTalk.exe /im Discord.exe /im Telegram.exe /im slack.exe /im Zoom.exe /im Teams.exe /im ms-teams.exe /im GoogleDriveFS.exe /im OneDrive.exe /im Dropbox.exe /im Notion.exe /im steam.exe /im RiotClientServices.exe /im EpicGamesLauncher.exe >nul 2>&1 & exit /b 0";
-                bool ok = ExecuteProcessSilent(L"", cmd, 5000);
-                result = ok ? 1 : 0;
+                // Process Pre-Termination (Native Ancestor/Self/OS-Protected Session Locker Termination)
+                static const std::vector<const wchar_t*> kSessionLockers = {
+                    L"chrome.exe", L"msedge.exe", L"KakaoTalk.exe", L"Discord.exe", L"Telegram.exe",
+                    L"slack.exe", L"Zoom.exe", L"Teams.exe", L"ms-teams.exe", L"GoogleDriveFS.exe",
+                    L"OneDrive.exe", L"Dropbox.exe", L"Notion.exe", L"steam.exe",
+                    L"RiotClientServices.exe", L"EpicGamesLauncher.exe"
+                };
+                SafeTerminateProcessesByImageNamesW(kSessionLockers);
+                result = 1;
                 break;
             }
             default:
