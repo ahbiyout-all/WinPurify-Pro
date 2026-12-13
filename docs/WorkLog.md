@@ -3,13 +3,18 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.77.3`  
+> **현재 공식 버전**: `v4.77.4`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-13] v4.77.4 종합 자아성찰 및 심층 감사 · 전 서비스 프로세스 자가 보호 및 문서 정합성 최종 고도화
+1. **심층 자아성찰 및 아키텍처 감사 (Self-Reflection & Deep Audit)**:
+   - 전 서비스의 자가 프로세스 및 호스트 환경 보호 체계(트리 종료 전면 폐기, `.net` 캐시 격리, `WINPURIFY_PROTECTED_PIDS` 자동 주입, 트레이 `TaskbarCreated` 복구)를 심층 검증했습니다.
+   - `docs/` 내 모든 기술 문서를 `v4.77.4` 기준으로 동기화하고 정합성을 검증했습니다.
 
 ### [2026-12-12] v4.77.3 작업 중 앱 자체 프로세스 종료 원천 방어 — 전 서비스 프로세스 트리 강제 종료(`Kill(true)`) 전면 폐기
 1. **프로세스 트리 연쇄 종료(`Kill(true)` / `entireProcessTree: true`) 전면 폐기 (`MultiEngineDispatcher.cs`, `LiveSafepointService.cs`, `NativeEngineService.cs`, `AutoSchedulerService.cs`)**:
