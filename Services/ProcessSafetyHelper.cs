@@ -45,13 +45,41 @@ namespace WinPurifyPro.Services
             "dllhost",
             "runtimebroker",
             "searchindexer",
+            "shellexperiencehost",
+            "startmenuexperiencehost",
+            "searchhost",
+            "searchapp",
+            "searchui",
+            "applicationframehost",
+            "textinputhost",
+            "ctfmon",
+            "taskhostw",
+            "backgroundtaskhost",
+            "smartscreen",
+            "securityhealthservice",
+            "securityhealthsystray",
+            "msmpeng",
+            "nissrv",
+            "trustedinstaller",
+            "tiworker",
+            "wmiprvse",
+            "vssvc",
+            "werfault",
+            "wermgr",
+            "widgets",
+            "widgetservice",
             "explorer",
             "cmd",
             "powershell",
             "pwsh",
             "windowsterminal",
             "wt",
-            "dotnet"
+            "dotnet",
+            "code",
+            "devenv",
+            "cursor",
+            "windsurf",
+            "rider64"
         };
 
         private enum WTS_CONNECTSTATE_CLASS
@@ -108,6 +136,14 @@ namespace WinPurifyPro.Services
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
         private static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
 
+        private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool QueryFullProcessImageNameW(IntPtr hProcess, uint dwFlags, System.Text.StringBuilder lpExeName, ref uint lpdwSize);
+
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool CloseHandle(IntPtr hObject);
 
@@ -157,6 +193,65 @@ namespace WinPurifyPro.Services
             if (string.IsNullOrWhiteSpace(normalized)) return true;
             if (normalized.Contains("winpurify", StringComparison.OrdinalIgnoreCase)) return true;
             return CriticalProtectedProcessNames.Contains(normalized);
+        }
+
+        private static string? TryGetProcessImagePath(int pid)
+        {
+            if (pid <= 4) return null;
+            IntPtr hProcess = IntPtr.Zero;
+            try
+            {
+                hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+                if (hProcess == IntPtr.Zero) return null;
+                var sb = new System.Text.StringBuilder(1024);
+                uint size = (uint)sb.Capacity;
+                if (QueryFullProcessImageNameW(hProcess, 0, sb, ref size) && size > 0)
+                {
+                    return sb.ToString();
+                }
+            }
+            catch { }
+            finally
+            {
+                if (hProcess != IntPtr.Zero)
+                {
+                    try { CloseHandle(hProcess); } catch { }
+                }
+            }
+            return null;
+        }
+
+        private static bool IsProtectedExecutablePath(string? fullExePath)
+        {
+            if (string.IsNullOrWhiteSpace(fullExePath)) return false;
+            try
+            {
+                string full = Path.GetFullPath(fullExePath);
+                string fileName = Path.GetFileNameWithoutExtension(full);
+                if (IsProtectedProcessName(fileName)) return true;
+
+                string? selfExePath = Environment.ProcessPath;
+                if (!string.IsNullOrWhiteSpace(selfExePath) &&
+                    full.Equals(Path.GetFullPath(selfExePath), StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+
+                string appBase = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
+                if (!string.IsNullOrEmpty(appBase) &&
+                    appBase.Contains("winpurify", StringComparison.OrdinalIgnoreCase) &&
+                    full.StartsWith(appBase + "\\", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static HashSet<int> GetProtectedProcessIdsSnapshot()
+        {
+            return BuildProcessTreeSnapshot().ProtectedPids;
         }
 
         private static ProcessTreeSnapshot BuildProcessTreeSnapshot()
@@ -369,6 +464,9 @@ namespace WinPurifyPro.Services
                     if (proc.HasExited) continue;
                     string actualName = NormalizeProcessImageName(proc.ProcessName);
                     if (IsProtectedProcessName(actualName)) continue;
+
+                    string? exePath = TryGetProcessImagePath(pid);
+                    if (IsProtectedExecutablePath(exePath)) continue;
 
                     proc.Kill(entireProcessTree: false);
                     proc.WaitForExit(waitExitMs);

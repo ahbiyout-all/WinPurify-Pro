@@ -199,12 +199,14 @@ namespace WinPurifyPro.Services
         }
 
         private int _wmRestoreMessage = 0;
+        private int _wmTaskbarCreated = 0;
 
         private void SetupHookAndTray()
         {
             try
             {
                 _wmRestoreMessage = (int)SingleInstanceService.RegisterWindowMessage(SingleInstanceService.RestoreMessageName);
+                _wmTaskbarCreated = (int)SingleInstanceService.RegisterWindowMessage("TaskbarCreated");
 
                 _hwndSource = HwndSource.FromHwnd(_windowHandle);
                 _hwndSource?.AddHook(WndProc);
@@ -416,6 +418,17 @@ namespace WinPurifyPro.Services
 
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
+            if (_wmTaskbarCreated != 0 && msg == _wmTaskbarCreated && !_isDisposed)
+            {
+                try
+                {
+                    CreateTrayIcon();
+                    UpdateTooltip($"WinPurify Pro v{AppEnvironment.AppVersion}\n상태: 준비 완료 (대기 중)");
+                }
+                catch { }
+                return IntPtr.Zero;
+            }
+
             if (_wmRestoreMessage != 0 && msg == _wmRestoreMessage)
             {
                 RestoreMainWindow();
@@ -487,7 +500,11 @@ namespace WinPurifyPro.Services
                     Header = $"⚡ 선택 항목 즉시 정화 ({_viewModel.SelectedCount}개)",
                     IsEnabled = !_viewModel.IsBusy && _viewModel.SelectedCount > 0
                 };
-                optimizeItem.Click += async (s, e) => await _viewModel.OptimizeSelectedAsync();
+                optimizeItem.Click += async (s, e) =>
+                {
+                    try { await _viewModel.OptimizeSelectedAsync(); }
+                    catch (Exception ex) { LoggerService.Instance.LogException("SystemTrayService.OptimizeSelected", ex); }
+                };
                 contextMenu.Items.Add(optimizeItem);
 
                 // Quick Scan
@@ -496,7 +513,11 @@ namespace WinPurifyPro.Services
                     Header = "🔍 초고속 전체 스캔 (Robocopy)",
                     IsEnabled = !_viewModel.IsBusy
                 };
-                scanItem.Click += async (s, e) => await _viewModel.ScanAllAsync();
+                scanItem.Click += async (s, e) =>
+                {
+                    try { await _viewModel.ScanAllAsync(); }
+                    catch (Exception ex) { LoggerService.Instance.LogException("SystemTrayService.ScanAll", ex); }
+                };
                 contextMenu.Items.Add(scanItem);
 
                 // Quick Maintenance (Temp · DNS · RecycleBin)
@@ -505,7 +526,11 @@ namespace WinPurifyPro.Services
                     Header = "🧹 고속 유지보수 (Temp · DNS · 휴지통)",
                     IsEnabled = !_viewModel.IsBusy
                 };
-                quickMaintItem.Click += async (s, e) => await _viewModel.RunQuickMaintenanceAsync();
+                quickMaintItem.Click += async (s, e) =>
+                {
+                    try { await _viewModel.RunQuickMaintenanceAsync(); }
+                    catch (Exception ex) { LoggerService.Instance.LogException("SystemTrayService.QuickMaintenance", ex); }
+                };
                 contextMenu.Items.Add(quickMaintItem);
 
                 contextMenu.Items.Add(new Separator());

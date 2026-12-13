@@ -425,6 +425,10 @@ namespace WinPurifyPro.ViewModels
                         SystemTrayService.Instance.UpdateTooltip($"WinPurify Pro v{AppVersion}\nCPU: {m.CpuUsagePercent:F0}% | RAM: {m.RamUsagePercent:F0}%\n상태: {StatusText}");
                     }
                 }
+                catch (Exception ex)
+                {
+                    LoggerService.Instance.LogException("MainViewModel.MetricsTimer", ex);
+                }
                 finally
                 {
                     _isMetricsExecuting = false;

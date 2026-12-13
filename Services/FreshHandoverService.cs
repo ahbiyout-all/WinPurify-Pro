@@ -115,15 +115,36 @@ namespace WinPurifyPro.Services
             {
                 string fullCandidate = Path.GetFullPath(candidatePath).TrimEnd('\\');
                 string appDir = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\');
+                string appCtxDir = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd('\\');
+                string? processDir = !string.IsNullOrWhiteSpace(Environment.ProcessPath)
+                    ? Path.GetFullPath(Path.GetDirectoryName(Environment.ProcessPath)!).TrimEnd('\\')
+                    : null;
                 string programDataWinPurify = Path.GetFullPath(
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "WinPurifyPro")
                 ).TrimEnd('\\');
+                string localAppDataWinPurify = Path.GetFullPath(
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WinPurifyPro")
+                ).TrimEnd('\\');
+                string userTempNetCache = Path.GetFullPath(Path.Combine(Path.GetTempPath(), ".net")).TrimEnd('\\');
+                string windowsTempNetCache = Path.GetFullPath(
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp", ".net")
+                ).TrimEnd('\\');
 
-                // WinPurify Pro 실행 경로와 후보 경로가 포함/겹치면 절대 삭제 금지
-                if (fullCandidate.Equals(appDir, StringComparison.OrdinalIgnoreCase) ||
-                    appDir.StartsWith(fullCandidate + "\\", StringComparison.OrdinalIgnoreCase) ||
-                    fullCandidate.Equals(programDataWinPurify, StringComparison.OrdinalIgnoreCase) ||
-                    programDataWinPurify.StartsWith(fullCandidate + "\\", StringComparison.OrdinalIgnoreCase))
+                static bool IsSameOrParentOf(string candidate, string? protectedPath)
+                {
+                    if (string.IsNullOrWhiteSpace(protectedPath)) return false;
+                    return candidate.Equals(protectedPath, StringComparison.OrdinalIgnoreCase) ||
+                           protectedPath.StartsWith(candidate + "\\", StringComparison.OrdinalIgnoreCase);
+                }
+
+                // WinPurify Pro 실행 경로(.NET 추출 캐시 포함)와 후보 경로가 포함/겹치면 절대 삭제 금지
+                if (IsSameOrParentOf(fullCandidate, appDir) ||
+                    IsSameOrParentOf(fullCandidate, appCtxDir) ||
+                    IsSameOrParentOf(fullCandidate, processDir) ||
+                    IsSameOrParentOf(fullCandidate, programDataWinPurify) ||
+                    IsSameOrParentOf(fullCandidate, localAppDataWinPurify) ||
+                    IsSameOrParentOf(fullCandidate, userTempNetCache) ||
+                    IsSameOrParentOf(fullCandidate, windowsTempNetCache))
                 {
                     return true;
                 }
@@ -2938,16 +2959,23 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                         NativeEngineService.TryExecuteQuickMaintenance(3);
 
                         string winTemp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
-                        if (Directory.Exists(winTemp) && !IsPathProtected(winTemp) && !IsReparsePointPath(winTemp))
+                        if (Directory.Exists(winTemp) && !IsReparsePointPath(winTemp))
                         {
                             foreach (var wf in Directory.EnumerateFiles(winTemp))
                             {
-                                if (IsPathProtected(wf)) continue;
+                                string wfName = Path.GetFileName(wf);
+                                if (wfName.Contains("winpurify", StringComparison.OrdinalIgnoreCase) || IsPathProtected(wf) || IsReparsePointPath(wf)) continue;
                                 try { File.SetAttributes(wf, FileAttributes.Normal); File.Delete(wf); } catch { }
                             }
                             foreach (var wd in Directory.EnumerateDirectories(winTemp))
                             {
-                                if (IsPathProtected(wd) || IsReparsePointPath(wd)) continue;
+                                string wdName = Path.GetFileName(wd);
+                                if (wdName.Equals(".net", StringComparison.OrdinalIgnoreCase) ||
+                                    wdName.Contains("winpurify", StringComparison.OrdinalIgnoreCase) ||
+                                    IsPathProtected(wd) || IsReparsePointPath(wd))
+                                {
+                                    continue;
+                                }
                                 try { Directory.Delete(wd, true); } catch { }
                             }
                         }
@@ -3874,7 +3902,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 string stderr = proc.StandardError.ReadToEnd();
                 if (!proc.WaitForExit(timeoutMs))
                 {
-                    try { proc.Kill(true); } catch { }
+                    try { proc.Kill(false); } catch { }
                     return (-2, stdout, stderr);
                 }
                 return (proc.ExitCode, stdout, stderr);

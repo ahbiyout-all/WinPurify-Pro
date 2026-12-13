@@ -3,13 +3,21 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.77.1`  
+> **현재 공식 버전**: `v4.77.2`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-12] v4.77.2 `.NET` 런타임 캐시(`.net`)·`fastCliCommand` 우회·트레이 복원 & UI 비동기 예외 2차 심층 보완
+1. **하위 CLI/PowerShell 보호 PID 전파 & `taskkill` 우회 경로 제거 (`ProcessSafetyHelper.cs`, `MultiEngineDispatcher.cs`, `modules.manifest.json`)**:
+   - `CriticalProtectedProcessNames`를 최신 Windows 셸/보안/IDE 프로세스로 확장하고 `QueryFullProcessImageNameW` 전체 경로 검증 및 `WINPURIFY_PROTECTED_PIDS` 환경 변수 주입을 구현했습니다.
+   - `seq 46~49, 51` 브라우저 공장초기화 `fastCliCommand` 원시 `taskkill` 우회를 제거하고 `seq 40~44, 46~49, 51` PowerShell `Stop-Process` 파이프라인에 `$env:WINPURIFY_PROTECTED_PIDS`·`$PID`·`*WinPurify*` 가드를 적용했습니다.
+2. **`.net` 런타임 캐시 보호 및 C++/트레이/타이머 안정성 보강 (`main.cpp`, `NativeEngineService.cs`, `FreshHandoverService.cs`, `TaskDataSeeder.cs`, `SystemTrayService.cs`, `MainViewModel.Diagnostics.cs`)**:
+   - Native/관리형/PowerShell/인수인계 Temp 정리 전 경로에서 `.net`, `WinPurify*`, `ReparsePoint`, 자체 실행 경로를 보호하고 `IsPidProtectedNative`에 `RmService(3)`·전체 이미지 경로 검사를 추가했습니다.
+   - `SystemTrayService`의 `TaskbarCreated` 트레이 자동 복구, 트레이 비동기 메뉴 `try/catch`, `_metricsTimer.Tick` 예외 가드를 추가해 `v4.77.2`로 동기화했습니다.
 
 ### [2026-12-12] v4.77.1 작업 중 자체 프로세스·조상 셸 트리·활성 세션 강제 종료 방지 핫픽스
 1. **공통 프로세스·세션 보호 엔진 신설 (`Services/ProcessSafetyHelper.cs`)**:

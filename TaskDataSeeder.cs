@@ -50,8 +50,8 @@ namespace WinPurifyPro
                     Category = TaskCategory.Storage,
                     Risk = RiskLevel.Safe,
                     ScanTargetFolder = @"$env:TEMP",
-                    FastCliCommand = @"del /f /q /s ""%TEMP%\*""",
-                    PowerShellCommand = @"Remove-Item ""$env:TEMP\*"" -Recurse -Force -ErrorAction SilentlyContinue",
+                    FastCliCommand = @"",
+                    PowerShellCommand = @"if (Test-Path ""$env:TEMP"") { Get-ChildItem ""$env:TEMP"" -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne '.net' -and $_.Name -notlike '*WinPurify*' -and ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }; exit 0",
                     NativeActionType = 3,
                     TimeoutSeconds = 30,
                     IsSelected = false

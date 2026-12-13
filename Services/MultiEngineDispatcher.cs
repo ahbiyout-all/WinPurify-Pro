@@ -290,6 +290,7 @@ namespace WinPurifyPro.Services
                 StandardOutputEncoding = consoleEncoding,
                 StandardErrorEncoding = consoleEncoding
             };
+            psi.Environment["WINPURIFY_PROTECTED_PIDS"] = string.Join(",", ProcessSafetyHelper.GetProtectedProcessIdsSnapshot());
 
             using var process = new Process { StartInfo = psi };
             try
@@ -391,6 +392,7 @@ namespace WinPurifyPro.Services
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8
             };
+            psi.Environment["WINPURIFY_PROTECTED_PIDS"] = string.Join(",", ProcessSafetyHelper.GetProtectedProcessIdsSnapshot());
 
             using var process = new Process { StartInfo = psi };
             try

@@ -2,6 +2,31 @@
 
 ---
 
+## 📌 [v4.77.2] - 2026-12-12 (🛡️ 작업 중 `.NET` 런타임 캐시·자체 프로세스·셸/트레이 강제 종료 잔여 경로 2차 심층 보완)
+
+### 🛡️ 1. 프로세스 보호 체인 전파 및 `fastCliCommand` 우회 경로 완전 차단 (`ProcessSafetyHelper.cs`, `MultiEngineDispatcher.cs`, `modules.manifest.json`)
+- **자식 CLI/PowerShell 프로세스 보호 PID 목록 자동 주입 (`WINPURIFY_PROTECTED_PIDS`)**:
+  - `ProcessSafetyHelper.GetProtectedProcessIdsSnapshot()` 및 `OpenProcess`/`QueryFullProcessImageNameW` 기반 실행 파일 전체 경로 검증(`IsProtectedExecutablePath`)을 신설하고, `CriticalProtectedProcessNames`를 최신 Windows 셸·보안·호스트·IDE 프로세스(`shellexperiencehost`, `startmenuexperiencehost`, `searchhost`, `textinputhost`, `ctfmon`, `taskhostw`, `smartscreen`, `msmpeng`, `code`, `cursor`, `windsurf` 등)로 확장했습니다.
+  - `MultiEngineDispatcher.RunCliCommandAsync` 및 `RunPowerShellCommandAsync` 실행 시 `WINPURIFY_PROTECTED_PIDS` 환경 변수에 앱 자신·동반 인스턴스·전체 조상 셸/IDE·핵심 OS PID를 주입해, 하위 `powershell.exe` 프로세스 내 `$PID` 오탐에 의한 조상/자체 프로세스 종료를 차단했습니다.
+- **모듈 카탈로그 잔여 `taskkill` 우회 제거 (`modules.manifest.json`, `seq 40~44, 46~49, 51`)**:
+  - Chrome·Edge·Whale·Firefox·Brave 공장 초기화 모듈(`seq 46~49, 51`)에서 PowerShell 안전 가드를 우회해 먼저 실행되던 원시 `taskkill /f /im` 기반 `fastCliCommand`를 비워 PowerShell 가드 경로로 일원화했습니다.
+  - Microsoft·Adobe·Autodesk·Edge·Chrome 계정/세션 정화(`seq 40~44`) 및 브라우저 공장 초기화(`seq 46~49, 51`)의 `Stop-Process` 파이프라인에 `$env:WINPURIFY_PROTECTED_PIDS`, `$PID`, `*WinPurify*` 제외 필터를 일괄 적용했습니다.
+
+### 🧹 2. 실행 중 `.NET` 단일 파일 추출 캐시(`.net`)·Temp 자기 보호 및 C++ 코어 하드닝 (`main.cpp`, `NativeEngineService.cs`, `FreshHandoverService.cs`, `TaskDataSeeder.cs`)
+- **전 엔진 Temp 정화 경로 `.net` & `WinPurify*` 보호 통일**:
+  - `main.cpp` `ExecuteQuickMaintenance(3)`, `NativeEngineService.TryExecuteQuickMaintenance(3)` 관리형 폴백, `FreshHandoverService.IsPathProtected` 및 `winTemp` 고속 유지보수 루프, `modules.manifest.json`(`seq 35~36`), `TaskDataSeeder.cs` 긴급 폴백 모두에서 `.NET` 단일 파일 런타임 추출 캐시(`.net`), 재파스 지점(`ReparsePoint`), `WinPurify*` 업데이트/로그 아티팩트 및 현재 실행 바이너리 경로(`Environment.ProcessPath` · `AppContext.BaseDirectory`) 삭제를 원천 차단했습니다.
+  - `FreshHandoverService.RunDirectProcessWithOutput` 타임아웃 시에도 `Kill(true)` 대신 `Kill(false)`를 사용하도록 정리했습니다.
+- **Native C++ Restart Manager & 전체 경로 검사 강화 (`main.cpp`)**:
+  - `IsPidProtectedNative`가 `RmCritical (1000)` 뿐 아니라 `RmService (3)` 및 `QueryFullProcessImageNameW` 기반 실행 파일 전체 경로(`GetCurrentProcessImagePathLowerW`, `winpurify`)와 확장된 현대 Windows 셸/IDE 블랙리스트를 검사하도록 보강했습니다.
+
+### 🔁 3. 트레이 아이콘 Explorer 재시작 복원 & UI 비동기 예외 방어 (`SystemTrayService.cs`, `MainViewModel.Diagnostics.cs`)
+- **`TaskbarCreated` 메시지 수신 트레이 아이콘 자동 복구**:
+  - `RestartExplorerSafely` 등 작업 중 Windows 탐색기가 재시작될 때 `TaskbarCreated` 창 메시지를 감지해 시스템 트레이 아이콘과 상태 툴팁을 즉시 재등록하며, 트레이 컨텍스트 메뉴 비동기 핸들러(정화·스캔·유지보수)에 `try/catch`를 추가했습니다.
+- **실시간 메트릭 타이머 예외 가드 (`_metricsTimer.Tick`)**:
+  - 1.5초 주기 시스템 메트릭 조회 타이머에 `catch` 예외 처리 및 로깅을 보강해 일시적 WMI/성능 카운터 조회 실패가 `DispatcherUnhandledException` 크래시로 전파되지 않도록 수정했습니다.
+
+---
+
 ## 📌 [v4.77.1] - 2026-12-12 (🛡️ 작업 중 자체 프로세스·조상 셸/IDE 트리·활성 세션 강제 종료 원천 차단 핫픽스)
 
 ### 🛡️ 1. 공통 프로세스 · 조상 트리 · 활성 Windows 세션 보호 엔진 신설 (`Services/ProcessSafetyHelper.cs`)

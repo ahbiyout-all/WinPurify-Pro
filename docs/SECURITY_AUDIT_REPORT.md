@@ -1,7 +1,7 @@
 # 🛡️ WinPurify Pro - 종합 보안 점검 및 아키텍처 강화 보고서
 # (Security Audit & Vulnerability Assessment Report)
 
-> **문서 버전**: `v4.77.0`  
+> **문서 버전**: `v4.77.2`  
 > **최종 점검 일자**: 2026-12-12  
 > **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `ResultsReporterService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`, `AutoSchedulerService`, `SingleInstanceService`), 원격 에이전트(`RemoteAgentService`, `RemoteCommanderManager`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 UI/개발 서버(`index.tsx`, `ResultsReporterModal.tsx`, `dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
 > **개발 총괄**: AhBiYout  
@@ -12,7 +12,7 @@
 
 ## 📌 1. 개요 및 점검 목적 (Executive Summary)
 
-WinPurify Pro(`v4.77.0`)는 PC 양도·초기화를 위한 **이전 사용자 프로필·연결 끊김 세션 자동 로그오프 및 로그인/볼트/VPN/OS 추적 완전 소거(Clean Handover)** 기능과 **사전 준비 상태 진단(5종 체크) · 사후 청정도 스코어링**, Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, **최소 권한 SID ACL + `LocalSystem` 차단 기반 Default 프로필 복제/롤백**, **WPF·Central Commander·웹 전반의 고위험 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web UI 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
+WinPurify Pro(`v4.77.2`)는 PC 양도·초기화를 위한 **이전 사용자 프로필·연결 끊김 세션 자동 로그오프 및 로그인/볼트/VPN/OS 추적 완전 소거(Clean Handover)** 기능과 **사전 준비 상태 진단(5종 체크) · 사후 청정도 스코어링**, Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, **최소 권한 SID ACL + `LocalSystem` 차단 기반 Default 프로필 복제/롤백**, **WPF·Central Commander·웹 전반의 고위험 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web UI 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
 
 ---
 
@@ -84,12 +84,13 @@ WinPurify Pro(`v4.77.0`)는 PC 양도·초기화를 위한 **이전 사용자 �
   - **고위험·파괴적 작업 통합 경고 및 명시적 확인 게이트 (`v4.76.7` ~ `v4.76.8`)**: WPF(`IsRiskConfirmModalOpen`, `IsHandoverRiskAcknowledged`, `IsDefaultProfileRiskAcknowledged` + `CommandManager.InvalidateRequerySuggested()` 실시간 재평가), Central Commander(`IsFleetRiskConfirmOpen`, 15종 일괄/단일 위험 명령 + 단일 노드 배치 잠금 가드), Web UI(`riskConfirmModal`, `HandoverWorkspace` `riskAck`, `HandoverFleetModal` `fleetRiskAck`) 전반에 위험 등급·영향 대상·세이프포인트 한계 안내 및 체크박스 기반 확인 게이트를 적용하고 `async void` 예외 가드까지 보강해 안정성을 확보했습니다.
   - **실측 기반 실행 통계**: 웹 텔레메트리 요약 모달이 정적 샘플 수치 대신 실제 누적된 `executionReports` 이력만 집계하도록 정비했습니다.
 
-### ✅ 10. 자기·조상 프로세스 트리 및 활성 Windows 세션 강제 종료 원천 차단 (`v4.77.1`)
-- **적용 위치**: `Services/ProcessSafetyHelper.cs`, `Services/FreshHandoverService.cs`, `Services/AccountCredentialPurgeService.cs`, `Services/RemoteAgentService.cs`, `main.cpp`, `modules.manifest.json`
+### ✅ 10. 자기·조상 프로세스 트리, `.NET` 런타임 캐시 및 활성 Windows 세션 강제 종료 원천 차단 (`v4.77.1` ~ `v4.77.2`)
+- **적용 위치**: `Services/ProcessSafetyHelper.cs`, `Services/MultiEngineDispatcher.cs`, `Services/FreshHandoverService.cs`, `Services/AccountCredentialPurgeService.cs`, `Services/RemoteAgentService.cs`, `Services/NativeEngineService.cs`, `Services/SystemTrayService.cs`, `TaskDataSeeder.cs`, `main.cpp`, `modules.manifest.json`
 - **구현 내용**:
-  - **조상 PID 역추적 & 트리 종료(`/T`) 폐기**: `CreateToolhelp32Snapshot`으로 `WinPurifyPro.exe` 및 동반 `WinPurify*` 인스턴스의 전체 부모·조상 프로세스(PowerShell/pwsh/cmd/VS Code/Cursor/터미널 등)와 핵심 OS/셸 프로세스를 보호 집합에 등록해 `Kill(true)`·`taskkill /F /T /IM`에 의한 자체 강제 종료를 원천 차단했습니다.
+  - **조상 PID 역추적 & 트리 종료(`/T`) 폐기 + `WINPURIFY_PROTECTED_PIDS` 전파**: `CreateToolhelp32Snapshot`으로 `WinPurifyPro.exe` 및 동반 `WinPurify*` 인스턴스의 전체 부모·조상 프로세스(PowerShell/pwsh/cmd/VS Code/Cursor/터미널 등), 전체 실행 경로 일치 프로세스, 확장된 OS/셸/보안 블랙리스트를 보호하고, `MultiEngineDispatcher`가 하위 CLI/PowerShell 프로세스에 `WINPURIFY_PROTECTED_PIDS`를 주입해 원시 `taskkill` 우회 제거와 함께 `seq 40~44, 46~49, 51`의 자체 종료 위험을 차단했습니다.
+  - **`.NET` 단일 파일 추출 캐시(`.net`) & Temp 자기 보호 통일 (`v4.77.2`)**: C++ `ExecuteQuickMaintenance(3)`, C# 폴백, `FreshHandoverService.IsPathProtected`, `modules.manifest.json`(`seq 35~36`) 및 `TaskDataSeeder.cs`에서 `.net` 캐시, `WinPurify*` 업데이트/로그 파일 및 실행 경로 삭제를 차단하고 `SystemTrayService`의 `TaskbarCreated` 트레이 복구 및 비동기 타이머/메뉴 `try/catch`를 보강했습니다.
   - **Win32 WTS 3중 검증 세션 로그오프**: `WTSEnumerateSessionsW` · `WTSQuerySessionInformationW` · `WTSLogoffSession`을 사용해 `SessionId != currentSessionId`, `State == WTSDisconnected`, 타인 사용자 여부를 실행 직전까지 재검증해 활성 데스크톱 세션의 오인 로그오프를 방지합니다.
-  - **C++ Restart Manager 방어**: `UnlockAndForceDeleteFile` 및 `case 16` 선행 종료에서도 조상 PID, `WinPurify*`, `RmCritical`, 핵심 OS/셸 이미지를 필터링해 잠금 해제 중 호스트 앱 종료를 막았습니다.
+  - **C++ Restart Manager 방어**: `UnlockAndForceDeleteFile` 및 `case 16` 선행 종료에서도 조상 PID, `WinPurify*`, `RmCritical(1000)`, `RmService(3)`, `QueryFullProcessImageNameW` 전체 경로 및 핵심 OS/셸/IDE 이미지를 필터링해 잠금 해제 중 호스트 앱 종료를 막았습니다.
 
 ---
 

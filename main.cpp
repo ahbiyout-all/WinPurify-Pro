@@ -295,13 +295,34 @@ static bool IsCriticalProtectedProcessImageW(const wchar_t* exeName) {
         L"winlogon.exe", L"lsass.exe", L"services.exe", L"svchost.exe", L"dwm.exe",
         L"conhost.exe", L"openconsole.exe", L"sihost.exe", L"fontdrvhost.exe",
         L"audiodg.exe", L"taskmgr.exe", L"dllhost.exe", L"runtimebroker.exe",
-        L"searchindexer.exe", L"explorer.exe", L"cmd.exe", L"powershell.exe",
-        L"pwsh.exe", L"windowsterminal.exe", L"wt.exe", L"dotnet.exe"
+        L"searchindexer.exe", L"shellexperiencehost.exe", L"startmenuexperiencehost.exe",
+        L"searchhost.exe", L"searchapp.exe", L"searchui.exe", L"applicationframehost.exe",
+        L"textinputhost.exe", L"ctfmon.exe", L"taskhostw.exe", L"backgroundtaskhost.exe",
+        L"smartscreen.exe", L"securityhealthservice.exe", L"securityhealthsystray.exe",
+        L"msmpeng.exe", L"nissrv.exe", L"trustedinstaller.exe", L"tiworker.exe",
+        L"wmiprvse.exe", L"vssvc.exe", L"werfault.exe", L"wermgr.exe",
+        L"widgets.exe", L"widgetservice.exe", L"explorer.exe", L"cmd.exe",
+        L"powershell.exe", L"pwsh.exe", L"windowsterminal.exe", L"wt.exe", L"dotnet.exe",
+        L"code.exe", L"devenv.exe", L"cursor.exe", L"windsurf.exe", L"rider64.exe"
     };
     for (const wchar_t* pName : kProtectedNames) {
         if (_wcsicmp(exeName, pName) == 0) return true;
     }
     return false;
+}
+
+static std::wstring GetCurrentProcessImagePathLowerW() {
+    wchar_t selfPath[MAX_PATH] = {0};
+    DWORD len = GetModuleFileNameW(NULL, selfPath, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return L"";
+    return ToLowerAsciiW(selfPath);
+}
+
+static std::wstring GetCurrentProcessDirectoryLowerW() {
+    std::wstring selfPath = GetCurrentProcessImagePathLowerW();
+    size_t pos = selfPath.find_last_of(L"\\/");
+    if (pos == std::wstring::npos) return L"";
+    return selfPath.substr(0, pos);
 }
 
 static std::unordered_set<DWORD> CollectProtectedProcessIdsNative(
@@ -367,23 +388,28 @@ static bool IsPidProtectedNative(
     const std::unordered_set<DWORD>& protectedPids,
     const std::unordered_map<DWORD, std::wstring>& pidNames)
 {
-    if (pid <= 4 || rmAppType == 1000) return true; // RmCritical / System
+    // Protect System/Idle, RmCritical (1000), and RmService (3)
+    if (pid <= 4 || rmAppType == 1000 || rmAppType == 3) return true;
     if (protectedPids.find(pid) != protectedPids.end()) return true;
 
     auto it = pidNames.find(pid);
     if (it != pidNames.end()) {
         if (IsCriticalProtectedProcessImageW(it->second.c_str())) return true;
-        return false;
     }
 
-    // Fallback check for newly spawned PIDs missing from snapshot
+    // Also inspect full executable path to protect renamed host executables or companion binaries in WinPurify folders
     HANDLE hQuery = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
     if (hQuery) {
-        wchar_t pathBuf[MAX_PATH] = {0};
-        DWORD len = MAX_PATH;
+        wchar_t pathBuf[1024] = {0};
+        DWORD len = 1024;
         BOOL ok = QueryFullProcessImageNameW(hQuery, 0, pathBuf, &len);
         CloseHandle(hQuery);
         if (ok && len > 0) {
+            std::wstring lowerFull = ToLowerAsciiW(pathBuf);
+            std::wstring selfFull = GetCurrentProcessImagePathLowerW();
+            if (!selfFull.empty() && lowerFull == selfFull) return true;
+            if (lowerFull.find(L"winpurify") != std::wstring::npos) return true;
+
             const wchar_t* base = wcsrchr(pathBuf, L'\\');
             base = base ? (base + 1) : pathBuf;
             if (IsCriticalProtectedProcessImageW(base)) return true;
@@ -895,15 +921,29 @@ extern "C" {
                     return 0;
                 }
 
-                DeleteFilesByPatternNative(root, L"*");
+                std::wstring selfDirLower = GetCurrentProcessDirectoryLowerW();
                 WIN32_FIND_DATAW fd;
                 HANDLE hFind = FindFirstFileW((root + L"\\*").c_str(), &fd);
                 if (hFind != INVALID_HANDLE_VALUE) {
                     do {
                         if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
                         if (fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) continue;
+
+                        std::wstring lowerName = ToLowerAsciiW(fd.cFileName);
+                        if (lowerName.find(L"winpurify") != std::wstring::npos) continue;
+
+                        std::wstring itemPath = root + L"\\" + fd.cFileName;
                         if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                            DeleteDirectoryRecursiveNative(root + L"\\" + fd.cFileName);
+                            if (lowerName == L".net") continue;
+                            std::wstring itemLower = ToLowerAsciiW(itemPath);
+                            if (!selfDirLower.empty() &&
+                                (selfDirLower == itemLower || selfDirLower.find(itemLower + L"\\") == 0)) {
+                                continue;
+                            }
+                            DeleteDirectoryRecursiveNative(itemPath);
+                        } else {
+                            SetFileAttributesW(itemPath.c_str(), FILE_ATTRIBUTE_NORMAL);
+                            DeleteFileW(itemPath.c_str());
                         }
                     } while (FindNextFileW(hFind, &fd));
                     FindClose(hFind);

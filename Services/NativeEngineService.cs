@@ -285,13 +285,42 @@ namespace WinPurifyPro.Services
                     case 3:
                         string tempDir = Path.GetTempPath();
                         if (!Directory.Exists(tempDir)) return 0;
+                        string? selfDir = Path.GetDirectoryName(Environment.ProcessPath);
+                        string appBaseDir = AppContext.BaseDirectory.TrimEnd('\\');
                         foreach (var file in Directory.EnumerateFiles(tempDir))
                         {
-                            try { File.SetAttributes(file, FileAttributes.Normal); File.Delete(file); } catch { }
+                            try
+                            {
+                                string name = Path.GetFileName(file);
+                                if (name.Contains("winpurify", StringComparison.OrdinalIgnoreCase)) continue;
+                                var attrs = File.GetAttributes(file);
+                                if ((attrs & FileAttributes.ReparsePoint) != 0) continue;
+                                File.SetAttributes(file, FileAttributes.Normal);
+                                File.Delete(file);
+                            }
+                            catch { }
                         }
                         foreach (var dir in Directory.EnumerateDirectories(tempDir))
                         {
-                            try { Directory.Delete(dir, true); } catch { }
+                            try
+                            {
+                                string name = Path.GetFileName(dir);
+                                if (name.Equals(".net", StringComparison.OrdinalIgnoreCase) ||
+                                    name.Contains("winpurify", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    continue;
+                                }
+                                var attrs = File.GetAttributes(dir);
+                                if ((attrs & FileAttributes.ReparsePoint) != 0) continue;
+                                string fullDir = Path.GetFullPath(dir).TrimEnd('\\');
+                                if ((!string.IsNullOrEmpty(selfDir) && Path.GetFullPath(selfDir).TrimEnd('\\').StartsWith(fullDir, StringComparison.OrdinalIgnoreCase)) ||
+                                    (!string.IsNullOrEmpty(appBaseDir) && appBaseDir.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    continue;
+                                }
+                                Directory.Delete(dir, true);
+                            }
+                            catch { }
                         }
                         return 1;
 
