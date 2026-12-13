@@ -2,6 +2,15 @@
 
 ---
 
+## 📌 [v4.77.3] - 2026-12-12 (🛡️ 작업 중 앱 자체 프로세스 종료 원천 방어 — 전 서비스 프로세스 트리 강제 종료(`Kill(true)`) 전면 폐기 및 독립 격리 실행 2차 플랜 적용)
+
+### 🛡️ 1. 전체 서비스 프로세스 트리 강제 종료(`Kill(true)` / `entireProcessTree: true`) 전면 폐기
+- **`MultiEngineDispatcher`, `LiveSafepointService`, `NativeEngineService`, `AutoSchedulerService` 안정성 대폭 보강**:
+  - 타임아웃 발생 시 하위 도우미 프로세스(`cmd.exe`, `powershell.exe`, `vssadmin.exe`, `schtasks.exe`)에 대해 프로세스 그룹이나 부모/호스트 프로세스까지 연쇄 종료시킬 위험이 있던 `Kill(true)` 및 `entireProcessTree: true` 호출을 전면 폐기하고, 오직 해당 개별 도우미 프로세스만 안전하게 종료하는 `Kill(false)`(`entireProcessTree: false`) 단일 체제로 전환했습니다.
+  - 이를 통해 작업 실행 도중 도우미 프로세스의 잡 오브젝트(Job Object) 상속 또는 콘솔 그룹 공유로 인해 WinPurify Pro 메인 앱이나 개발/테스트 호스트 프로세스까지 동반 종료되던 현상을 완전히 차단했습니다.
+
+---
+
 ## 📌 [v4.77.2] - 2026-12-12 (🛡️ 작업 중 `.NET` 런타임 캐시·자체 프로세스·셸/트레이 강제 종료 잔여 경로 2차 심층 보완)
 
 ### 🛡️ 1. 프로세스 보호 체인 전파 및 `fastCliCommand` 우회 경로 완전 차단 (`ProcessSafetyHelper.cs`, `MultiEngineDispatcher.cs`, `modules.manifest.json`)

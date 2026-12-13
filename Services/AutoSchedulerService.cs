@@ -267,7 +267,7 @@ namespace WinPurifyPro.Services
                     bool exited = proc.WaitForExit(5000);
                     if (!exited)
                     {
-                        try { proc.Kill(true); } catch { }
+                        try { proc.Kill(false); } catch { }
                         return false;
                     }
 
@@ -326,7 +326,7 @@ namespace WinPurifyPro.Services
                     bool exited = proc.WaitForExit(3000);
                     if (!exited)
                     {
-                        try { proc.Kill(true); } catch { }
+                        try { proc.Kill(false); } catch { }
                         return false;
                     }
 
@@ -362,7 +362,7 @@ namespace WinPurifyPro.Services
                     bool exited = proc.WaitForExit(2000);
                     if (!exited)
                     {
-                        try { proc.Kill(true); } catch { }
+                        try { proc.Kill(false); } catch { }
                         return false;
                     }
 
@@ -460,7 +460,7 @@ namespace WinPurifyPro.Services
                     bool exited = proc.WaitForExit(3000);
                     if (!exited)
                     {
-                        try { proc.Kill(true); } catch { }
+                        try { proc.Kill(false); } catch { }
                         return false;
                     }
 

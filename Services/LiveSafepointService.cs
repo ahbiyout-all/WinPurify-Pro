@@ -347,7 +347,7 @@ if ($created -or ($latest -ne $null)) {{
 
                     if (!proc.WaitForExit(35000))
                     {
-                        try { proc.Kill(entireProcessTree: true); } catch { }
+                        try { proc.Kill(entireProcessTree: false); } catch { }
                         return (false, "시스템 복원 지점 생성 제한시간(35초) 초과 - 로컬 JSON 백업은 정상 저장되었습니다.");
                     }
 

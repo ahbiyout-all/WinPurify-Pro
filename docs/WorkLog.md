@@ -3,13 +3,17 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.77.2`  
+> **현재 공식 버전**: `v4.77.3`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-12] v4.77.3 작업 중 앱 자체 프로세스 종료 원천 방어 — 전 서비스 프로세스 트리 강제 종료(`Kill(true)`) 전면 폐기
+1. **프로세스 트리 연쇄 종료(`Kill(true)` / `entireProcessTree: true`) 전면 폐기 (`MultiEngineDispatcher.cs`, `LiveSafepointService.cs`, `NativeEngineService.cs`, `AutoSchedulerService.cs`)**:
+   - 도우미 프로세스 타임아웃 시 부모·호스트 프로세스까지 연쇄 종료시킬 위험이 있던 `Kill(true)` 및 `entireProcessTree: true` 호출을 전면 제거하고 개별 단일 프로세스 종료인 `Kill(false)`로 일원화하여, 잡 오브젝트 상속으로 인해 작업 도중 앱 자체가 종료되던 문제를 완전히 해결했습니다.
 
 ### [2026-12-12] v4.77.2 `.NET` 런타임 캐시(`.net`)·`fastCliCommand` 우회·트레이 복원 & UI 비동기 예외 2차 심층 보완
 1. **하위 CLI/PowerShell 보호 PID 전파 & `taskkill` 우회 경로 제거 (`ProcessSafetyHelper.cs`, `MultiEngineDispatcher.cs`, `modules.manifest.json`)**:

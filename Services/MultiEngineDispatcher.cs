@@ -448,7 +448,7 @@ namespace WinPurifyPro.Services
             catch (OperationCanceledException)
             {
                 sw.Stop();
-                try { process.Kill(true); } catch { }
+                try { process.Kill(false); } catch { }
                 string msg = $"PowerShell Execution Timeout ({timeoutMs / 1000}s)";
                 return new ExecutionResult
                 {

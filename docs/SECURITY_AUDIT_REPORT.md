@@ -1,7 +1,7 @@
 # 🛡️ WinPurify Pro - 종합 보안 점검 및 아키텍처 강화 보고서
 # (Security Audit & Vulnerability Assessment Report)
 
-> **문서 버전**: `v4.77.2`  
+> **문서 버전**: `v4.77.3`  
 > **최종 점검 일자**: 2026-12-12  
 > **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `ResultsReporterService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`, `AutoSchedulerService`, `SingleInstanceService`), 원격 에이전트(`RemoteAgentService`, `RemoteCommanderManager`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 UI/개발 서버(`index.tsx`, `ResultsReporterModal.tsx`, `dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
 > **개발 총괄**: AhBiYout  

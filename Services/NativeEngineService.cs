@@ -130,7 +130,7 @@ namespace WinPurifyPro.Services
                 if (proc == null) return false;
                 if (!proc.WaitForExit(timeoutMs))
                 {
-                    try { proc.Kill(entireProcessTree: true); } catch { }
+                    try { proc.Kill(entireProcessTree: false); } catch { }
                     return false;
                 }
                 return proc.ExitCode == 0;
