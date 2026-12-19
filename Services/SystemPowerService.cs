@@ -223,26 +223,33 @@ namespace WinPurifyPro.Services
                     }
                 }
 
-                // Tier 4: cmd.exe 셸 권한 상승(runas) 백업 호출
+                // Tier 4: cmd.exe 셸 권한 상승(runas) 백업 호출 (대화형 세션 전용)
                 if (!executed)
                 {
-                    try
+                    if (!Environment.UserInteractive || AppEnvironment.IsServiceMode)
                     {
-                        var psi = new ProcessStartInfo
-                        {
-                            FileName = "cmd.exe",
-                            Arguments = "/c shutdown.exe /r /f /t 0",
-                            UseShellExecute = true,
-                            Verb = "runas",
-                            WindowStyle = ProcessWindowStyle.Hidden
-                        };
-
-                        Process.Start(psi);
-                        logger?.Invoke("[SystemPower] Tier 4: cmd.exe (runas) shutdown 실행 완료");
+                        logger?.Invoke("[SystemPower 오류] 비대화형/서비스 세션에서는 UAC(runas) 폴백을 실행할 수 없습니다. 모든 재부팅 Tier 실행 실패.");
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        logger?.Invoke($"[SystemPower 오류] 모든 재부팅 Tier 실행 실패: {ex.Message}");
+                        try
+                        {
+                            var psi = new ProcessStartInfo
+                            {
+                                FileName = "cmd.exe",
+                                Arguments = "/c shutdown.exe /r /f /t 0",
+                                UseShellExecute = true,
+                                Verb = "runas",
+                                WindowStyle = ProcessWindowStyle.Hidden
+                            };
+
+                            Process.Start(psi);
+                            logger?.Invoke("[SystemPower] Tier 4: cmd.exe (runas) shutdown 실행 완료");
+                        }
+                        catch (Exception ex)
+                        {
+                            logger?.Invoke($"[SystemPower 오류] 모든 재부팅 Tier 실행 실패: {ex.Message}");
+                        }
                     }
                 }
             });
@@ -362,26 +369,33 @@ namespace WinPurifyPro.Services
                     }
                 }
 
-                // Tier 4: cmd.exe 셸 권한 상승(runas) 백업 호출
+                // Tier 4: cmd.exe 셸 권한 상승(runas) 백업 호출 (대화형 세션 전용)
                 if (!executed)
                 {
-                    try
+                    if (!Environment.UserInteractive || AppEnvironment.IsServiceMode)
                     {
-                        var psi = new ProcessStartInfo
-                        {
-                            FileName = "cmd.exe",
-                            Arguments = "/c shutdown.exe /s /f /t 0",
-                            UseShellExecute = true,
-                            Verb = "runas",
-                            WindowStyle = ProcessWindowStyle.Hidden
-                        };
-
-                        Process.Start(psi);
-                        logger?.Invoke("[SystemPower] Tier 4: cmd.exe (runas) shutdown /s 실행 완료");
+                        logger?.Invoke("[SystemPower 오류] 비대화형/서비스 세션에서는 UAC(runas) 폴백을 실행할 수 없습니다. 모든 시스템 종료 Tier 실행 실패.");
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        logger?.Invoke($"[SystemPower 오류] 모든 시스템 종료 Tier 실행 실패: {ex.Message}");
+                        try
+                        {
+                            var psi = new ProcessStartInfo
+                            {
+                                FileName = "cmd.exe",
+                                Arguments = "/c shutdown.exe /s /f /t 0",
+                                UseShellExecute = true,
+                                Verb = "runas",
+                                WindowStyle = ProcessWindowStyle.Hidden
+                            };
+
+                            Process.Start(psi);
+                            logger?.Invoke("[SystemPower] Tier 4: cmd.exe (runas) shutdown /s 실행 완료");
+                        }
+                        catch (Exception ex)
+                        {
+                            logger?.Invoke($"[SystemPower 오류] 모든 시스템 종료 Tier 실행 실패: {ex.Message}");
+                        }
                     }
                 }
             });

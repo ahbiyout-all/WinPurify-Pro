@@ -106,6 +106,25 @@ namespace WinPurifyPro.Services
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern int ExecuteQuickMaintenance(int type);
 
+        // [Feature 15] 프로세스 그룹 및 Windows Job Object 격리 진단
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern int GetProcessIsolationCapabilitiesNative();
+
+        public static (bool IsInJobObject, bool ProcessGroupLauncherReady) GetProcessIsolationCapabilities()
+        {
+            if (IsNativeCoreAvailable())
+            {
+                try
+                {
+                    int mask = GetProcessIsolationCapabilitiesNative();
+                    return ((mask & 1) != 0, (mask & 2) != 0);
+                }
+                catch { }
+            }
+            string status = IsolatedWorkerService.QueryCurrentProcessJobStatus();
+            return (status.Contains("InJobObject", StringComparison.OrdinalIgnoreCase), OperatingSystem.IsWindows());
+        }
+
         // ====================================================================
         // Safe Managed Wrappers with Automatic Fallback
         // ====================================================================

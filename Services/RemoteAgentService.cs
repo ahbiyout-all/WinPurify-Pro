@@ -477,7 +477,12 @@ namespace WinPurifyPro.Services
         public async Task<CommandResponseDto> ExecuteBatchCommandAsync(string path, BatchCommandRequest req, string clientIp = "127.0.0.1")
         {
             var sw = Stopwatch.StartNew();
-            var response = new CommandResponseDto { Success = true };
+            var response = new CommandResponseDto
+            {
+                Success = true,
+                IsolationMode = IsolatedWorkerService.QueryCurrentProcessJobStatus(),
+                WorkerPid = Environment.ProcessId
+            };
 
             string cmdType = req.CommandType;
             if (string.IsNullOrEmpty(cmdType))
@@ -559,11 +564,14 @@ namespace WinPurifyPro.Services
                     if (req.QuickType == 0)
                     {
                         int r1 = NativeEngineService.TryExecuteQuickMaintenance(1);
+                        response.StepLogs.Add($"[RecycleBin] Code={r1}");
                         int r2 = NativeEngineService.TryExecuteQuickMaintenance(2);
+                        response.StepLogs.Add($"[DNS] Code={r2}");
                         int r3 = NativeEngineService.TryExecuteQuickMaintenance(3);
+                        response.StepLogs.Add($"[TempPurge] Code={r3}");
                         sw.Stop();
                         response.Message = "통합 고속 정화 완료 (휴지통/DNS/Temp 일괄 실행됨)";
-                        response.ExecutionDetails = $"RecycleBin: {r1}, DNS: {r2}, Temp: {r3}";
+                        response.ExecutionDetails = $"RecycleBin: {r1}, DNS: {r2}, Temp: {r3}, Isolation: {response.IsolationMode}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     }
                     else
@@ -571,6 +579,7 @@ namespace WinPurifyPro.Services
                         int res = NativeEngineService.TryExecuteQuickMaintenance(req.QuickType);
                         sw.Stop();
                         string typeName = req.QuickType == 1 ? "휴지통 비우기" : req.QuickType == 2 ? "DNS 캐시 플러시" : "임시 파일 청소";
+                        response.StepLogs.Add($"[{typeName}] Code={res}");
                         response.Message = $"{typeName} 실행 완료 (Code: {res})";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     }
@@ -586,34 +595,102 @@ namespace WinPurifyPro.Services
                 }
                 else if (path.EndsWith("/apply-preset") || string.Equals(req.CommandType, "ApplyPreset", StringComparison.OrdinalIgnoreCase))
                 {
-                    string preset = req.PresetName ?? "Safe";
-                    int executedCount;
+                    string preset = (req.PresetName ?? "Safe").Trim();
+                    var allTasks = TaskDataSeeder.GetAllTasks();
+                    List<OptimizationTask> targetTasks;
+
                     if (preset.Equals("Performance", StringComparison.OrdinalIgnoreCase) ||
                         preset.Equals("Gaming", StringComparison.OrdinalIgnoreCase))
                     {
-                        NativeEngineService.TryExecuteQuickMaintenance(3);
-                        NativeEngineService.TryExecuteQuickMaintenance(2);
-                        executedCount = 18;
                         preset = "Performance";
+                        targetTasks = allTasks.Where(t =>
+                            t.Category != TaskCategory.Special &&
+                            (t.Category == TaskCategory.System ||
+                             t.Category == TaskCategory.Storage ||
+                             t.Category == TaskCategory.Update) &&
+                            t.Risk <= RiskLevel.Deep).ToList();
+                    }
+                    else if (preset.Equals("Deep", StringComparison.OrdinalIgnoreCase))
+                    {
+                        preset = "Deep";
+                        targetTasks = allTasks.Where(t =>
+                            t.Category != TaskCategory.Special &&
+                            t.Risk <= RiskLevel.Deep).ToList();
                     }
                     else
                     {
-                        NativeEngineService.TryExecuteQuickMaintenance(3);
-                        NativeEngineService.TryExecuteQuickMaintenance(2);
-                        if (preset.Equals("Deep", StringComparison.OrdinalIgnoreCase))
+                        preset = "Safe";
+                        targetTasks = allTasks.Where(t =>
+                            t.Category != TaskCategory.Special &&
+                            t.Risk == RiskLevel.Safe).ToList();
+                    }
+
+                    int successCount = 0;
+                    int failCount = 0;
+                    long reclaimedEstimate = 0;
+                    using var presetCts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+
+                    foreach (var task in targetTasks)
+                    {
+                        if (presetCts.IsCancellationRequested)
                         {
-                            NativeEngineService.TryExecuteQuickMaintenance(1);
-                            executedCount = 36;
+                            failCount++;
+                            if (response.StepLogs.Count < 60)
+                                response.StepLogs.Add($"[TIMEOUT] {task.Id} - 프리셋 실행 시간 제한(5분) 초과");
+                            break;
                         }
-                        else
+
+                        try
                         {
-                            executedCount = 24;
+                            var execRes = await MultiEngineDispatcher.ExecuteTaskAsync(task, presetCts.Token);
+                            if (execRes.SafetyBlocks != null && execRes.SafetyBlocks.Count > 0)
+                            {
+                                foreach (var blk in execRes.SafetyBlocks)
+                                {
+                                    response.SafetyBlocks.Add(blk);
+                                }
+                            }
+
+                            if (execRes.Success)
+                            {
+                                successCount++;
+                                reclaimedEstimate += task.EstimatedBytes;
+                                if (response.StepLogs.Count < 60)
+                                    response.StepLogs.Add($"[OK] {task.Id} - {task.Name} ({execRes.UsedMode}, {execRes.ExecutionTimeMs}ms)");
+                            }
+                            else
+                            {
+                                failCount++;
+                                string reason = string.IsNullOrWhiteSpace(execRes.FailureDiagnosis) ? execRes.OutputMessage : execRes.FailureDiagnosis;
+                                if (response.StepLogs.Count < 60)
+                                    response.StepLogs.Add($"[FAIL] {task.Id} - {task.Name}: {reason}");
+                            }
+                        }
+                        catch (Exception taskEx)
+                        {
+                            failCount++;
+                            if (response.StepLogs.Count < 60)
+                                response.StepLogs.Add($"[ERROR] {task.Id} - {task.Name}: {taskEx.Message}");
                         }
                     }
+
                     sw.Stop();
-                    response.Message = $"[{preset}] 프리셋 원격 배포 및 최적화 실행 완료 ({executedCount}개 모듈 적용)";
+                    response.Success = targetTasks.Count > 0 && successCount > 0;
+                    response.FreedBytes = reclaimedEstimate;
+                    if (!response.Success)
+                    {
+                        response.FailureDiagnosis = targetTasks.Count == 0
+                            ? "PRESET_NO_MATCHING_MODULES"
+                            : "PRESET_EXECUTION_FAILED";
+                    }
+                    else if (failCount > 0)
+                    {
+                        response.FailureDiagnosis = $"PRESET_PARTIAL_FAILURE: {failCount}/{targetTasks.Count}개 모듈 실패";
+                    }
+                    response.Message = $"[{preset}] 프리셋 원격 배포 실행 완료 ({successCount}/{targetTasks.Count}개 모듈 성공, 실패 {failCount}개)";
+                    response.ExecutionDetails = $"Preset: {preset}, Total: {targetTasks.Count}, Succeeded: {successCount}, Failed: {failCount}, SafetyBlocks: {response.SafetyBlocks.Count}, Isolation: {response.IsolationMode}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
-                    LogOccurred?.Invoke($"[RemoteAgent] 중앙 관제 콘솔 명령: [{preset}] 프리셋 최적화 적용 완료");
+                    LogOccurred?.Invoke($"[RemoteAgent] 중앙 관제 콘솔 명령: [{preset}] 프리셋 실제 모듈 실행 완료 ({successCount}/{targetTasks.Count})");
                 }
                 else if (path.EndsWith("/schedule") || string.Equals(req.CommandType, "ConfigureSchedule", StringComparison.OrdinalIgnoreCase))
                 {
@@ -713,18 +790,25 @@ namespace WinPurifyPro.Services
                     }
 
                     bool terminate = req.TerminateProcessesBeforePurge;
-                    int purgedCount = await AccountCredentialPurgeService.PurgeTargetsAsync(targets, terminate, msg => LogOccurred?.Invoke(msg));
+                    int purgedCount = await AccountCredentialPurgeService.PurgeTargetsAsync(targets, terminate, msg =>
+                    {
+                        LogOccurred?.Invoke(msg);
+                        if (response.StepLogs.Count < 40) response.StepLogs.Add(msg);
+                    });
 
                     sw.Stop();
                     response.Message = $"통합 계정 & 세션 토큰 정화 완료 ({purgedCount}개 타깃 로그아웃 및 토큰 파쇄, 시나리오: {preset})";
-                    response.ExecutionDetails = $"Scenario: {preset}, PurgedTargets: {purgedCount}, PreTerminate: {terminate}";
+                    response.ExecutionDetails = $"Scenario: {preset}, PurgedTargets: {purgedCount}, PreTerminate: {terminate}, Isolation: {response.IsolationMode}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
                 else if (path.EndsWith("/zero-trace-reset") || string.Equals(req.CommandType, "ZeroTraceReset", StringComparison.OrdinalIgnoreCase))
                 {
                     int r1 = NativeEngineService.TryExecuteQuickMaintenance(1);
+                    response.StepLogs.Add($"[RecycleBin] Code={r1}");
                     int r2 = NativeEngineService.TryExecuteQuickMaintenance(2);
+                    response.StepLogs.Add($"[DNS] Code={r2}");
                     int r3 = NativeEngineService.TryExecuteQuickMaintenance(3);
+                    response.StepLogs.Add($"[TempPurge] Code={r3}");
 
                     try
                     {
@@ -738,13 +822,17 @@ namespace WinPurifyPro.Services
                         psi.ArgumentList.Add("-Command");
                         psi.ArgumentList.Add("Clear-History; Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue; [System.Windows.Forms.Clipboard]::Clear()");
                         using var p = Process.Start(psi);
-                        p?.WaitForExit(2000);
+                        bool done = p != null && p.WaitForExit(2000);
+                        response.StepLogs.Add($"[Clipboard/History] Completed={done}");
                     }
-                    catch { }
+                    catch (Exception clipEx)
+                    {
+                        response.StepLogs.Add($"[Clipboard/History] Skipped={clipEx.Message}");
+                    }
 
                     sw.Stop();
                     response.Message = "Zero-Trace 초기화 완료 (임시파일/휴지통/DNS/클립보드/히스토리 전면 소거)";
-                    response.ExecutionDetails = $"Recycle: {r1}, DNS: {r2}, Temp: {r3}";
+                    response.ExecutionDetails = $"Recycle: {r1}, DNS: {r2}, Temp: {r3}, Isolation: {response.IsolationMode}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
                 else if (path.EndsWith("/fresh-handover") || string.Equals(req.CommandType, "FreshHandover", StringComparison.OrdinalIgnoreCase))
@@ -808,7 +896,15 @@ namespace WinPurifyPro.Services
                             artifacts,
                             terminateProcessesBeforePurge: terminateProcs,
                             createSafepoint: createSafepoint,
-                            logger: msg => LogOccurred?.Invoke(msg),
+                            logger: msg =>
+                            {
+                                LogOccurred?.Invoke(msg);
+                                if (msg.Contains("Safety Block", StringComparison.OrdinalIgnoreCase) || msg.Contains("차단", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    response.SafetyBlocks.Add(msg);
+                                }
+                                if (response.StepLogs.Count < 60) response.StepLogs.Add(msg);
+                            },
                             schedulePendingReboot: scheduleReboot,
                             presetUsed: presetLabel,
                             includeWlanReset: includeWlan,
@@ -822,7 +918,7 @@ namespace WinPurifyPro.Services
                         sw.Stop();
                         response.Success = summary.IsCleanHandoverVerified || summary.HasPendingReboot;
                         response.Message = summary.SummaryMessage;
-                        response.ExecutionDetails = $"Preset: {presetLabel}, PurgedProfiles: {summary.PurgedProfilesCount}, PurgedSessions: {summary.PurgedSessionsCount}, DryRunPlanned: {summary.DryRunPlannedCount}, PendingReboot: {summary.PendingRebootCount}, RemainingProfiles: {summary.RemainingPreviousProfiles}, RemainingSessions: {summary.RemainingActiveSessions}, Reclaimed: {summary.FormattedReclaimedSize}, CleanlinessScore: {summary.CleanlinessScore}, WlanReset: {includeWlan}, ExplorerRestart: {restartExplorer}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}, LogoffDisc: {logoffDisc}, RestorePoint: {restorePoint}, Verified: {summary.IsCleanHandoverVerified}, Digest: {summary.VerificationDigest}";
+                        response.ExecutionDetails = $"Preset: {presetLabel}, PurgedProfiles: {summary.PurgedProfilesCount}, PurgedSessions: {summary.PurgedSessionsCount}, DryRunPlanned: {summary.DryRunPlannedCount}, PendingReboot: {summary.PendingRebootCount}, RemainingProfiles: {summary.RemainingPreviousProfiles}, RemainingSessions: {summary.RemainingActiveSessions}, Reclaimed: {summary.FormattedReclaimedSize}, CleanlinessScore: {summary.CleanlinessScore}, WlanReset: {includeWlan}, ExplorerRestart: {restartExplorer}, QuickMaint: {runQuickMaint}, SkipAutostart: {skipAutostart}, LogoffDisc: {logoffDisc}, RestorePoint: {restorePoint}, Verified: {summary.IsCleanHandoverVerified}, Digest: {summary.VerificationDigest}, Isolation: {response.IsolationMode}, SafetyBlocks: {response.SafetyBlocks.Count}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                         response.FreedBytes = summary.ReclaimedBytes;
                     }
@@ -938,9 +1034,14 @@ namespace WinPurifyPro.Services
                     string roamingAppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
                     string startMenuPrograms = Path.Combine(roamingAppData, "Microsoft", "Windows", "Start Menu", "Programs");
 
-                    static void KillNamedProcessSafe(params string[] procNames)
+                    void KillNamedProcessSafe(params string[] procNames)
                     {
-                        ProcessSafetyHelper.SafeTerminateProcessesByNames(procNames);
+                        int killed = ProcessSafetyHelper.SafeTerminateProcessesByNames(
+                            procNames,
+                            logger: msg => LogOccurred?.Invoke(msg),
+                            waitExitMs: 1500,
+                            onSafetyBlock: block => response.SafetyBlocks.Add(block));
+                        response.StepLogs.Add($"[ProcessGuard] 대상={string.Join("/", procNames)} → 안전 종료 {killed}건");
                     }
 
                     if (target == "all" || target == "chrome")
@@ -952,6 +1053,7 @@ namespace WinPurifyPro.Services
                         FreshHandoverService.ForceDeleteDirectory(Path.Combine(startMenuPrograms, "Chrome Apps"), false, lockedRemaining);
                         killedList.Add("Chrome");
                         cleanedList.Add("Google\\Chrome\\User Data");
+                        response.StepLogs.Add("[Chrome] 프로필·Roaming·StartMenu 초기화 완료");
                     }
                     if (target == "all" || target == "edge")
                     {
@@ -962,6 +1064,7 @@ namespace WinPurifyPro.Services
                         FreshHandoverService.ForceDeleteDirectory(Path.Combine(startMenuPrograms, "Edge Apps"), false, lockedRemaining);
                         killedList.Add("Edge");
                         cleanedList.Add("Microsoft\\Edge\\User Data");
+                        response.StepLogs.Add("[Edge] 프로필·Roaming·StartMenu 초기화 완료");
                     }
                     if (target == "all" || target == "whale")
                     {
@@ -972,6 +1075,7 @@ namespace WinPurifyPro.Services
                         FreshHandoverService.ForceDeleteDirectory(Path.Combine(startMenuPrograms, "Whale Apps"), false, lockedRemaining);
                         killedList.Add("Whale");
                         cleanedList.Add("Naver\\Naver Whale\\User Data");
+                        response.StepLogs.Add("[Whale] 프로필·Roaming·StartMenu 초기화 완료");
                     }
                     if (target == "all" || target == "brave")
                     {
@@ -982,6 +1086,7 @@ namespace WinPurifyPro.Services
                         FreshHandoverService.ForceDeleteDirectory(Path.Combine(startMenuPrograms, "Brave Apps"), false, lockedRemaining);
                         killedList.Add("Brave");
                         cleanedList.Add("BraveSoftware\\Brave-Browser\\User Data");
+                        response.StepLogs.Add("[Brave] 프로필·Roaming·StartMenu 초기화 완료");
                     }
                     if (target == "all" || target == "firefox")
                     {
@@ -999,18 +1104,21 @@ namespace WinPurifyPro.Services
                         catch { }
                         killedList.Add("Firefox");
                         cleanedList.Add("Mozilla\\Firefox\\Profiles");
+                        response.StepLogs.Add("[Firefox] 프로필·ini 초기화 완료");
                     }
 
                     FreshHandoverService.RefreshShellIcons();
                     sw.Stop();
                     response.Message = $"브라우저 공장 초기화 완료 ({string.Join(", ", killedList)})";
-                    response.ExecutionDetails = $"Targets: {string.Join(", ", cleanedList)}, RemainingLocked: {lockedRemaining.Count}";
+                    response.ExecutionDetails = $"Targets: {string.Join(", ", cleanedList)}, RemainingLocked: {lockedRemaining.Count}, Isolation: {response.IsolationMode}, SafetyBlocks: {response.SafetyBlocks.Count}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
                 else
                 {
                     sw.Stop();
-                    response.Message = $"명령 수신 및 비동기 처리 예약: {req.CommandType}";
+                    response.Success = false;
+                    response.FailureDiagnosis = "UNSUPPORTED_COMMAND";
+                    response.Message = $"지원되지 않는 원격 명령입니다: {req.CommandType}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
             }
@@ -1019,6 +1127,8 @@ namespace WinPurifyPro.Services
                 sw.Stop();
                 response.Success = false;
                 response.Message = $"명령 실행 중 오류: {ex.Message}";
+                response.FailureDiagnosis = $"RUNTIME_EXCEPTION: {ex.GetType().Name} - {ex.Message}";
+                response.StepLogs.Add($"[Exception] {ex.GetType().Name}: {ex.Message}");
                 response.ExecutionTimeMs = sw.ElapsedMilliseconds;
             }
 

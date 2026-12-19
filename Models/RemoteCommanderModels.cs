@@ -103,6 +103,11 @@ namespace WinPurifyPro.Models
         public string? AuthCategory { get; set; }
         public long HandshakeLatencyMs { get; set; }
         public string? TransportProtocol { get; set; }
+        public string IsolationMode { get; set; } = string.Empty;
+        public int WorkerPid { get; set; }
+        public string FailureDiagnosis { get; set; } = string.Empty;
+        public List<string> StepLogs { get; set; } = new();
+        public List<string> SafetyBlocks { get; set; } = new();
     }
 
     public class RemoteNodeItem : System.ComponentModel.INotifyPropertyChanged
@@ -191,5 +196,14 @@ namespace WinPurifyPro.Models
 
         private string _lastAuthCategory = "None";
         public string LastAuthCategory { get => _lastAuthCategory; set { _lastAuthCategory = value; OnPropertyChanged(); } }
+
+        private string _lastIsolationMode = string.Empty;
+        public string LastIsolationMode { get => _lastIsolationMode; set { _lastIsolationMode = value; OnPropertyChanged(); } }
+
+        private string _lastStepLogSummary = string.Empty;
+        public string LastStepLogSummary { get => _lastStepLogSummary; set { _lastStepLogSummary = value; OnPropertyChanged(); } }
+
+        private int _lastSafetyBlockCount;
+        public int LastSafetyBlockCount { get => _lastSafetyBlockCount; set { _lastSafetyBlockCount = value; OnPropertyChanged(); } }
     }
 }

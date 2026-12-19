@@ -278,6 +278,37 @@ namespace WinPurifyPro.Services
             return File.Exists(sysSc) ? sysSc : "sc.exe";
         }
 
+        private static bool RunScCommand(string scExe, string arguments, int timeoutMs, out int exitCode, string? label = null)
+        {
+            exitCode = -1;
+            try
+            {
+                var psi = new ProcessStartInfo(scExe, arguments)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using var proc = Process.Start(psi);
+                if (proc == null)
+                {
+                    LogServiceError($"sc.exe {label ?? arguments} 프로세스 시작 실패");
+                    return false;
+                }
+                if (!proc.WaitForExit(timeoutMs))
+                {
+                    LogServiceError($"sc.exe {label ?? arguments} 시간 초과({timeoutMs}ms)");
+                    return false;
+                }
+                exitCode = proc.ExitCode;
+                return exitCode == 0;
+            }
+            catch (Exception ex)
+            {
+                LogServiceError($"sc.exe {label ?? arguments} 실행 예외: {ex.Message}");
+                return false;
+            }
+        }
+
         /// <summary>
         /// sc.exe를 통한 윈도우 서비스 설치 및 시작
         /// </summary>
@@ -288,7 +319,11 @@ namespace WinPurifyPro.Services
                 exePath ??= Process.GetCurrentProcess().MainModule?.FileName 
                             ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "WinPurifyPro.exe");
 
-                if (!File.Exists(exePath)) return false;
+                if (!File.Exists(exePath))
+                {
+                    LogServiceError($"서비스 설치 실패: 실행 파일 없음 ({exePath})");
+                    return false;
+                }
 
                 string scExe = GetScExecutablePath();
 
@@ -298,27 +333,31 @@ namespace WinPurifyPro.Services
 
                 string binPath = $"\\\"{exePath}\\\" --service";
                 string createArgs = $"create {AppEnvironment.ServiceName} binPath= \"{binPath}\" start= auto DisplayName= \"{AppEnvironment.ServiceDisplayName}\"";
-                var psi = new ProcessStartInfo(scExe, createArgs)
+                if (!RunScCommand(scExe, createArgs, 5000, out int createCode, "create"))
                 {
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                using var p = Process.Start(psi);
-                p?.WaitForExit(5000);
+                    LogServiceError($"서비스 create 실패 (ExitCode={createCode}, 관리자 권한 필요)");
+                    return false;
+                }
 
-                // 설명 설정
+                // 설명 설정 (실패해도 서비스 본체는 유효하므로 경고만 기록)
                 string descArgs = $"description {AppEnvironment.ServiceName} \"{AppEnvironment.ServiceDescription}\"";
-                using var pDesc = Process.Start(new ProcessStartInfo(scExe, descArgs) { UseShellExecute = false, CreateNoWindow = true });
-                pDesc?.WaitForExit(3000);
+                if (!RunScCommand(scExe, descArgs, 3000, out int descCode, "description"))
+                {
+                    LogServiceError($"서비스 description 설정 실패 (ExitCode={descCode})");
+                }
 
-                // 서비스 시작
-                using var pStart = Process.Start(new ProcessStartInfo(scExe, $"start {AppEnvironment.ServiceName}") { UseShellExecute = false, CreateNoWindow = true });
-                pStart?.WaitForExit(5000);
+                // 서비스 시작 (1056 = 이미 실행 중)
+                if (!RunScCommand(scExe, $"start {AppEnvironment.ServiceName}", 8000, out int startCode, "start") && startCode != 1056)
+                {
+                    LogServiceError($"서비스 start 실패 (ExitCode={startCode})");
+                    return false;
+                }
 
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                LogServiceError($"서비스 설치 예외: {ex.Message}");
                 return false;
             }
         }
@@ -331,16 +370,22 @@ namespace WinPurifyPro.Services
             try
             {
                 string scExe = GetScExecutablePath();
-                using var pStop = Process.Start(new ProcessStartInfo(scExe, $"stop {AppEnvironment.ServiceName}") { UseShellExecute = false, CreateNoWindow = true });
-                pStop?.WaitForExit(5000);
+                // stop 실패(1060=미설치, 1062=이미 중지)는 삭제 시도 계속 진행
+                RunScCommand(scExe, $"stop {AppEnvironment.ServiceName}", 5000, out _, "stop");
 
-                using var pDel = Process.Start(new ProcessStartInfo(scExe, $"delete {AppEnvironment.ServiceName}") { UseShellExecute = false, CreateNoWindow = true });
-                pDel?.WaitForExit(5000);
+                // delete 성공(0) 또는 미존재(1060)만 성공으로 간주
+                bool deleted = RunScCommand(scExe, $"delete {AppEnvironment.ServiceName}", 5000, out int delCode, "delete");
+                if (!deleted && delCode != 1060)
+                {
+                    LogServiceError($"서비스 delete 실패 (ExitCode={delCode}, 관리자 권한 필요)");
+                    return false;
+                }
 
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                LogServiceError($"서비스 제거 예외: {ex.Message}");
                 return false;
             }
         }

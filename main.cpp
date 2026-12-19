@@ -34,7 +34,7 @@ static std::atomic<bool> g_IsEngineInitialized{false};
 // Internal Helpers
 // ============================================================================
 
-// Internal Helper: Modern CreateProcessW with Hidden Window & Timeout
+// Internal Helper: Modern CreateProcessW with Process-Group & Job-Breakaway Isolation, Hidden Window & Timeout
 static bool ExecuteProcessSilent(const std::wstring& applicationPath, const std::wstring& commandLine, DWORD timeoutMs = 5000) {
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
@@ -49,19 +49,42 @@ static bool ExecuteProcessSilent(const std::wstring& applicationPath, const std:
     cmdBuffer.push_back(L'\0');
 
     LPCWSTR app = applicationPath.empty() ? NULL : applicationPath.c_str();
+    const DWORD baseFlags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT;
 
+    // 1st attempt: Break away from parent Job Object so child termination cannot cascade into host GUI
     BOOL created = CreateProcessW(
         app,
         cmdBuffer.data(),
         NULL,
         NULL,
         FALSE,
-        CREATE_NO_WINDOW,
+        baseFlags | CREATE_BREAKAWAY_FROM_JOB,
         NULL,
         NULL,
         &si,
         &pi
     );
+
+    if (!created) {
+        DWORD err = GetLastError();
+        if (err == ERROR_ACCESS_DENIED || err == ERROR_INVALID_PARAMETER) {
+            // 2nd attempt: Policy prohibits Job breakaway — still isolate via CREATE_NEW_PROCESS_GROUP
+            std::vector<wchar_t> fallbackBuffer(cmd.begin(), cmd.end());
+            fallbackBuffer.push_back(L'\0');
+            created = CreateProcessW(
+                app,
+                fallbackBuffer.data(),
+                NULL,
+                NULL,
+                FALSE,
+                baseFlags,
+                NULL,
+                NULL,
+                &si,
+                &pi
+            );
+        }
+    }
 
     if (!created) {
         return false;
@@ -623,10 +646,9 @@ extern "C" {
             RegCloseKey(hKey);
         }
 
-        // 2. Ensure Volume Shadow Copy and System Restore services are active
+        // 2. Ensure Volume Shadow Copy services are active (srservice was removed in Vista+)
         EnsureServiceRunning(L"vss");
         EnsureServiceRunning(L"swprv");
-        EnsureServiceRunning(L"srservice");
 
         // 3. Invoke Native Windows SRClient API (srclient.dll)
         HMODULE hSr = LoadLibraryW(L"srclient.dll");
@@ -680,7 +702,7 @@ extern "C" {
             }
         }
         if (safeDesc.empty()) safeDesc = L"WinPurify Pro Native Snapshot";
-        std::wstring cmd = L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"Checkpoint-Computer -Description '" + safeDesc + L"' -RestorePointType MODIFY_SETTINGS -ErrorAction SilentlyContinue\"";
+        std::wstring cmd = L"powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"try { Checkpoint-Computer -Description '" + safeDesc + L"' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; exit 0 } catch { exit 1 }\"";
         bool ok = ExecuteProcessSilent(L"", cmd, 20000);
         return ok ? 1 : -1;
     }
@@ -1052,9 +1074,14 @@ extern "C" {
 
         int result = 0;
 
+        bool hasLocalAppData = (localAppData[0] != L'\0');
+        bool hasAppData = (appData[0] != L'\0');
+        bool hasUserProfile = (userProfile[0] != L'\0');
+
         switch (appType) {
             case 1: {
                 // Microsoft Office & WAM Token Broker & Identity Cache
+                if (!hasLocalAppData) return 0;
                 std::wstring cmd = L"cmd.exe /c ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Microsoft\\IdentityCache\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Microsoft\\OneAuth\" >nul 2>&1 & ";
@@ -1067,31 +1094,45 @@ extern "C" {
             }
             case 2: {
                 // Adobe Creative Cloud & OOBE Token Sessions
+                if (!hasLocalAppData && !hasAppData) return 0;
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Adobe\\OOBE\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Adobe\\OOBE\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Adobe\\Creative Cloud Libraries\" >nul 2>&1 & exit /b 0";
+                if (hasLocalAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Adobe\\OOBE\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Adobe\\Creative Cloud Libraries\" >nul 2>&1 & ";
+                }
+                if (hasAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Adobe\\OOBE\" >nul 2>&1 & ";
+                }
+                cmd += L"exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
             }
             case 3: {
                 // Autodesk AutoCAD & AdskIdentityManager Session
+                if (!hasLocalAppData && !hasAppData) return 0;
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Autodesk\\Web Services\\LoginState.xml\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Autodesk\\AdskIdentityManager\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Autodesk\\Common\\Identity\" >nul 2>&1 & exit /b 0";
+                if (hasLocalAppData) {
+                    cmd += L"del /f /q \"" + std::wstring(localAppData) + L"\\Autodesk\\Web Services\\LoginState.xml\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Autodesk\\Common\\Identity\" >nul 2>&1 & ";
+                }
+                if (hasAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Autodesk\\AdskIdentityManager\" >nul 2>&1 & ";
+                }
+                cmd += L"exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 5000);
                 result = ok ? 1 : 0;
                 break;
             }
             case 4: {
                 // Microsoft Edge Multi-Profile Session, Cookies, Account Tokens & Local State
+                if (!hasLocalAppData) return 0;
                 result = PurgeChromiumProfilesNative(std::wstring(localAppData) + L"\\Microsoft\\Edge\\User Data");
                 break;
             }
             case 5: {
                 // Google Chrome Multi-Profile Session, Cookies, Account Tokens & Local State
+                if (!hasLocalAppData) return 0;
                 result = PurgeChromiumProfilesNative(std::wstring(localAppData) + L"\\Google\\Chrome\\User Data");
                 break;
             }
@@ -1113,8 +1154,12 @@ extern "C" {
             case 8: {
                 // KakaoTalk Session & AutoLogin Registry
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Kakao\\KakaoTalk\\users\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Kakao\\KakaoTalk\" >nul 2>&1 & ";
+                if (hasLocalAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Kakao\\KakaoTalk\\users\" >nul 2>&1 & ";
+                }
+                if (hasAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Kakao\\KakaoTalk\" >nul 2>&1 & ";
+                }
                 cmd += L"reg delete \"HKCU\\Software\\Kakao\\KakaoTalk\" /v \"AutoLogin\" /f >nul 2>&1 & ";
                 cmd += L"reg delete \"HKCU\\Software\\Kakao\\KakaoTalk\" /v \"SavePassword\" /f >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
@@ -1123,6 +1168,7 @@ extern "C" {
             }
             case 9: {
                 // Discord Token & LevelDB Session Storage
+                if (!hasAppData) return 0;
                 std::wstring cmd = L"cmd.exe /c ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\discord\\Local Storage\\leveldb\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\discord\\Session Storage\" >nul 2>&1 & ";
@@ -1133,6 +1179,7 @@ extern "C" {
             }
             case 10: {
                 // Telegram Desktop tdata Session
+                if (!hasAppData) return 0;
                 std::wstring cmd = L"cmd.exe /c ";
                 cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Telegram Desktop\\tdata\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
@@ -1141,11 +1188,17 @@ extern "C" {
             }
             case 11: {
                 // Slack / Zoom / MS Teams Collab Tools
+                if (!hasAppData && !hasLocalAppData) return 0;
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Slack\\Local Storage\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Zoom\\data\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Microsoft\\Teams\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\" >nul 2>&1 & exit /b 0";
+                if (hasAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Slack\\Local Storage\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Zoom\\data\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Microsoft\\Teams\" >nul 2>&1 & ";
+                }
+                if (hasLocalAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\" >nul 2>&1 & ";
+                }
+                cmd += L"exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -1153,8 +1206,10 @@ extern "C" {
             case 12: {
                 // NPKI / GPKI Financial & Public Certificates
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\AppData\\LocalLow\\NPKI\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\AppData\\LocalLow\\GPKI\" >nul 2>&1 & ";
+                if (hasUserProfile) {
+                    cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\AppData\\LocalLow\\NPKI\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\AppData\\LocalLow\\GPKI\" >nul 2>&1 & ";
+                }
                 cmd += L"rd /s /q \"" + sysDrive + L"\\NPKI\" >nul 2>&1 & ";
                 cmd += L"rd /s /q \"" + sysDrive + L"\\GPKI\" >nul 2>&1 & exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
@@ -1163,11 +1218,17 @@ extern "C" {
             }
             case 13: {
                 // Cloud Drives: Google Drive, OneDrive, Dropbox, Notion
+                if (!hasLocalAppData && !hasAppData) return 0;
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Google\\DriveFS\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Microsoft\\OneDrive\\settings\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Dropbox\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Notion\\Local Storage\" >nul 2>&1 & exit /b 0";
+                if (hasLocalAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Google\\DriveFS\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Microsoft\\OneDrive\\settings\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Dropbox\" >nul 2>&1 & ";
+                }
+                if (hasAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Notion\\Local Storage\" >nul 2>&1 & ";
+                }
+                cmd += L"exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -1179,20 +1240,29 @@ extern "C" {
                 cmd += L"del /f /q \"" + steamRoot + L"\\config\\loginusers.vdf\" >nul 2>&1 & ";
                 cmd += L"del /f /q \"" + steamRoot + L"\\ssfn*\" >nul 2>&1 & ";
                 cmd += L"reg delete \"HKCU\\Software\\Valve\\Steam\" /v \"AutoLoginUser\" /f >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Riot Games\\Riot Client\\Data\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\EpicGamesLauncher\\Saved\\Config\" >nul 2>&1 & exit /b 0";
+                if (hasLocalAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Riot Games\\Riot Client\\Data\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\EpicGamesLauncher\\Saved\\Config\" >nul 2>&1 & ";
+                }
+                cmd += L"exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
             }
             case 15: {
                 // Developer & IT Credentials: Git, SSH, AWS, Cloud CLI
+                if (!hasAppData && !hasUserProfile) return 0;
                 std::wstring cmd = L"cmd.exe /c ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\GitHub Desktop\" >nul 2>&1 & ";
-                cmd += L"del /f /q \"" + std::wstring(userProfile) + L"\\.ssh\\id_*\" >nul 2>&1 & ";
-                cmd += L"del /f /q \"" + std::wstring(userProfile) + L"\\.ssh\\known_hosts\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\.aws\" >nul 2>&1 & ";
-                cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\gcloud\" >nul 2>&1 & exit /b 0";
+                if (hasAppData) {
+                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\GitHub Desktop\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\gcloud\" >nul 2>&1 & ";
+                }
+                if (hasUserProfile) {
+                    cmd += L"del /f /q \"" + std::wstring(userProfile) + L"\\.ssh\\id_*\" >nul 2>&1 & ";
+                    cmd += L"del /f /q \"" + std::wstring(userProfile) + L"\\.ssh\\known_hosts\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + std::wstring(userProfile) + L"\\.aws\" >nul 2>&1 & ";
+                }
+                cmd += L"exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
                 result = ok ? 1 : 0;
                 break;
@@ -1525,6 +1595,20 @@ extern "C" {
         }
 
         return 1;
+    }
+
+    // ------------------------------------------------------------------------
+    // [Feature 15] Process Isolation Capability Probe
+    // Bitmask: bit0 (1) = Running inside a Windows Job Object,
+    //          bit1 (2) = CREATE_NEW_PROCESS_GROUP + Job-Breakaway safe launcher ready
+    // ------------------------------------------------------------------------
+    __declspec(dllexport) int __cdecl GetProcessIsolationCapabilitiesNative() {
+        int flags = 2; // Process-group isolation launcher active
+        BOOL inJob = FALSE;
+        if (IsProcessInJob(GetCurrentProcess(), NULL, &inJob) && inJob) {
+            flags |= 1;
+        }
+        return flags;
     }
 }
 

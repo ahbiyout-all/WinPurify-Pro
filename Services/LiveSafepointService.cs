@@ -206,10 +206,10 @@ namespace WinPurifyPro.Services
                 {
                     // PowerShell 스크립트 구성:
                     // 1) 레지스트리 시스템 복원 정책(DisableSR=0) 및 24시간 생성 제한(Frequency=0) 해제
-                    // 2) VSS, swprv, srservice 서비스 시작
-                    // 3) C:\ 드라이브 시스템 보호 활성화(Enable-ComputerRestore)
-                    // 4) Checkpoint-Computer 실행, 실패 시 WMI SystemRestore 클래스로 폴백
-                    // 5) Get-ComputerRestorePoint를 통한 실제 생성 검증
+                    // 2) VSS, swprv 서비스 시작 (srservice는 Vista+에서 제거됨)
+                    // 3) 시스템 드라이브 보호 활성화(Enable-ComputerRestore)
+                    // 4) 기존 최신 시퀀스 번호 기록 후 Checkpoint-Computer 실행, 실패 시 WMI SystemRestore 클래스로 폴백
+                    // 5) Get-ComputerRestorePoint 시퀀스 번호 증가 또는 생성 성공 검증
                     string script = $@"
 $ProgressPreference = 'SilentlyContinue'
 $ErrorActionPreference = 'Continue'
@@ -240,9 +240,9 @@ try {{
     $log += ('RegErr:' + $_.Exception.Message)
 }}
 
-# 2. 필수 서비스 (VSS, swprv, srservice) 비블로킹 활성화 및 가동 (하위 콘솔 핸들 상속 차단)
+# 2. 필수 서비스 (VSS, swprv) 비블로킹 활성화 및 가동 (srservice는 Vista+에서 제거됨)
 try {{
-    foreach ($svcName in @('vss', 'swprv', 'srservice')) {{
+    foreach ($svcName in @('vss', 'swprv')) {{
         try {{
             $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
             if ($svc) {{
@@ -280,7 +280,16 @@ try {{
     }} catch {{}}
 }}
 
-# 4. 복원 지점 생성 (Checkpoint-Computer 및 WMI 다단계 시도)
+# 4. 복원 지점 생성 전 기존 최신 시퀀스 번호 기록
+$beforeSeq = 0
+try {{
+    $existingLatest = Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Sort-Object SequenceNumber -Descending | Select-Object -First 1
+    if ($existingLatest) {{
+        $beforeSeq = [int64]$existingLatest.SequenceNumber
+    }}
+}} catch {{}}
+
+# 5. 복원 지점 생성 (Checkpoint-Computer 및 WMI 다단계 시도)
 $created = $false
 $desc = '{description.Replace("'", "''")}'
 try {{
@@ -306,14 +315,18 @@ try {{
     }}
 }}
 
-# 5. 최종 검증 (최근 5분 이내 생성된 복원 지점 확인)
+# 6. 최종 검증 (실제 신규 시퀀스 번호 증가 또는 생성 성공 확인)
 $latest = $null
+$afterSeq = 0
 try {{
-    $latest = Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Sort-Object CreationTime -Descending | Select-Object -First 1
+    $latest = Get-ComputerRestorePoint -ErrorAction SilentlyContinue | Sort-Object SequenceNumber -Descending | Select-Object -First 1
+    if ($latest) {{
+        $afterSeq = [int64]$latest.SequenceNumber
+    }}
 }} catch {{}}
 
-if ($created -or ($latest -ne $null)) {{
-    $seq = if ($latest) {{ $latest.SequenceNumber }} else {{ 0 }}
+if ($created -or ($afterSeq -gt $beforeSeq)) {{
+    $seq = if ($afterSeq -gt 0) {{ $afterSeq }} else {{ 0 }}
     $autoText = if ($protectionAutoEnabled) {{ '[시스템 보호 자동 활성화됨]' }} else {{ '' }}
     Write-Output ""RESULT_SUCCESS|Seq:$seq|$autoText|Log:$($log -join ';')""
 }} else {{

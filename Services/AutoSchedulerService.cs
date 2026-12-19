@@ -182,7 +182,7 @@ namespace WinPurifyPro.Services
                     string options = $"--silent --schedule-run --profile {safeProfile}";
                     if (!string.IsNullOrWhiteSpace(safeModules))
                     {
-                        options += $" --modules \"{safeModules}\"";
+                        options += $" --modules {safeModules}";
                     }
                     if (config.CreateSafepoint)
                     {

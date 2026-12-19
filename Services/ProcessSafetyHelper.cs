@@ -251,7 +251,60 @@ namespace WinPurifyPro.Services
 
         public static HashSet<int> GetProtectedProcessIdsSnapshot()
         {
-            return BuildProcessTreeSnapshot().ProtectedPids;
+            return GetProtectedProcessIdsSnapshot(null);
+        }
+
+        public static HashSet<int> GetProtectedProcessIdsSnapshot(int? extraProtectedPid)
+        {
+            var tree = BuildProcessTreeSnapshot();
+            var result = tree.ProtectedPids;
+
+            void AddPidWithAncestors(int seedPid)
+            {
+                if (seedPid <= 4) return;
+                result.Add(seedPid);
+                // Add matching process ancestors from snapshot if available
+                if (tree.ChildrenByParent.Count > 0)
+                {
+                    foreach (var kv in tree.ChildrenByParent)
+                    {
+                        if (kv.Value.Contains(seedPid) && kv.Key > 4)
+                        {
+                            result.Add(kv.Key);
+                        }
+                    }
+                }
+            }
+
+            if (extraProtectedPid.HasValue && extraProtectedPid.Value > 0)
+            {
+                AddPidWithAncestors(extraProtectedPid.Value);
+            }
+
+            // 분리된 보조 워커(--worker-exec) 실행 시 부모가 전달한 보호 PID 목록 병합
+            try
+            {
+                string? envPids = Environment.GetEnvironmentVariable("WINPURIFY_PROTECTED_PIDS");
+                if (!string.IsNullOrWhiteSpace(envPids))
+                {
+                    foreach (string token in envPids.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (int.TryParse(token.Trim(), out int pid) && pid >= 0)
+                        {
+                            result.Add(pid);
+                        }
+                    }
+                }
+
+                string? envParent = Environment.GetEnvironmentVariable("WINPURIFY_PARENT_PID");
+                if (!string.IsNullOrWhiteSpace(envParent) && int.TryParse(envParent.Trim(), out int parentPid) && parentPid > 0)
+                {
+                    AddPidWithAncestors(parentPid);
+                }
+            }
+            catch { }
+
+            return result;
         }
 
         private static ProcessTreeSnapshot BuildProcessTreeSnapshot()
@@ -385,30 +438,58 @@ namespace WinPurifyPro.Services
         public static int SafeTerminateProcessesByNames(
             IEnumerable<string>? processNames,
             Action<string>? logger = null,
-            int waitExitMs = 1500)
+            int waitExitMs = 1500,
+            Action<string>? onSafetyBlock = null)
         {
             if (processNames == null) return 0;
 
-            var normalizedTargets = processNames
+            var rawTargets = processNames
                 .Select(NormalizeProcessImageName)
-                .Where(n => !string.IsNullOrWhiteSpace(n) && !IsProtectedProcessName(n))
+                .Where(n => !string.IsNullOrWhiteSpace(n))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
+
+            var normalizedTargets = new List<string>();
+            foreach (string name in rawTargets)
+            {
+                if (IsProtectedProcessName(name))
+                {
+                    string blockMsg = $"[Process Guard Safety Block] 보호 대상 프로세스 '{name}' 종료 요청을 차단했습니다.";
+                    logger?.Invoke(blockMsg);
+                    onSafetyBlock?.Invoke(blockMsg);
+                    continue;
+                }
+                normalizedTargets.Add(name);
+            }
 
             if (normalizedTargets.Count == 0) return 0;
 
             var targetNameSet = new HashSet<string>(normalizedTargets, StringComparer.OrdinalIgnoreCase);
             var tree = BuildProcessTreeSnapshot();
+            var envProtected = GetProtectedProcessIdsSnapshot();
+            foreach (int ep in envProtected)
+            {
+                tree.ProtectedPids.Add(ep);
+            }
 
             var orderedKillPids = new List<int>();
             var enqueued = new HashSet<int>();
 
             void CollectSubtreeSafe(int pid)
             {
-                if (pid <= 4 || tree.ProtectedPids.Contains(pid) || !enqueued.Add(pid)) return;
+                if (pid <= 4 || !enqueued.Add(pid)) return;
+                if (tree.ProtectedPids.Contains(pid))
+                {
+                    tree.NamesByPid.TryGetValue(pid, out var guardedName);
+                    string blockMsg = $"[Process Guard Safety Block] 보호 PID({pid}, {guardedName ?? "host"}) 종료를 차단했습니다.";
+                    onSafetyBlock?.Invoke(blockMsg);
+                    return;
+                }
 
                 if (tree.NamesByPid.TryGetValue(pid, out var pname) && IsProtectedProcessName(pname))
                 {
+                    string blockMsg = $"[Process Guard Safety Block] 보호 프로세스 '{pname}'(PID={pid}) 종료를 차단했습니다.";
+                    onSafetyBlock?.Invoke(blockMsg);
                     return;
                 }
 
@@ -426,8 +507,14 @@ namespace WinPurifyPro.Services
 
             foreach (var kv in tree.NamesByPid)
             {
-                if (targetNameSet.Contains(kv.Value) && !tree.ProtectedPids.Contains(kv.Key))
+                if (targetNameSet.Contains(kv.Value))
                 {
+                    if (tree.ProtectedPids.Contains(kv.Key))
+                    {
+                        string blockMsg = $"[Process Guard Safety Block] 보호 트리 소속 '{kv.Value}'(PID={kv.Key}) 종료를 차단했습니다.";
+                        onSafetyBlock?.Invoke(blockMsg);
+                        continue;
+                    }
                     CollectSubtreeSafe(kv.Key);
                 }
             }
@@ -443,8 +530,12 @@ namespace WinPurifyPro.Services
                         {
                             try
                             {
-                                if (proc.Id <= 4 || tree.ProtectedPids.Contains(proc.Id)) continue;
-                                if (IsProtectedProcessName(proc.ProcessName)) continue;
+                                if (proc.Id <= 4) continue;
+                                if (tree.ProtectedPids.Contains(proc.Id) || IsProtectedProcessName(proc.ProcessName))
+                                {
+                                    onSafetyBlock?.Invoke($"[Process Guard Safety Block] 보호 프로세스 '{proc.ProcessName}'(PID={proc.Id}) 종료를 차단했습니다.");
+                                    continue;
+                                }
                                 CollectSubtreeSafe(proc.Id);
                             }
                             catch { }
@@ -463,10 +554,18 @@ namespace WinPurifyPro.Services
                     using var proc = Process.GetProcessById(pid);
                     if (proc.HasExited) continue;
                     string actualName = NormalizeProcessImageName(proc.ProcessName);
-                    if (IsProtectedProcessName(actualName)) continue;
+                    if (IsProtectedProcessName(actualName))
+                    {
+                        onSafetyBlock?.Invoke($"[Process Guard Safety Block] 보호 프로세스 '{actualName}'(PID={pid}) 실행 직전 차단했습니다.");
+                        continue;
+                    }
 
                     string? exePath = TryGetProcessImagePath(pid);
-                    if (IsProtectedExecutablePath(exePath)) continue;
+                    if (IsProtectedExecutablePath(exePath))
+                    {
+                        onSafetyBlock?.Invoke($"[Process Guard Safety Block] 보호 경로 실행 파일 '{exePath}'(PID={pid}) 종료를 차단했습니다.");
+                        continue;
+                    }
 
                     proc.Kill(entireProcessTree: false);
                     proc.WaitForExit(waitExitMs);

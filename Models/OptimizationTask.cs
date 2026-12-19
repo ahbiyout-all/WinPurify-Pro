@@ -28,7 +28,16 @@ namespace WinPurifyPro.Models
     {
         NativeDll,
         FastCli,
-        PowerShellSandbox
+        PowerShellSandbox,
+        DetachedWorker
+    }
+
+    public sealed class WorkerStepLog
+    {
+        public string Step { get; set; } = string.Empty;
+        public string Status { get; set; } = string.Empty;
+        public long DurationMs { get; set; }
+        public string Detail { get; set; } = string.Empty;
     }
 
     public enum TaskStatus

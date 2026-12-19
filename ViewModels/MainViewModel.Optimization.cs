@@ -427,36 +427,51 @@ namespace WinPurifyPro.ViewModels
                     string traceTrail = res.Traces.Count > 0
                         ? string.Join(" → ", res.Traces.Select(tr => $"{tr.EngineName}({(tr.Succeeded ? "OK" : $"E:{tr.ExitCode}")},{tr.DurationMs}ms)"))
                         : res.UsedMode.ToString();
+                    string isolationBadge = res.WorkerPid > 0
+                        ? $"{res.IsolationMode}, PID={res.WorkerPid}"
+                        : res.IsolationMode;
+
+                    foreach (var block in res.SafetyBlocks)
+                    {
+                        AddLog($"  [안전 차단] {task.Name}: {block}");
+                    }
+
+                    foreach (var step in res.StepLogs)
+                    {
+                        AddLog($"  [단계:{step.Step}] ({step.Status}, {step.DurationMs}ms) {step.Detail}");
+                    }
 
                     if (res.Success)
                     {
                         task.Status = Models.TaskStatus.Completed;
-                        task.StatusMessage = $"{res.UsedMode} ({res.ExecutionTimeMs}ms)";
+                        task.StatusMessage = $"{res.UsedMode} · {res.IsolationMode} ({res.ExecutionTimeMs}ms)";
                         successCount++;
                         reclaimedBytes += task.EstimatedBytes;
-                        AddLog($"[성공] {task.Name} -> [{traceTrail}] ({res.ExecutionTimeMs}ms)");
+                        AddLog($"[성공] {task.Name} -> [{traceTrail}] | 격리: {isolationBadge} ({res.ExecutionTimeMs}ms)");
                     }
                     else
                     {
-                        task.Status = Models.TaskStatus.Failed;
+                        task.Status = res.SafetyBlocks.Count > 0 ? Models.TaskStatus.Skipped : Models.TaskStatus.Failed;
                         task.LastFailureDiagnosis = res.FailureDiagnosis;
                         task.StatusMessage = string.IsNullOrWhiteSpace(res.FailureDiagnosis)
                             ? "실행 실패"
-                            : $"실패: {res.FailureDiagnosis}";
-                        AddLog($"[오류] {task.Name} -> [{traceTrail}] | 진단: {res.OutputMessage}");
+                            : $"{(res.SafetyBlocks.Count > 0 ? "차단" : "실패")}: {res.FailureDiagnosis}";
+                        AddLog($"[{(res.SafetyBlocks.Count > 0 ? "안전차단" : "오류")}] {task.Name} -> [{traceTrail}] | 격리: {isolationBadge} | 진단: {res.OutputMessage}");
                     }
+
+                    string detailNote = res.Success
+                        ? $"{(string.IsNullOrWhiteSpace(task.ScanTargetFolder) ? "설정/명령 적용 완료" : task.ScanTargetFolder)} | 격리: {isolationBadge}"
+                        : $"{(string.IsNullOrWhiteSpace(res.FailureDiagnosis) ? res.OutputMessage : res.FailureDiagnosis)} | 격리: {isolationBadge}{(res.SafetyBlocks.Count > 0 ? $" | 안전차단: {res.SafetyBlocks.Count}건" : "")}";
 
                     reportItems.Add(new ExecutionReportItemEntry
                     {
                         Title = task.Name,
                         Category = task.Category.ToString(),
-                        Status = res.Success ? "성공" : "실패",
-                        EngineOrScope = traceTrail,
+                        Status = res.Success ? "성공" : (res.SafetyBlocks.Count > 0 ? "안전차단" : "실패"),
+                        EngineOrScope = $"{traceTrail} [{res.IsolationMode}]",
                         DurationMs = res.ExecutionTimeMs,
                         EstimatedBytes = task.EstimatedBytes,
-                        DetailNote = res.Success
-                            ? (string.IsNullOrWhiteSpace(task.ScanTargetFolder) ? "설정/명령 적용 완료" : task.ScanTargetFolder)
-                            : (string.IsNullOrWhiteSpace(res.FailureDiagnosis) ? res.OutputMessage : res.FailureDiagnosis)
+                        DetailNote = detailNote
                     });
 
                     completed++;

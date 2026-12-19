@@ -1,6 +1,6 @@
-# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.77.1`)
+# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.77.6`)
 
-본 문서는 **WinPurify Pro (`v4.77.1` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 51개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
+본 문서는 **WinPurify Pro (`v4.77.6` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 51개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
 
 ---
 

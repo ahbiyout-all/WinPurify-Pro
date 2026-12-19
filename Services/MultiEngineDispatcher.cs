@@ -16,10 +16,14 @@ namespace WinPurifyPro.Services
     {
         public bool Success { get; set; }
         public ExecutionMode UsedMode { get; set; }
+        public string IsolationMode { get; set; } = "InProcessProcessGroup";
+        public int WorkerPid { get; set; }
         public string OutputMessage { get; set; } = string.Empty;
         public string FailureDiagnosis { get; set; } = string.Empty;
         public long ExecutionTimeMs { get; set; }
         public List<EngineAttemptTrace> Traces { get; set; } = new();
+        public List<WorkerStepLog> StepLogs { get; set; } = new();
+        public List<string> SafetyBlocks { get; set; } = new();
     }
 
     public static class MultiEngineDispatcher
@@ -102,12 +106,69 @@ namespace WinPurifyPro.Services
             }
         }
 
-        public static async Task<ExecutionResult> ExecuteTaskAsync(OptimizationTask task, CancellationToken cancellationToken = default)
+        public static async Task<ExecutionResult> ExecuteTaskAsync(
+            OptimizationTask task,
+            CancellationToken cancellationToken = default,
+            bool useDetachedWorker = true)
+        {
+            int timeoutMs = Math.Max(10, task.TimeoutSeconds > 0 ? task.TimeoutSeconds : 15) * 1000;
+
+            // 0. Primary Isolation Boundary: Detached Helper Process (--worker-exec) + Job Breakaway / New Process Group
+            if (useDetachedWorker && !AppEnvironment.IsWorkerMode && OperatingSystem.IsWindows())
+            {
+                var workerRes = await IsolatedWorkerService.ExecuteTaskInDetachedWorkerAsync(task, timeoutMs, cancellationToken);
+                if (workerRes != null)
+                {
+                    Enum.TryParse<ExecutionMode>(workerRes.UsedMode, true, out var parsedMode);
+                    return new ExecutionResult
+                    {
+                        Success = workerRes.Success,
+                        UsedMode = parsedMode,
+                        IsolationMode = workerRes.IsolationMode,
+                        WorkerPid = workerRes.WorkerPid,
+                        OutputMessage = workerRes.OutputMessage,
+                        FailureDiagnosis = workerRes.FailureDiagnosis,
+                        ExecutionTimeMs = workerRes.ExecutionTimeMs,
+                        Traces = workerRes.Traces ?? new List<EngineAttemptTrace>(),
+                        StepLogs = workerRes.StepLogs ?? new List<WorkerStepLog>(),
+                        SafetyBlocks = workerRes.SafetyBlocks ?? new List<string>()
+                    };
+                }
+            }
+
+            // Fallback (or inside --worker-exec itself): execute in current process with strict safety preflight & protected PID injection
+            var localResult = await ExecuteTaskInCurrentProcessAsync(task, cancellationToken, null);
+            if (string.IsNullOrWhiteSpace(localResult.IsolationMode))
+            {
+                localResult.IsolationMode = AppEnvironment.IsWorkerMode
+                    ? "DetachedWorkerInner"
+                    : "InProcessFallback";
+            }
+            return localResult;
+        }
+
+        public static async Task<ExecutionResult> ExecuteTaskInCurrentProcessAsync(
+            OptimizationTask task,
+            CancellationToken cancellationToken = default,
+            IEnumerable<int>? extraProtectedPids = null)
         {
             var sw = Stopwatch.StartNew();
             var traces = new List<EngineAttemptTrace>();
+            var stepLogs = new List<WorkerStepLog>();
+            var safetyBlocks = new List<string>();
             int timeoutMs = Math.Max(10, task.TimeoutSeconds > 0 ? task.TimeoutSeconds : 15) * 1000;
             bool isElevated = IsProcessElevated();
+            string jobStatus = IsolatedWorkerService.QueryCurrentProcessJobStatus();
+
+            var protectedPidSet = ProcessSafetyHelper.GetProtectedProcessIdsSnapshot();
+            if (extraProtectedPids != null)
+            {
+                foreach (int pid in extraProtectedPids)
+                {
+                    if (pid >= 0) protectedPidSet.Add(pid);
+                }
+            }
+            string protectedPidsCsv = string.Join(",", protectedPidSet);
 
             // 1. First-Class Pass: Native C++ Core
             if (task.NativeActionType > 0)
@@ -130,13 +191,24 @@ namespace WinPurifyPro.Services
                                 DurationMs = nativeSw.ElapsedMilliseconds,
                                 OutputSummary = $"NativeActionType={task.NativeActionType} succeeded"
                             });
+                            stepLogs.Add(new WorkerStepLog
+                            {
+                                Step = "NativeDll",
+                                Status = "OK",
+                                DurationMs = nativeSw.ElapsedMilliseconds,
+                                Detail = $"NativeActionType={task.NativeActionType} 커널 API 완료"
+                            });
                             return new ExecutionResult
                             {
                                 Success = true,
                                 UsedMode = ExecutionMode.NativeDll,
+                                IsolationMode = jobStatus,
+                                WorkerPid = Environment.ProcessId,
                                 OutputMessage = $"Native C++ Kernel API Success ({nativeSw.ElapsedMilliseconds}ms)",
                                 ExecutionTimeMs = sw.ElapsedMilliseconds,
-                                Traces = traces
+                                Traces = traces,
+                                StepLogs = stepLogs,
+                                SafetyBlocks = safetyBlocks
                             };
                         }
 
@@ -147,6 +219,13 @@ namespace WinPurifyPro.Services
                             ExitCode = res,
                             DurationMs = nativeSw.ElapsedMilliseconds,
                             ErrorDetail = $"Native C++ returned non-success code ({res}); failing over to FastCli."
+                        });
+                        stepLogs.Add(new WorkerStepLog
+                        {
+                            Step = "NativeDll",
+                            Status = "FALLBACK",
+                            DurationMs = nativeSw.ElapsedMilliseconds,
+                            Detail = $"비성공 코드({res}) 반환 — FastCli로 전환"
                         });
                     }
                     catch (Exception ex)
@@ -159,6 +238,13 @@ namespace WinPurifyPro.Services
                             ExitCode = -1,
                             DurationMs = nativeSw.ElapsedMilliseconds,
                             ErrorDetail = $"Native P/Invoke Exception: {ex.Message}"
+                        });
+                        stepLogs.Add(new WorkerStepLog
+                        {
+                            Step = "NativeDll",
+                            Status = "ERROR",
+                            DurationMs = nativeSw.ElapsedMilliseconds,
+                            Detail = $"P/Invoke 예외: {ex.Message}"
                         });
                     }
                 }
@@ -173,99 +259,207 @@ namespace WinPurifyPro.Services
                         DurationMs = nativeSw.ElapsedMilliseconds,
                         ErrorDetail = "PurifyEngineCore.dll unavailable; failing over to FastCli."
                     });
+                    stepLogs.Add(new WorkerStepLog
+                    {
+                        Step = "NativeDll",
+                        Status = "SKIPPED",
+                        DurationMs = nativeSw.ElapsedMilliseconds,
+                        Detail = "PurifyEngineCore.dll 미사용 — FastCli로 전환"
+                    });
                 }
             }
 
-            // 2. Second-Class Pass: Fast Windows CLI (sc / reg / del / DISM) with Dynamic Timeout & Full Output Capture
+            // 2. Second-Class Pass: Fast Windows CLI (sc / reg / del / DISM) with Safety Preflight & Dynamic Timeout
             if (!string.IsNullOrWhiteSpace(task.FastCliCommand))
             {
-                var cliResult = await RunCliCommandAsync(task.FastCliCommand, timeoutMs, cancellationToken);
-                traces.AddRange(cliResult.Traces);
-
-                if (cliResult.Success)
+                var cliBlocks = IsolatedWorkerService.AnalyzeCommandSafety(task.FastCliCommand, "FastCli");
+                if (cliBlocks.Count > 0)
                 {
-                    sw.Stop();
-                    cliResult.ExecutionTimeMs = sw.ElapsedMilliseconds;
-                    cliResult.Traces = traces;
-                    return cliResult;
+                    safetyBlocks.AddRange(cliBlocks);
+                    string blockSummary = string.Join(" / ", cliBlocks);
+                    traces.Add(new EngineAttemptTrace
+                    {
+                        EngineName = "FastCli",
+                        Succeeded = false,
+                        ExitCode = -403,
+                        DurationMs = 0,
+                        ErrorDetail = $"SAFETY_BLOCKED: {blockSummary}"
+                    });
+                    stepLogs.Add(new WorkerStepLog
+                    {
+                        Step = "FastCli",
+                        Status = "BLOCKED",
+                        DurationMs = 0,
+                        Detail = blockSummary
+                    });
+                }
+                else
+                {
+                    var cliResult = await RunCliCommandAsync(task.FastCliCommand, timeoutMs, cancellationToken, protectedPidsCsv);
+                    traces.AddRange(cliResult.Traces);
+                    stepLogs.Add(new WorkerStepLog
+                    {
+                        Step = "FastCli",
+                        Status = cliResult.Success ? "OK" : "FALLBACK",
+                        DurationMs = cliResult.Traces.FirstOrDefault()?.DurationMs ?? 0,
+                        Detail = cliResult.OutputMessage
+                    });
+
+                    if (cliResult.Success)
+                    {
+                        sw.Stop();
+                        cliResult.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                        cliResult.IsolationMode = jobStatus;
+                        cliResult.WorkerPid = Environment.ProcessId;
+                        cliResult.Traces = traces;
+                        cliResult.StepLogs = stepLogs;
+                        cliResult.SafetyBlocks = safetyBlocks;
+                        return cliResult;
+                    }
                 }
             }
 
-            // 3. Third-Class Pass: PowerShell Graceful Sandbox with Dynamic Timeout & Stderr Telemetry
+            // 3. Third-Class Pass: PowerShell Graceful Sandbox with Safety Preflight & Stderr Telemetry
             if (!string.IsNullOrWhiteSpace(task.PowerShellCommand))
             {
-                var psTimeoutMs = Math.Max(timeoutMs, 20000);
-                var psResult = await RunPowerShellCommandAsync(task.PowerShellCommand, psTimeoutMs, cancellationToken);
-                traces.AddRange(psResult.Traces);
-                sw.Stop();
-                psResult.ExecutionTimeMs = sw.ElapsedMilliseconds;
-                psResult.Traces = traces;
-
-                if (!psResult.Success)
+                var psBlocks = IsolatedWorkerService.AnalyzeCommandSafety(task.PowerShellCommand, "PowerShellSandbox");
+                if (psBlocks.Count > 0)
                 {
-                    psResult.FailureDiagnosis = BuildFailureDiagnosis(task, traces, isElevated);
-                    psResult.OutputMessage = $"{psResult.OutputMessage} | 진단: {psResult.FailureDiagnosis}";
+                    safetyBlocks.AddRange(psBlocks);
+                    string blockSummary = string.Join(" / ", psBlocks);
+                    traces.Add(new EngineAttemptTrace
+                    {
+                        EngineName = "PowerShellSandbox",
+                        Succeeded = false,
+                        ExitCode = -403,
+                        DurationMs = 0,
+                        ErrorDetail = $"SAFETY_BLOCKED: {blockSummary}"
+                    });
+                    stepLogs.Add(new WorkerStepLog
+                    {
+                        Step = "PowerShellSandbox",
+                        Status = "BLOCKED",
+                        DurationMs = 0,
+                        Detail = blockSummary
+                    });
                 }
-                return psResult;
+                else
+                {
+                    var psTimeoutMs = Math.Max(timeoutMs, 20000);
+                    var psResult = await RunPowerShellCommandAsync(task.PowerShellCommand, psTimeoutMs, cancellationToken, protectedPidsCsv);
+                    traces.AddRange(psResult.Traces);
+                    stepLogs.Add(new WorkerStepLog
+                    {
+                        Step = "PowerShellSandbox",
+                        Status = psResult.Success ? "OK" : "ERROR",
+                        DurationMs = psResult.Traces.FirstOrDefault()?.DurationMs ?? 0,
+                        Detail = psResult.OutputMessage
+                    });
+                    sw.Stop();
+                    psResult.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    psResult.IsolationMode = jobStatus;
+                    psResult.WorkerPid = Environment.ProcessId;
+                    psResult.Traces = traces;
+                    psResult.StepLogs = stepLogs;
+                    psResult.SafetyBlocks = safetyBlocks;
+
+                    if (!psResult.Success)
+                    {
+                        psResult.FailureDiagnosis = BuildFailureDiagnosis(task, traces, isElevated, safetyBlocks);
+                        psResult.OutputMessage = $"{psResult.OutputMessage} | 진단: {psResult.FailureDiagnosis}";
+                    }
+                    return psResult;
+                }
             }
 
-            // 4. Both FastCli and PowerShell absent or FastCli failed with no PowerShell fallback
+            // 4. Both FastCli and PowerShell absent, blocked by Safety Guard, or failed with no fallback
             sw.Stop();
             if (traces.Count > 0 && traces.All(t => !t.Succeeded))
             {
-                string diag = BuildFailureDiagnosis(task, traces, isElevated);
+                string diag = BuildFailureDiagnosis(task, traces, isElevated, safetyBlocks);
                 var lastTrace = traces.Last();
                 return new ExecutionResult
                 {
                     Success = false,
-                    UsedMode = ExecutionMode.FastCli,
+                    UsedMode = safetyBlocks.Count > 0 ? ExecutionMode.DetachedWorker : ExecutionMode.FastCli,
+                    IsolationMode = jobStatus,
+                    WorkerPid = Environment.ProcessId,
                     OutputMessage = $"{lastTrace.ErrorDetail} | 진단: {diag}",
                     FailureDiagnosis = diag,
                     ExecutionTimeMs = sw.ElapsedMilliseconds,
-                    Traces = traces
+                    Traces = traces,
+                    StepLogs = stepLogs,
+                    SafetyBlocks = safetyBlocks
                 };
             }
+
+            stepLogs.Add(new WorkerStepLog
+            {
+                Step = "Bypass",
+                Status = "SKIPPED",
+                DurationMs = sw.ElapsedMilliseconds,
+                Detail = "실행 가능한 하위 명령 없음"
+            });
 
             return new ExecutionResult
             {
                 Success = true,
                 UsedMode = ExecutionMode.FastCli,
+                IsolationMode = jobStatus,
+                WorkerPid = Environment.ProcessId,
                 OutputMessage = "Task bypassed (no executable action required)",
                 ExecutionTimeMs = sw.ElapsedMilliseconds,
-                Traces = traces
+                Traces = traces,
+                StepLogs = stepLogs,
+                SafetyBlocks = safetyBlocks
             };
         }
 
-        private static string BuildFailureDiagnosis(OptimizationTask task, List<EngineAttemptTrace> traces, bool isElevated)
+        private static string BuildFailureDiagnosis(OptimizationTask task, List<EngineAttemptTrace> traces, bool isElevated, List<string>? safetyBlocks = null)
         {
+            if (safetyBlocks != null && safetyBlocks.Count > 0)
+            {
+                return $"SELF_KILL_BLOCKED: 안전 가드가 위험 명령({safetyBlocks.Count}건)을 사전 차단하여 호스트 앱 종료를 방지했습니다.";
+            }
+
             string combinedErr = string.Join(" | ", traces.Where(t => !string.IsNullOrWhiteSpace(t.ErrorDetail)).Select(t => t.ErrorDetail));
             string lower = combinedErr.ToLowerInvariant();
+
+            if (lower.Contains("safety_blocked"))
+            {
+                return "SELF_KILL_BLOCKED: 안전 가드가 자체 종료 또는 보호 규칙 누락 명령을 차단했습니다.";
+            }
 
             if (lower.Contains("access is denied") || lower.Contains("액세스가 거부") || lower.Contains("exitcode=5"))
             {
                 return isElevated
-                    ? "SYSTEM/TrustedInstaller 커널 보호 영역 또는 사용 중인 리소스 - 관리자 권한으로도 시스템 보호 키 변경이 제한됩니다."
-                    : "관리자 권한(UAC) 부족 - 관리자 권한으로 앱을 재실행하십시오.";
+                    ? "ACCESS_DENIED: SYSTEM/TrustedInstaller 커널 보호 영역 또는 사용 중인 리소스 - 관리자 권한으로도 시스템 보호 키 변경이 제한됩니다."
+                    : "ACCESS_DENIED: 관리자 권한(UAC) 부족 - 관리자 권한으로 앱을 재실행하십시오.";
             }
 
             if (task.RequiresAdmin && !isElevated)
             {
-                return "관리자 권한(UAC) 부족 - 관리자 권한으로 앱을 재실행하십시오.";
+                return "ACCESS_DENIED: 관리자 권한(UAC) 부족 - 관리자 권한으로 앱을 재실행하십시오.";
             }
 
             if (lower.Contains("used by another process") || lower.Contains("다른 프로세스") || lower.Contains("sharing violation") || lower.Contains("exitcode=32"))
             {
-                return "파일 잠금 충돌(Sharing Violation) - 관련 앱 종료 또는 Native Lock Hunter 실행 필요.";
+                return "FILE_LOCKED: 파일 잠금 충돌(Sharing Violation) - 관련 앱 종료 또는 Native Lock Hunter 실행 필요.";
             }
 
             if (lower.Contains("timeout"))
             {
-                return $"지정된 타임아웃({task.TimeoutSeconds}초) 초과 - 대용량 캐시 또는 I/O 지연 감지.";
+                return $"TIMEOUT: 지정된 타임아웃({task.TimeoutSeconds}초) 초과 - 대용량 캐시 또는 I/O 지연 감지.";
             }
 
             if (lower.Contains("cannot find") || lower.Contains("지정된 경로") || lower.Contains("찾을 수 없") || lower.Contains("not found"))
             {
-                return "대상 경로나 레지스트리 키가 이미 정리되었거나 시스템에 존재하지 않습니다.";
+                return "PATH_ABSENT: 대상 경로나 레지스트리 키가 이미 정리되었거나 시스템에 존재하지 않습니다.";
+            }
+
+            if (lower.Contains("exception"))
+            {
+                return $"RUNTIME_EXCEPTION: {TruncateText(combinedErr, 160)}";
             }
 
             return string.IsNullOrWhiteSpace(combinedErr)
@@ -273,7 +467,7 @@ namespace WinPurifyPro.Services
                 : TruncateText(combinedErr, 180);
         }
 
-        private static async Task<ExecutionResult> RunCliCommandAsync(string command, int timeoutMs, CancellationToken cancellationToken)
+        private static async Task<ExecutionResult> RunCliCommandAsync(string command, int timeoutMs, CancellationToken cancellationToken, string? protectedPidsCsv = null)
         {
             var sw = Stopwatch.StartNew();
             string resolved = RobocopyScannerService.ResolveEnvironmentPath(command);
@@ -290,7 +484,10 @@ namespace WinPurifyPro.Services
                 StandardOutputEncoding = consoleEncoding,
                 StandardErrorEncoding = consoleEncoding
             };
-            psi.Environment["WINPURIFY_PROTECTED_PIDS"] = string.Join(",", ProcessSafetyHelper.GetProtectedProcessIdsSnapshot());
+            psi.Environment["WINPURIFY_PROTECTED_PIDS"] = string.IsNullOrWhiteSpace(protectedPidsCsv)
+                ? string.Join(",", ProcessSafetyHelper.GetProtectedProcessIdsSnapshot())
+                : protectedPidsCsv;
+            psi.Environment["WINPURIFY_PARENT_PID"] = Environment.ProcessId.ToString();
 
             using var process = new Process { StartInfo = psi };
             try
@@ -347,7 +544,7 @@ namespace WinPurifyPro.Services
             catch (OperationCanceledException)
             {
                 sw.Stop();
-                try { process.Kill(true); } catch { }
+                try { process.Kill(entireProcessTree: false); } catch { }
                 string msg = $"CLI Execution Timeout ({timeoutMs / 1000}s)";
                 return new ExecutionResult
                 {
@@ -371,7 +568,7 @@ namespace WinPurifyPro.Services
             }
         }
 
-        private static async Task<ExecutionResult> RunPowerShellCommandAsync(string script, int timeoutMs, CancellationToken cancellationToken)
+        private static async Task<ExecutionResult> RunPowerShellCommandAsync(string script, int timeoutMs, CancellationToken cancellationToken, string? protectedPidsCsv = null)
         {
             var sw = Stopwatch.StartNew();
             string wrappedScript =
@@ -392,7 +589,10 @@ namespace WinPurifyPro.Services
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8
             };
-            psi.Environment["WINPURIFY_PROTECTED_PIDS"] = string.Join(",", ProcessSafetyHelper.GetProtectedProcessIdsSnapshot());
+            psi.Environment["WINPURIFY_PROTECTED_PIDS"] = string.IsNullOrWhiteSpace(protectedPidsCsv)
+                ? string.Join(",", ProcessSafetyHelper.GetProtectedProcessIdsSnapshot())
+                : protectedPidsCsv;
+            psi.Environment["WINPURIFY_PARENT_PID"] = Environment.ProcessId.ToString();
 
             using var process = new Process { StartInfo = psi };
             try

@@ -3,13 +3,27 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.77.4`  
+> **현재 공식 버전**: `v4.77.6`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-18] v4.77.6 실환경 Windows 오동작·허위 성공·호환성 결함 10종 일괄 수정
+1. **원격 명령 허위 성공 제거 (`RemoteAgentService.cs`)**: `ApplyPreset`을 실제 모듈(`TaskDataSeeder` + `MultiEngineDispatcher`) 실행으로 교체하고, 미지원 명령에 `Success = false` (`UNSUPPORTED_COMMAND`)를 반환하도록 수정했습니다.
+2. **복원 지점 & 네이티브 경로 안전성 강화 (`LiveSafepointService.cs`, `main.cpp`)**: 폐지된 `srservice` 제거, 복원 지점 시퀀스 번호 증가 검증, `Checkpoint-Computer` `-ErrorAction Stop` 및 `SHGetFolderPathW` 빈 경로 가드를 반영했습니다.
+3. **서비스·워커·스케줄러·전원·방화벽·매니페스트 수정**: `sc.exe` 종료 코드 검증, `dotnet.exe` 워커 진입 DLL 보정, `schtasks /TR` 중첩 따옴표 제거, Session 0 `runas` 차단, 비관리자 `netsh` 조기 반환, 클립보드(`clip < nul`), 한국어 `cmdkey`, 동적 OS 경로 치환을 완료했습니다.
+
+### [2026-12-18] v4.77.5 분리 보조 워커(`--worker-exec`) & 프로세스 그룹/Job Breakaway 격리 · 단계별 로그/오류 진단 고도화
+1. **분리 보조 워커 및 OS 레벨 프로세스 격리 전환 (`IsolatedWorkerService.cs`, `AppEnvironment.cs`, `App.xaml.cs`, `main.cpp`)**:
+   - 모든 최적화/정화 태스크를 `WinPurifyPro.exe --worker-exec` 독립 워커 프로세스와 `CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB` 플래그로 격리 실행해 메인 앱 동반 종료를 원천 차단했습니다.
+   - `main.cpp` `ExecuteProcessSilent` 격리 실행 업그레이드 및 `GetProcessIsolationCapabilitiesNative()` 진단을 추가하고, `MultiEngineDispatcher` 잔여 `Kill(true)` 호출을 제거했습니다.
+2. **안전 차단 · 단계별 로그 · 오류 진단 UI/원격 관제 연동 (`MultiEngineDispatcher.cs`, `MainViewModel.Optimization.cs`, `RemoteCommanderModels.cs`, `RemoteAgentService.cs`, `CommanderViewModel.cs`)**:
+   - 위험 명령 사전 차단(`SELF_KILL_BLOCKED`), 보호 PID 환경 상속, `StepLogs`/`SafetyBlocks`/`FailureDiagnosis` 상세 로그를 WPF 메인 앱과 Central Commander 전 명령에 반영했습니다.
+3. **전 문서군 버전 완전 동기화**:
+   - `docs/` 전체 문서 및 `README.md`, `DOC/PATCH_NOTES.md`의 현행 버전을 `v4.77.5`로 통일하고 `node sync-version.js` 정합성을 확보했습니다.
 
 ### [2026-12-13] v4.77.4 종합 자아성찰 및 심층 감사 · 전 서비스 프로세스 자가 보호 및 문서 정합성 최종 고도화
 1. **심층 자아성찰 및 아키텍처 감사 (Self-Reflection & Deep Audit)**:

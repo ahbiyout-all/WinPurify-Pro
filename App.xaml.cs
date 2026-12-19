@@ -140,6 +140,15 @@ namespace WinPurifyPro
                 return;
             }
 
+            // 1-4. 분리된 보조 워커 프로세스 실행 CLI 인수 처리 (--worker-exec)
+            // GUI 창을 생성하지 않고 격리된 단일 태스크만 수행한 뒤 결과 JSON을 반환하고 종료합니다.
+            if (AppEnvironment.IsWorkerMode)
+            {
+                int workerExit = IsolatedWorkerService.RunWorkerEntryPointAsync(cmdArgs).GetAwaiter().GetResult();
+                Shutdown(workerExit);
+                return;
+            }
+
             // 2. 중앙 관제 콘솔 전용 구동 모드 (--commander, -commander, /commander, --fleet 인수) 처리
             // (글로벌 Mutex 제거: 독립 프로세스 고유 식별자 기반 동시 실행 전면 지원)
             if (AppEnvironment.IsCommanderMode)

@@ -1309,7 +1309,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
+                    LogNodeExecutionResult(res.Node, res.Response);
                     fleetEntries.Add(new ExecutionReportItemEntry
                     {
                         Title = $"{res.Node.Name} ({res.Node.IpAddress})",
@@ -1360,7 +1360,7 @@ namespace WinPurifyPro.ViewModels
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
                     string icon = res.Response.Success ? "✅" : "⚠️";
-                    AddCommanderLog($"  └ {icon} [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
+                    LogNodeExecutionResult(res.Node, res.Response, $"{icon} ");
                 }
             }
             catch (Exception ex)
@@ -1392,7 +1392,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
 
                 await RefreshAllTelemetryAsync();
@@ -1427,7 +1427,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message} ({res.Response.ExecutionTimeMs}ms)");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
 
                 await RefreshAllTelemetryAsync();
@@ -1461,7 +1461,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
             }
             catch (Exception ex)
@@ -1493,7 +1493,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
 
                 await RefreshAllTelemetryAsync();
@@ -1527,7 +1527,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
             }
             catch (Exception ex)
@@ -1559,7 +1559,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
             }
             catch (Exception ex)
@@ -1591,7 +1591,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
 
                 await RefreshAllTelemetryAsync();
@@ -1625,7 +1625,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
 
                 await RefreshAllTelemetryAsync();
@@ -1674,7 +1674,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                     entries.Add(new ExecutionReportItemEntry
                     {
                         Title = $"{res.Node.Name} ({res.Node.IpAddress})",
@@ -1732,7 +1732,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                     entries.Add(new ExecutionReportItemEntry
                     {
                         Title = $"{res.Node.Name} ({res.Node.IpAddress})",
@@ -1788,7 +1788,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                     entries.Add(new ExecutionReportItemEntry
                     {
                         Title = $"{res.Node.Name} ({res.Node.IpAddress})",
@@ -1855,7 +1855,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                     entries.Add(new ExecutionReportItemEntry
                     {
                         Title = $"{res.Node.Name} ({res.Node.IpAddress})",
@@ -1871,7 +1871,7 @@ namespace WinPurifyPro.ViewModels
                 ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromFleetSpecialOp(
                     $"원격 브라우저 공장 초기화 ({bTargetName})",
                     $"BrowserFactoryReset:{BrowserResetTarget}",
-                    "프로세스 트리 강제 종료(/T) + Roaming/StartMenu/User Data 완전 소거",
+                    "분리된 프로세스 그룹 안전 종료 + Roaming/StartMenu/User Data 완전 소거",
                     entries,
                     fleetSw.ElapsedMilliseconds));
 
@@ -1918,7 +1918,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
 
                 _scheduleSnapshot = null;
@@ -1953,7 +1953,7 @@ namespace WinPurifyPro.ViewModels
                 foreach (var res in results)
                 {
                     UpdateNodeDiagnostics(res.Node, res.Response);
-                    AddCommanderLog($"  └ [{res.Node.Name}] {res.Response.Message}");
+                    LogNodeExecutionResult(res.Node, res.Response);
                 }
 
                 _scheduleSnapshot = null;
@@ -2000,12 +2000,12 @@ namespace WinPurifyPro.ViewModels
             if (resp.Success)
             {
                 CommanderStatus = $"[{node.Name}] 명령 실행 성공: {resp.Message}";
-                AddCommanderLog($"  └ [{node.Name}] {resp.Message} ({resp.ExecutionTimeMs}ms)");
+                LogNodeExecutionResult(node, resp);
             }
             else
             {
                 CommanderStatus = $"[{node.Name}] 오류: {resp.Message}";
-                AddCommanderLog($"  └ [오류] [{node.Name}] {resp.Message}");
+                LogNodeExecutionResult(node, resp, "[오류] ");
             }
 
             // 개별 텔레메트리 갱신 (TLS 포트 전달)
@@ -2124,6 +2124,40 @@ namespace WinPurifyPro.ViewModels
             node.HandshakeLatencyMs = resp.HandshakeLatencyMs;
             node.LastAuthErrorPoint = resp.AuthErrorPoint ?? "None";
             node.LastAuthCategory = resp.AuthCategory ?? "None";
+            node.LastIsolationMode = resp.IsolationMode ?? string.Empty;
+            node.LastSafetyBlockCount = resp.SafetyBlocks?.Count ?? 0;
+            node.LastStepLogSummary = (resp.StepLogs != null && resp.StepLogs.Count > 0)
+                ? $"{resp.StepLogs.Count}단계 ({string.Join(" → ", resp.StepLogs.Take(3))})"
+                : string.Empty;
+        }
+
+        private void LogNodeExecutionResult(RemoteNodeItem node, CommandResponseDto resp, string prefix = "")
+        {
+            string iso = !string.IsNullOrWhiteSpace(resp.IsolationMode)
+                ? (resp.WorkerPid > 0 ? $" | 격리: {resp.IsolationMode}, PID={resp.WorkerPid}" : $" | 격리: {resp.IsolationMode}")
+                : string.Empty;
+            AddCommanderLog($"  └ {prefix}[{node.Name}] {resp.Message} ({resp.ExecutionTimeMs}ms){iso}");
+
+            if (resp.SafetyBlocks != null && resp.SafetyBlocks.Count > 0)
+            {
+                foreach (var block in resp.SafetyBlocks)
+                {
+                    AddCommanderLog($"      [안전차단] {block}");
+                }
+            }
+
+            if (resp.StepLogs != null && resp.StepLogs.Count > 0)
+            {
+                foreach (var step in resp.StepLogs)
+                {
+                    AddCommanderLog($"      [단계] {step}");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(resp.FailureDiagnosis))
+            {
+                AddCommanderLog($"      [오류진단] {resp.FailureDiagnosis}");
+            }
         }
 
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;

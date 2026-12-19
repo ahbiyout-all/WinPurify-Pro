@@ -21,6 +21,7 @@ namespace WinPurifyPro.Services
         /// </summary>
         public static void EnsureAppFirewallRulesAsync()
         {
+            if (!MultiEngineDispatcher.IsProcessElevated()) return;
             Task.Run(() =>
             {
                 try
@@ -46,6 +47,7 @@ namespace WinPurifyPro.Services
         /// </summary>
         public static void EnsureCommanderFirewallRulesAsync()
         {
+            if (!MultiEngineDispatcher.IsProcessElevated()) return;
             Task.Run(() =>
             {
                 try
@@ -72,6 +74,7 @@ namespace WinPurifyPro.Services
         /// </summary>
         public static void EnsureRemotePortsFirewallRulesAsync(int udpPort = 9871, int tlsPort = 9874)
         {
+            if (!MultiEngineDispatcher.IsProcessElevated()) return;
             Task.Run(() =>
             {
                 try
@@ -100,6 +103,7 @@ namespace WinPurifyPro.Services
         /// </summary>
         public static Task RemoveRemotePortsFirewallRulesAsync(int udpPort = 9871, int tlsPort = 9874)
         {
+            if (!MultiEngineDispatcher.IsProcessElevated()) return Task.CompletedTask;
             return Task.Run(() =>
             {
                 try

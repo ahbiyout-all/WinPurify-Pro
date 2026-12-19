@@ -2,7 +2,7 @@
 
 WinPurify Pro 프로젝트의 주요 아키텍처, 클린 환경 인수인계 파이프라인, 원격 관제 규격 및 보안 감사 문서 모음입니다.
 
-> **현재 공식 버전**: `v4.77.1`  
+> **현재 공식 버전**: `v4.77.6`  
 > **앱 정체성**: **Clean Handover & Fresh Environment Suite (Workshop & Multi-PC Edition)** (사전 준비 상태 실시간 진단 5종 게이트, 8종 상황별 프리셋 & 사용자 정의 프리셋, 대상·10대 안전/후처리 옵션 동시 전환, 연결 끊김 타인 세션 자동 로그오프 & 선택적 VSS 복원 지점, 패스워드 볼트/VPN·New Outlook/Windows Web Vault·썸네일/PSReadLine 추적 소거, 사후 청정도 스코어(0~100), 통합 실행 결과 리포터, 역할별 빠른 프리셋 새 계정 전환 마법사 · Fail-closed SHA-256 셀프 업데이트)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  

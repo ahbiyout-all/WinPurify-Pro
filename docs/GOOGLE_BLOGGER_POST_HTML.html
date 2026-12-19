@@ -1,22 +1,22 @@
 <!-- 
 ================================================================================
-  WinPurify Pro v4.77.1 - Google Blogger [HTML 편집 모드] 포스팅 코드
+  WinPurify Pro v4.77.6 - Google Blogger [HTML 편집 모드] 포스팅 코드
   Author: AhBiYout (GitHub: AhBiYout-all / Blog: https://ahbiyoutvibe.blogspot.com/)
 ================================================================================
 -->
 
 <!-- [1] 포스팅 제목 (Post Title) -->
 <!--
-제목: WinPurify Pro v4.77.1 - 작업 중 자체/조상/활성 세션 종료 차단 핫픽스 · 새 사용자 환경 초기화 강화(사전 진단&middot;WTS 타인 세션 로그오프&middot;볼트/VPN/OS 추적&middot;청정도 스코어), 51개 정선 모듈, 단일 EXE(--commander) &amp; Opt-In TLS 1.3(:9874)
+제목: WinPurify Pro v4.77.6 - 분리 보조 워커(--worker-exec) &amp; Job-Breakaway/Process-Group 격리 아키텍처 &middot; 단계별 로그/오류 진단 &middot; 새 사용자 환경 초기화 강화, 51개 정선 모듈, 단일 EXE(--commander) &amp; Opt-In TLS 1.3(:9874)
 -->
 
 <div style="font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; color: #e2e8f0; background-color: #0f172a; padding: 24px; border-radius: 16px; border: 1px solid #334155; line-height: 1.6;">
 
   <!-- [1] 메인 배너 및 제목 -->
   <div style="text-align: center; border-bottom: 2px solid #1e293b; padding-bottom: 20px; margin-bottom: 24px;">
-    <span style="background-color: #0284c7; color: #ffffff; font-size: 12px; font-weight: bold; padding: 4px 12px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px;">Official Release v4.77.1</span>
-    <h1 style="color: #38bdf8; font-size: 24px; font-weight: 800; margin-top: 12px; margin-bottom: 8px;">WinPurify Pro v4.77.1</h1>
-    <p style="color: #94a3b8; font-size: 14px; margin: 0;">자체/조상/활성세션 보호 &middot; 사전 준비 진단 &middot; 8종 인수인계 프리셋 &middot; 통합 실행 결과 리포터 &middot; 51개 정선 모듈 &middot; 단일 EXE(--commander) &middot; Opt-In TLS 1.3(:9874)</p>
+    <span style="background-color: #0284c7; color: #ffffff; font-size: 12px; font-weight: bold; padding: 4px 12px; border-radius: 20px; text-transform: uppercase; letter-spacing: 0.5px;">Official Release v4.77.6</span>
+    <h1 style="color: #38bdf8; font-size: 24px; font-weight: 800; margin-top: 12px; margin-bottom: 8px;">WinPurify Pro v4.77.6</h1>
+    <p style="color: #94a3b8; font-size: 14px; margin: 0;">분리 워커(--worker-exec) 격리 &middot; 사전 안전 차단 &middot; 단계별 실행 로그/오류 진단 &middot; 8종 인수인계 프리셋 &middot; 51개 정선 모듈 &middot; 단일 EXE(--commander) &middot; Opt-In TLS 1.3(:9874)</p>
   </div>
 
   <!-- [2] 본문 (Body) -->
@@ -32,8 +32,9 @@
 
   <!-- [3] 업데이트 (Latest Update Highlights) -->
   <div style="background-color: #020617; padding: 20px; border-radius: 12px; border: 1px solid #1e293b; margin-bottom: 24px;">
-    <h2 style="color: #38bdf8; font-size: 16px; font-weight: bold; margin-top: 0; margin-bottom: 12px;">🚀 2. v4.77.1 최신 업데이트 하이라이트 (Updates)</h2>
+    <h2 style="color: #38bdf8; font-size: 16px; font-weight: bold; margin-top: 0; margin-bottom: 12px;">🚀 2. v4.77.6 최신 업데이트 하이라이트 (Updates)</h2>
     <ul style="margin: 0; padding-left: 20px; color: #cbd5e1; font-size: 13px;">
+      <li style="margin-bottom: 8px;"><strong style="color: #34d399;">🛡️ 분리 보조 워커(--worker-exec) &amp; 프로세스 그룹/Job Breakaway 격리 (v4.77.6):</strong> 모든 최적화/정화 태스크를 독립 워커 프로세스와 <code>CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB</code>으로 격리 실행하고, 명령 사전 안전 차단(<code>SELF_KILL_BLOCKED</code>), C++ 네이티브 격리 진단 API, 메인 앱·Central Commander 단계별 로그 및 오류 코드를 전면 도입했습니다.</li>
       <li style="margin-bottom: 8px;">
         <strong style="color: #34d399;">🛡️ 작업 중 자체 프로세스·조상 셸 트리·활성 세션 강제 종료 차단 (v4.77.1):</strong> <code>ProcessSafetyHelper</code>(Toolhelp32 조상 PID 역추적·OS/셸 보호) 및 Win32 WTS API 3중 세션 검증으로 작업 중 <code>WinPurifyPro.exe</code>나 현재 데스크톱 세션이 종료되던 현상을 원천 차단하고, C++ Restart Manager·원격/계정정화·모듈 카탈로그(<code>/t</code> 제거) 전반을 하드닝했습니다.
       </li>
@@ -123,7 +124,7 @@
     <div style="background-color: #020617; padding: 16px; border-radius: 12px; border: 1px solid #1e293b;">
       <h3 style="color: #38bdf8; font-size: 14px; font-weight: bold; margin-top: 0; margin-bottom: 10px;">📋 5. 버전 정보 (Version)</h3>
       <table style="width: 100%; font-size: 12px; color: #cbd5e1; border-collapse: collapse;">
-        <tr><td style="padding: 4px 0; color: #64748b;">공식 버전:</td><td style="font-weight: bold; color: #34d399;">v4.77.0</td></tr>
+        <tr><td style="padding: 4px 0; color: #64748b;">공식 버전:</td><td style="font-weight: bold; color: #34d399;">v4.77.6</td></tr>
         <tr><td style="padding: 4px 0; color: #64748b;">어셈블리:</td><td style="font-family: monospace; color: #e2e8f0;">4.77.0.0</td></tr>
         <tr><td style="padding: 4px 0; color: #64748b;">C++ 코어:</td><td style="color: #e2e8f0;">PurifyEngineCore.dll (v4.77.0)</td></tr>
         <tr><td style="padding: 4px 0; color: #64748b;">아키텍처:</td><td style="color: #e2e8f0;">x64 단일 EXE (--commander 통합)</td></tr>

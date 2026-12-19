@@ -21,7 +21,7 @@ namespace WinPurifyPro.Services
             get
             {
                 var ver = typeof(AppEnvironment).Assembly.GetName().Version;
-                return ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "4.77.4";
+                return ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "4.77.6";
             }
         }
 
@@ -36,6 +36,37 @@ namespace WinPurifyPro.Services
         private static bool? _isInstalledCache;
         private static bool? _isServiceModeCache;
         private static bool? _isCommanderModeCache;
+        private static bool? _isWorkerModeCache;
+
+        /// <summary>
+        /// 분리된 보조 워커 프로세스 구동 모드 (--worker-exec 인수 수신) 여부
+        /// </summary>
+        public static bool IsWorkerMode
+        {
+            get
+            {
+                if (!_isWorkerModeCache.HasValue)
+                {
+                    bool found = false;
+                    try
+                    {
+                        foreach (var arg in Environment.GetCommandLineArgs())
+                        {
+                            if (string.Equals(arg, "--worker-exec", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(arg, "-worker-exec", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(arg, "/worker-exec", StringComparison.OrdinalIgnoreCase))
+                            {
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+                    catch { }
+                    _isWorkerModeCache = found;
+                }
+                return _isWorkerModeCache.Value;
+            }
+        }
 
         /// <summary>
         /// 중앙 관제 콘솔 전용 구동 모드 (--commander, -commander, /commander, --fleet 인수 수신) 여부

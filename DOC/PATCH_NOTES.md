@@ -2,6 +2,62 @@
 
 ---
 
+## 📌 [v4.77.6] - 2026-12-18 (🛠️ 실환경 Windows 오동작·허위 성공·호환성 결함 10종 일괄 수정)
+
+### 🔧 1. 원격 관제 콘솔 허위 성공/모의 동작 제거 (`Services/RemoteAgentService.cs`)
+- **`ApplyPreset` 실제 모듈 실행 전환**: `QuickMaintenance`만 호출하고 고정 개수(`18/24/36`)를 반환하던 모의 동작을 제거하고, `TaskDataSeeder.GetAllTasks()` 및 `MultiEngineDispatcher.ExecuteTaskAsync`로 프리셋별 실제 모듈(`Special` 카테고리 제외)을 순차 실행해 성공/실패 개수·`StepLogs`·`SafetyBlocks`·진단 결과를 정확히 반환하도록 수정했습니다.
+- **미지원 원격 명령 실패 명시**: 알 수 없는 `CommandType` 수신 시 `Success = true`로 응답하던 폴백을 `Success = false`, `FailureDiagnosis = "UNSUPPORTED_COMMAND"` 및 오류 메시지로 교정했습니다.
+
+### 🛡️ 2. 시스템 복원 지점 & C++ 네이티브 경로 안전성 수정 (`Services/LiveSafepointService.cs`, `main.cpp`)
+- **제거된 `srservice` 서비스 참조 삭제**: Windows Vista 이후 폐지된 `srservice` 호출을 `LiveSafepointService.cs`와 `main.cpp`에서 제거하고 `vss`/`swprv` 서비스만 제어하도록 수정했습니다.
+- **복원 지점 허위 성공 차단**: `LiveSafepointService.cs`에서 생성 전후 `SequenceNumber`를 비교해 `$created -or ($afterSeq -gt $beforeSeq)` 조건으로 검증하도록 교정했으며, `main.cpp`의 `CreateNativeRestorePoint` PowerShell 폴백에서 `-ErrorAction SilentlyContinue`를 `-ErrorAction Stop` 및 명시적 `exit 0`/`exit 1`로 변경했습니다.
+- **`SHGetFolderPathW` 빈 경로 가드**: `main.cpp` `PurifyApplicationSessionTokens`의 `case 1~5, 8~15`에서 시스템/제한 토큰 환경의 빈 경로로 인해 루트 상대 경로 삭제 명령이 조립되지 않도록 방어 로직을 추가했습니다.
+
+### ⚙️ 3. Windows 서비스·워커·스케줄러·전원·방화벽 실환경 버그 수정
+- **`Services/WindowsServiceHost.cs`**: `InstallService`/`UninstallService`가 `sc.exe` 종료 코드와 타임아웃을 검증하지 않고 무조건 `true`를 반환하던 결함을 수정해 `create`/`description`/`start`(`1056` 허용)/`stop`/`delete`(`1060` 허용) 결과를 정확히 점검·로깅하도록 개선했습니다.
+- **`Services/IsolatedWorkerService.cs`**: 프레임워크 종속 실행(`dotnet WinPurifyPro.dll`) 환경에서 `dotnet.exe`에 `--worker-exec`만 넘겨 실패하던 문제를 수정해 `Assembly.GetEntryAssembly()?.Location` DLL 경로를 선행 전달(미존재 시 안전 폴백)하도록 했습니다.
+- **`Services/AutoSchedulerService.cs`**: `schtasks.exe /TR` 내부에 중첩 따옴표가 들어가 커스텀 모듈 등록이 실패하던 `--modules "{safeModules}"` 구문을 `--modules {safeModules}`로 수정했습니다.
+- **`Services/SystemPowerService.cs`**: 비대화형 서비스(Session 0)에서 Tier 4 `Verb = "runas"` 호출로 보이지 않는 UAC 프롬프트가 발생하던 문제를 `!Environment.UserInteractive || AppEnvironment.IsServiceMode` 가드로 차단했습니다.
+- **`Services/FirewallService.cs`**: 비관리자 권한 실행 시 매번 실패하는 `netsh advfirewall` 스팸 호출을 `!MultiEngineDispatcher.IsProcessElevated()` 조기 반환으로 제거했습니다.
+
+### 🧩 4. 모듈 매니페스트 호환성 개선 (`modules.manifest.json`, `Services/RobocopyScannerService.cs`)
+- **`pri-clipboard`**: 안정적이지 않던 `echo off | clip`을 `cmd /c "clip < nul"`로 수정했습니다.
+- **`pri-cred-vault`**: 영문 `Target:`만 매칭하던 구문을 한국어/영문 `(Target|대상):\s*` 매칭, 접두어(`LegacyGeneric:target=` 등) 제거 및 `"$t"` 따옴표 보호 구문으로 교정했습니다.
+- **하드코딩 `C:\` 경로 동적 환경 변수 치환**: 10개 모듈의 `C:\ProgramData`, `C:\Windows`, `C:\Windows.old`를 `%ProgramData%`/`$env:ProgramData`, `%SystemRoot%`/`$env:SystemRoot`, `%SystemDrive%`/`$env:SystemDrive`로 통일하고 `RobocopyScannerService.ResolveEnvironmentPath`에 `$env:SystemRoot`, `$env:WinDir`, `$env:SystemDrive` 치환을 추가했습니다.
+
+---
+
+## 📌 [v4.77.5] - 2026-12-18 (🛡️ 분리 보조 워커(`--worker-exec`) & 프로세스 그룹/Job Breakaway 격리 아키텍처 전환 · 단계별 로그/오류 진단 고도화 · 전 문서군 버전 동기화)
+
+### 🛡️ 1. 분리된 보조 워커 프로세스(`--worker-exec`) 및 Windows Job/Process-Group 격리 도입
+- **`Services/IsolatedWorkerService.cs` 신규 구축 · `AppEnvironment.IsWorkerMode` · `App.xaml.cs` 헤드리스 워커 진입점 연동**:
+  - 최적화 및 정화 태스크 실행을 메인 GUI/Central Commander 프로세스에서 분리하여 `WinPurifyPro.exe --worker-exec --job=... --result=... --parent-pid=...` 독립 보조 워커 프로세스에서 격리 실행하도록 전환했습니다.
+  - Win32 `CreateProcessW` 호출 시 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT | CREATE_BREAKAWAY_FROM_JOB` 플래그를 우선 적용하고, 정책상 breakaway가 제한된 환경에서는 `CREATE_NEW_PROCESS_GROUP` 격리로 자동 폴백합니다.
+  - 워커 IPC 파일은 `%TEMP%` 정화 대상과 완전히 분리된 `%LocalAppData%\WinPurifyPro\WorkerJobs` 경로에 저장하며, 10분 경과 잔여 파일을 자동 정리합니다.
+  - 보조 워커가 외부 요인·보안 프로그램·타임아웃으로 종료되더라도 메인 앱 프로세스는 영향을 받지 않고 `DETACHED_WORKER_TERMINATED` 진단 및 `[Isolation Shield]` 안전 차단 기록과 함께 다음 작업을 계속 진행합니다.
+
+### 🔒 2. 명령 사전 안전 차단 · 보호 PID 상속 · C++ 네이티브 격리 런처 강화
+- **`Services/MultiEngineDispatcher.cs` & `Services/ProcessSafetyHelper.cs`**:
+  - `FastCli`/`PowerShellSandbox` 실행 전 `AnalyzeCommandSafety` 사전 점검으로 `taskkill /T`, `WinPurify` 자체 종료, 보호 PID 필터(`WINPURIFY_PROTECTED_PIDS`/`$PID`)가 누락된 `Stop-Process`, `.net` 캐시 보호가 누락된 `Temp` 일괄 삭제, 비보호 `logoff`/`shutdown` 명령을 실행 전 차단(`SELF_KILL_BLOCKED`)합니다.
+  - `MultiEngineDispatcher.RunCliCommandAsync` 내 남아 있던 `process.Kill(true)`를 `process.Kill(entireProcessTree: false)`로 최종 교체했습니다.
+  - `ProcessSafetyHelper.GetProtectedProcessIdsSnapshot(int?)` 오버로드를 추가해 부모 PID 및 `WINPURIFY_PROTECTED_PIDS` 환경변수를 워커가 자동 상속하도록 했으며, `SafeTerminateProcessesByNames`에 `onSafetyBlock` 콜백을 추가해 차단 내역을 실시간 보고합니다.
+- **C++ 네이티브 코어 (`main.cpp`, `Services/NativeEngineService.cs`)**:
+  - `ExecuteProcessSilent`를 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | CREATE_UNICODE_ENVIRONMENT | CREATE_BREAKAWAY_FROM_JOB`(폴백 `CREATE_NEW_PROCESS_GROUP`) 격리 실행으로 업그레이드했습니다.
+  - Job Object 소속 여부 및 프로세스 그룹 격리 런처 준비 상태를 비트마스크로 반환하는 `GetProcessIsolationCapabilitiesNative()` 내보내기 함수 및 C# 래퍼(`NativeEngineService.GetProcessIsolationCapabilities()`)를 추가했습니다.
+
+### 📋 3. WPF 메인 앱 & Central Commander 단계별 실행 로그 · 안전 차단 · 오류 진단 표시
+- **`Models/OptimizationTask.cs`, `ViewModels/MainViewModel.Optimization.cs`**:
+  - `ExecutionMode.DetachedWorker` 및 `WorkerStepLog` 모델을 추가하고, 최적화 완료/차단/실패 시 격리 모드(`IsolationMode`), 워커 PID, 각 단계별 로그(`StepLogs`), 안전 차단(`SafetyBlocks`), 정형 오류 코드(`SELF_KILL_BLOCKED`, `ACCESS_DENIED`, `FILE_LOCKED`, `TIMEOUT`, `PATH_ABSENT`, `RUNTIME_EXCEPTION`)를 상세 출력·리포트합니다.
+- **`Models/RemoteCommanderModels.cs`, `Services/RemoteAgentService.cs`, `ViewModels/CommanderViewModel.cs`**:
+  - `CommandResponseDto` 및 `RemoteNodeItem`에 `IsolationMode`, `WorkerPid`, `FailureDiagnosis`, `StepLogs`, `SafetyBlocks` 속성을 추가했습니다.
+  - 원격 `QuickMaintenance`, `AccountPurge`, `ZeroTraceReset`, `FreshHandover`, `BrowserFactoryReset` 응답에 단계별 로그와 안전 차단 이벤트를 기록하고, `CommanderViewModel.LogNodeExecutionResult` 헬퍼로 전 일괄/단일 명령 결과에 상세 출력합니다.
+  - 브라우저 공장 초기화 리포트 설명의 잔여 `"프로세스 트리 강제 종료(/T)"` 문구를 `"분리된 프로세스 그룹 안전 종료"`로 교정했습니다.
+
+### 📚 4. `docs/` 전 기술 문서 및 버전 완전 동기화
+- `docs/` 전체 문서 및 `README.md`, `DOC/PATCH_NOTES.md`의 현행 버전 표기를 `v4.77.5`로 일괄 현행화하고(`SECURITY_AUDIT_REPORT.md`의 구버전 본문 불일치 포함), `node sync-version.js`로 전 프로젝트 파일의 버전을 동기화했습니다.
+
+---
+
 ## 📌 [v4.77.4] - 2026-12-13 (🔍 종합 자아성찰 및 심층 감사 · 전 서비스 프로세스 자가 보호 및 문서 정합성 최종 고도화)
 
 ### 🔍 1. 심층 자아성찰 및 아키텍처 감사 (Self-Reflection & Deep Audit)

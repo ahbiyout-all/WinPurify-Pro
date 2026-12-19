@@ -2,7 +2,7 @@
 # (Curated 51-Module Precision Diagnostics & Audit Report)
 
 > **진단 일자**: 2026-12-12  
-> **진단 버전**: `v4.77.1`  
+> **진단 버전**: `v4.77.6`  
 > **진단 대상**: WinPurify Pro 코어 엔진, `modules.manifest.json` (`schemaVersion: 3.0`), `CustomModuleService.cs`, `FreshHandoverService.cs`, `ProcessSafetyHelper.cs`, `AccountCredentialPurgeService.cs`, `ResultsReporterService.cs`, `src/modulesData.ts`, `PurifyEngineCore.dll`, `index.tsx`, `MainWindow.xaml`  
 > **총 진단 모듈**: **51개 정선 모듈 (기존 144개 중 위약·중복 94종 제거 후 Brave 공장초기화 포함 51개 정선 카탈로그) + 사용자 동적 JSON 모듈 + Clean Handover 다중 프로필 엔진 + 통합 결과 리포터**  
 > **개발 및 보안 총괄**: WinPurify Pro (총괄 아키텍트: AhBiYout)  
@@ -11,7 +11,7 @@
 
 ## 📌 1. 진단 개요 및 아키텍처 총평 (Executive Summary)
 
-WinPurify Pro(`v4.77.1`)는 소규모 작업실·PC 수리점·다수 PC 인수인계 실무 환경을 대상으로 객관적 실효성 점검을 거쳐, 기존 144개 모듈 중 효과가 없거나 Windows OS 안정성을 해치는 **위약(Placebo) 트윅 94종(RAM 압축·Standby List 강제 비우기·커널 게이밍 부스트·레지스트리 조각모음 등)을 폐기**하고 Brave 브라우저 공장초기화(`spc-brave-factory-reset`), 특수 기능 보안 하드닝·고위험 모듈(`Risky`/`Deep`/`Special`) 확인 모달 및 조상·자기 프로세스 보호 가드까지 반영한 **총 8대 카테고리, 51개 정선 모듈** 체제를 갖추었습니다.
+WinPurify Pro(`v4.77.6`)는 소규모 작업실·PC 수리점·다수 PC 인수인계 실무 환경을 대상으로 객관적 실효성 점검을 거쳐, 기존 144개 모듈 중 효과가 없거나 Windows OS 안정성을 해치는 **위약(Placebo) 트윅 94종(RAM 압축·Standby List 강제 비우기·커널 게이밍 부스트·레지스트리 조각모음 등)을 폐기**하고 Brave 브라우저 공장초기화(`spc-brave-factory-reset`), 특수 기능 보안 하드닝·고위험 모듈(`Risky`/`Deep`/`Special`) 확인 모달 및 조상·자기 프로세스 보호 가드까지 반영한 **총 8대 카테고리, 51개 정선 모듈** 체제를 갖추었습니다.
 
 본 정밀 진단은 각 모듈의 **고유 식별자(ID) 정합성, 카테고리 분류 타당성, 위험도(Safe / Deep / Risky) 지정의 안전성, 4계층(Native C++ / Fast CLI / PowerShell Sandbox / Fallback) 실행 파이프라인의 안전장치, C# WPF 백엔드와 웹 대시보드 간의 100% 동기화 상태**를 종합 검증하였습니다.
 

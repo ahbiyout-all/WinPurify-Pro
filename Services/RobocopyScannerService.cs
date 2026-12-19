@@ -17,6 +17,9 @@ namespace WinPurifyPro.Services
             path = path.Replace("$env:APPDATA", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), StringComparison.OrdinalIgnoreCase);
             path = path.Replace("$env:TEMP", Path.GetTempPath().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
             path = path.Replace("$env:ProgramData", Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), StringComparison.OrdinalIgnoreCase);
+            path = path.Replace("$env:SystemRoot", Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase);
+            path = path.Replace("$env:WinDir", Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase);
+            path = path.Replace("$env:SystemDrive", (Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\").TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
             path = path.Replace("%LocalAppData%", Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), StringComparison.OrdinalIgnoreCase);
             path = path.Replace("%AppData%", Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), StringComparison.OrdinalIgnoreCase);
             path = path.Replace("%TEMP%", Path.GetTempPath().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
