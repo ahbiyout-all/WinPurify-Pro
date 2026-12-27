@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { 
   ShieldCheck, 
@@ -25,6 +25,10 @@ import {
   Bell,
   History,
   Download,
+  Upload,
+  Tag,
+  Clock,
+  Pencil,
   Power,
   FileText,
   Copy,
@@ -58,7 +62,23 @@ import { CommanderSecurityStrip } from './src/components/CommanderSecurityStrip'
 import { HandoverWorkspace } from './src/components/HandoverWorkspace';
 import { HandoverFleetModal } from './src/components/HandoverFleetModal';
 import { HandoverAccountWizardModal } from './src/components/HandoverAccountWizardModal';
+import {
+  FleetNodeRecord,
+  FleetStatusFilter,
+  exportFleetNodesToCsv,
+  exportFleetNodesToJson,
+  filterFleetNodes,
+  getDistinctFleetGroups,
+  isValidIpOrHost,
+  loadFleetNodesFromStorage,
+  mergeImportedFleetNodes,
+  normalizeMacAddress,
+  parseHostPort,
+  parseImportedFleetNodes,
+  saveFleetNodesToStorage
+} from './src/fleetInventory';
 import { ResultsReporterModal } from './src/components/ResultsReporterModal';
+import { PreflightStatusBar, SafepointMeta, OptimizationPresetId } from './src/components/PreflightStatusBar';
 import {
   ExecutionReportRecord,
   computeReportDigestSha256,
@@ -618,6 +638,7 @@ const App: React.FC = () => {
   const [search, setSearch] = useState<string>('');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [hasSafepoint, setHasSafepoint] = useState<boolean>(false);
+  const [safepointMeta, setSafepointMeta] = useState<SafepointMeta | null>(null);
   const [isScheduled, setIsScheduled] = useState<boolean>(false);
   const [showScheduleModal, setShowScheduleModal] = useState<boolean>(false);
   const [showCommanderModal, setShowCommanderModal] = useState<boolean>(false);
@@ -1239,9 +1260,11 @@ const App: React.FC = () => {
   const handleRenewBaselineAndRetune = () => {
     setBaselineSpec(currentSpec);
     setHasSafepoint(true);
+    const spId = Date.now().toString(16).slice(-6).toUpperCase();
+    setSafepointMeta({ id: spId, timestamp: new Date().toLocaleTimeString(), regFileCount: 4, note: '하드웨어 스펙 갱신 전 스냅샷' });
     playAlertSound('complete');
 
-    const msg1 = `[Live Safepoint] 하드웨어 스펙 갱신 전 레지스트리 안전 스냅샷 자동 생성 완료 (#${Date.now().toString().slice(-4)})`;
+    const msg1 = `[Live Safepoint] 하드웨어 스펙 갱신 전 레지스트리 안전 스냅샷 자동 생성 완료 (#${spId})`;
     const msg2 = `[HW-BASELINE-RENEW] 신규 하드웨어 기준치(Baseline) 승인 완료: RAM ${currentSpec.ramTotalGb}GB, 스토리지 ${currentSpec.storageType} (${currentSpec.storageCapacityGb}GB)`;
     const msg3 = `[HW-RE-TUNE] ${modules.length}개 정선 모듈 재조율 완결 (VSS 한도 10% 재할당, I/O 스레드 풀 확장)`;
 
@@ -1779,27 +1802,370 @@ const App: React.FC = () => {
     port?: number;
     tlsPort?: number;
     group: string;
+    mac?: string;
     online: boolean;
     cpu: number;
     ramPercent: number;
     ramText: string;
     score: number;
     selected: boolean;
+    lastRun?: string;
+    tlsEnabled?: boolean;
+    tlsThumbprint?: string;
+    safetyBlockCount?: number;
+    lastStatus?: 'idle' | 'ok' | 'fail';
+    lastDiagnosis?: string;
   }
+
+  const toFleetRecord = (n: RemoteNode): FleetNodeRecord => ({
+    id: n.id,
+    name: n.name,
+    ip: n.ip,
+    port: n.tlsPort || n.port || 9874,
+    group: n.group,
+    mac: n.mac,
+    online: n.online,
+    cpu: n.cpu,
+    ram: n.ramText,
+    score: n.score,
+    selected: n.selected,
+    lastRun: n.lastRun || (n.online ? '온라인' : '오프라인'),
+    tlsEnabled: n.tlsEnabled !== false,
+    tlsThumbprint: n.tlsThumbprint || '',
+    safetyBlockCount: n.safetyBlockCount || 0,
+    lastStatus: n.lastStatus || 'idle',
+    lastDiagnosis: n.lastDiagnosis
+  });
+
+  const fromFleetRecord = (r: FleetNodeRecord): RemoteNode => {
+    const ramMatch = r.ram.match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+    const ramPercent = ramMatch && Number(ramMatch[2]) > 0
+      ? Math.min(100, Math.round((Number(ramMatch[1]) / Number(ramMatch[2])) * 100))
+      : 0;
+    return {
+      id: r.id,
+      name: r.name,
+      ip: r.ip,
+      port: r.port || 9874,
+      tlsPort: r.port || 9874,
+      group: r.group,
+      mac: r.mac,
+      online: r.online,
+      cpu: r.cpu,
+      ramPercent,
+      ramText: r.ram,
+      score: r.score,
+      selected: r.selected,
+      lastRun: r.lastRun,
+      tlsEnabled: r.tlsEnabled !== false,
+      tlsThumbprint: r.tlsThumbprint || '',
+      safetyBlockCount: r.safetyBlockCount || 0,
+      lastStatus: r.lastStatus || 'idle',
+      lastDiagnosis: r.lastDiagnosis
+    };
+  };
 
   const [clusterKey, setClusterKey] = useState<string>(() => getOrCreateClusterKey());
   const [isScanningNodes, setIsScanningNodes] = useState<boolean>(false);
-  const [remoteNodes, setRemoteNodes] = useState<RemoteNode[]>([
-    { id: '1', name: 'ADMIN-PC (로컬 호스트)', ip: '127.0.0.1', group: '본사 관리실', online: true, cpu: 14, ramPercent: 32, ramText: '10.2 / 32 GB', score: 98, selected: false },
-    { id: '2', name: 'FINANCE-PC-01', ip: '192.168.1.102', group: '재무회계팀', online: true, cpu: 28, ramPercent: 54, ramText: '8.6 / 16 GB', score: 84, selected: false },
-    { id: '3', name: 'DEV-WORKSTATION-04', ip: '192.168.1.145', group: '연구개발실', online: true, cpu: 45, ramPercent: 68, ramText: '43.5 / 64 GB', score: 91, selected: false },
-    { id: '4', name: 'CS-TERMINAL-09', ip: '192.168.1.201', group: '고객지원센터', online: true, cpu: 12, ramPercent: 38, ramText: '6.1 / 16 GB', score: 76, selected: false },
-    { id: '5', name: 'MEETING-ROOM-HUB', ip: '192.168.1.88', group: '대회의실', online: true, cpu: 6, ramPercent: 22, ramText: '3.5 / 16 GB', score: 100, selected: false }
-  ]);
+  const [remoteNodes, setRemoteNodes] = useState<RemoteNode[]>(() => loadFleetNodesFromStorage().map(fromFleetRecord));
+  const [nodeSearchText, setNodeSearchText] = useState<string>('');
+  const [nodeGroupFilter, setNodeGroupFilter] = useState<string>('all');
+  const [nodeStatusFilter, setNodeStatusFilter] = useState<FleetStatusFilter>('all');
+  const [newNodeIp, setNewNodeIp] = useState<string>('');
+  const [newNodeGroup, setNewNodeGroup] = useState<string>('');
+  const [newNodeMac, setNewNodeMac] = useState<string>('');
+  const [bulkGroupInput, setBulkGroupInput] = useState<string>('');
+  const importNodesInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Auto-refresh telemetry state (web preview simulation)
+  const [autoRefreshEnabled, setAutoRefreshEnabled] = useState<boolean>(false);
+  const [autoRefreshSeconds, setAutoRefreshSeconds] = useState<number>(30);
+
+  // Inline node metadata edit modal state
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+  const [editNodeName, setEditNodeName] = useState<string>('');
+  const [editNodeIp, setEditNodeIp] = useState<string>('');
+  const [editNodePort, setEditNodePort] = useState<string>('9874');
+  const [editNodeGroup, setEditNodeGroup] = useState<string>('');
+  const [editNodeMac, setEditNodeMac] = useState<string>('');
+  const [editNodeError, setEditNodeError] = useState<string>('');
+
+  // Wake-on-LAN wait-until-online polling state
+  const [wolPollPendingIds, setWolPollPendingIds] = useState<string[]>([]);
+  const [wolPollElapsedSec, setWolPollElapsedSec] = useState<number>(0);
+  const wolPollTimerRef = useRef<number | null>(null);
+  const remoteNodesRef = useRef<RemoteNode[]>(remoteNodes);
+  const commanderBusyRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    remoteNodesRef.current = remoteNodes;
+  }, [remoteNodes]);
+
+  useEffect(() => {
+    commanderBusyRef.current = isScanningNodes || wolPollPendingIds.length > 0;
+  }, [isScanningNodes, wolPollPendingIds.length]);
+
+  const stopWolPolling = (logCancelled = false) => {
+    if (wolPollTimerRef.current !== null) {
+      window.clearInterval(wolPollTimerRef.current);
+      wolPollTimerRef.current = null;
+    }
+    if (logCancelled) {
+      setCommanderLogs(prev => [`[WOL 대기 중단] 사용자가 온라인 복귀 감시를 중지했습니다.`, ...prev]);
+    }
+    setWolPollPendingIds([]);
+    setWolPollElapsedSec(0);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (wolPollTimerRef.current !== null) {
+        window.clearInterval(wolPollTimerRef.current);
+        wolPollTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!autoRefreshEnabled || !showCommanderModal) return;
+    const timer = window.setInterval(() => {
+      if (commanderBusyRef.current) return;
+      setRemoteNodes(prev => prev.map(n => n.online ? {
+        ...n,
+        cpu: Math.max(4, Math.min(92, Math.round(n.cpu + (Math.random() * 10 - 5)))),
+        ramPercent: Math.max(15, Math.min(90, Math.round(n.ramPercent + (Math.random() * 6 - 3))))
+      } : n));
+      setCommanderLogs(prev => [`[자동 갱신] ${new Date().toLocaleTimeString('ko-KR')} 텔레메트리 주기 갱신 (${autoRefreshSeconds}초 주기)`, ...prev.slice(0, 79)]);
+    }, autoRefreshSeconds * 1000);
+    return () => window.clearInterval(timer);
+  }, [autoRefreshEnabled, autoRefreshSeconds, showCommanderModal]);
+
+  const startWolPolling = (targetIds: string[]) => {
+    stopWolPolling(false);
+    if (targetIds.length === 0) return;
+    let remaining = [...targetIds];
+    let elapsed = 0;
+    const maxSec = 60;
+    setWolPollPendingIds(remaining);
+    setWolPollElapsedSec(0);
+    setCommanderLogs(prev => [`[WOL 대기] 오프라인 노드 ${remaining.length}대 온라인 복귀 감시 시작 (최대 ${maxSec}초, 3초 주기 — 웹 미리보기)`, ...prev]);
+
+    wolPollTimerRef.current = window.setInterval(() => {
+      elapsed += 3;
+      setWolPollElapsedSec(Math.min(maxSec, elapsed));
+
+      // 폴링 도중 삭제되거나 이미 온라인 전환된 노드 제외
+      const liveMap = new Map(remoteNodesRef.current.map(n => [n.id, n]));
+      remaining = remaining.filter(id => {
+        const node = liveMap.get(id);
+        return Boolean(node && !node.online);
+      });
+
+      if (remaining.length > 0 && elapsed >= 6) {
+        const wakeId = remaining.shift()!;
+        const target = liveMap.get(wakeId);
+        setRemoteNodes(prev => prev.map(n => n.id === wakeId ? {
+          ...n,
+          online: true,
+          cpu: Math.floor(8 + Math.random() * 16),
+          ramPercent: Math.floor(20 + Math.random() * 25),
+          ramText: '6.4 / 32 GB',
+          lastRun: 'WOL 부팅 완료',
+          lastStatus: 'ok'
+        } : n));
+        const label = target ? `${target.name} (${target.ip}:${target.tlsPort || target.port || 9874})` : wakeId;
+        setCommanderLogs(prev => [`[WOL 복귀] ${label} 온라인 응답 확인! (${elapsed}초 소요)`, ...prev]);
+      }
+      setWolPollPendingIds([...remaining]);
+
+      if (remaining.length === 0 || elapsed >= maxSec) {
+        if (wolPollTimerRef.current !== null) {
+          window.clearInterval(wolPollTimerRef.current);
+          wolPollTimerRef.current = null;
+        }
+        setCommanderLogs(prev => [
+          remaining.length === 0
+            ? `[WOL 대기 완료] 대상 ${targetIds.length}대 온라인 복귀 확인 완료 (${elapsed}초)`
+            : `[WOL 대기 종료] ${maxSec}초 초과 — 미응답 ${remaining.length}대`,
+          ...prev
+        ]);
+        setWolPollPendingIds([]);
+        setWolPollElapsedSec(0);
+      }
+    }, 3000);
+  };
+
+  const openNodeEditModal = (node: RemoteNode) => {
+    setEditingNodeId(node.id);
+    setEditNodeName(node.name);
+    setEditNodeIp(node.ip);
+    setEditNodePort(String(node.tlsPort || node.port || 9874));
+    setEditNodeGroup(node.group);
+    setEditNodeMac(node.mac || '');
+    setEditNodeError('');
+  };
+
+  const handleSaveNodeEdit = () => {
+    if (!editingNodeId) return;
+    const name = editNodeName.trim();
+    const ip = editNodeIp.trim();
+    const group = editNodeGroup.trim() || 'Default';
+    const portNum = Number(editNodePort.trim());
+    const rawMac = editNodeMac.trim();
+
+    if (!name) {
+      setEditNodeError('노드 표시 이름을 입력하세요.');
+      return;
+    }
+    if (!isValidIpOrHost(ip)) {
+      setEditNodeError('유효한 IPv4/IPv6 주소 또는 호스트명을 입력하세요.');
+      return;
+    }
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+      setEditNodeError('TLS 포트는 1~65535 사이의 정수여야 합니다.');
+      return;
+    }
+    let mac = '';
+    if (rawMac) {
+      mac = normalizeMacAddress(rawMac);
+      if (!mac) {
+        setEditNodeError('MAC 주소 형식이 올바르지 않습니다. (예: AA:BB:CC:DD:EE:FF)');
+        return;
+      }
+    }
+    const duplicate = remoteNodes.some(
+      n => n.id !== editingNodeId && n.ip.toLowerCase() === ip.toLowerCase() && (n.tlsPort || n.port || 9874) === portNum
+    );
+    if (duplicate) {
+      setEditNodeError(`동일한 엔드포인트(${ip}:${portNum})가 이미 등록되어 있습니다.`);
+      return;
+    }
+
+    setRemoteNodes(prev => prev.map(n => {
+      if (n.id !== editingNodeId) return n;
+      const endpointChanged = n.ip.toLowerCase() !== ip.toLowerCase() || (n.tlsPort || n.port || 9874) !== portNum;
+      return {
+        ...n,
+        name: name.slice(0, 80),
+        ip,
+        port: portNum,
+        tlsPort: portNum,
+        group: group.slice(0, 40),
+        mac,
+        ...(endpointChanged ? { online: false, tlsThumbprint: '', lastRun: '엔드포인트 변경됨 (갱신 대기)' } : {})
+      };
+    }));
+    setCommanderLogs(prev => [`[노드 편집] ${name} (${ip}:${portNum}, 그룹=${group}${mac ? `, MAC=${mac}` : ''}) 저장 완료`, ...prev]);
+    setEditingNodeId(null);
+    setEditNodeError('');
+  };
+
+  useEffect(() => {
+    saveFleetNodesToStorage(remoteNodes.map(toFleetRecord));
+  }, [remoteNodes]);
+
+  const fleetGroupOptions = useMemo(
+    () => getDistinctFleetGroups(remoteNodes.map(toFleetRecord)),
+    [remoteNodes]
+  );
+
+  const filteredRemoteNodes = useMemo(() => {
+    const matchedIds = new Set(
+      filterFleetNodes(remoteNodes.map(toFleetRecord), nodeSearchText, nodeGroupFilter, nodeStatusFilter).map(n => n.id)
+    );
+    return remoteNodes.filter(n => matchedIds.has(n.id));
+  }, [remoteNodes, nodeSearchText, nodeGroupFilter, nodeStatusFilter]);
+
+  const downloadFleetInventoryFile = (content: string, filename: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleAddFleetNode = () => {
+    const raw = newNodeIp.trim();
+    if (!raw) return;
+    const parsed = parseHostPort(raw, 9874);
+    if (!parsed.ok) {
+      setCommanderLogs(prev => [`[Node 추가 오류] ${parsed.error || '유효하지 않은 주소 형식'}`, ...prev]);
+      return;
+    }
+    const { host, port } = parsed;
+    const rawMac = newNodeMac.trim();
+    let mac = '';
+    if (rawMac) {
+      mac = normalizeMacAddress(rawMac);
+      if (!mac) {
+        setCommanderLogs(prev => [`[Node 추가 오류] 유효하지 않은 MAC 주소 형식: ${rawMac} (예: AA:BB:CC:DD:EE:FF)`, ...prev]);
+        return;
+      }
+    }
+    const group = newNodeGroup.trim() || '수동 등록 PC';
+    setRemoteNodes(prev => {
+      const existing = prev.find(n => n.ip.toLowerCase() === host.toLowerCase() && (n.tlsPort || n.port || 9874) === port);
+      if (existing) {
+        return prev.map(n => n.id === existing.id ? { ...n, group, mac: mac || n.mac } : n);
+      }
+      return [
+        ...prev,
+        {
+          id: `node-${Date.now().toString(36)}`,
+          name: `PC-${host.toUpperCase()}`,
+          ip: host,
+          port,
+          tlsPort: port,
+          group,
+          mac,
+          online: false,
+          cpu: 0,
+          ramPercent: 0,
+          ramText: '조회 대기',
+          score: 100,
+          selected: false,
+          lastRun: '수동 추가됨 (WOL/갱신 대기)',
+          tlsEnabled: true,
+          safetyBlockCount: 0,
+          lastStatus: 'idle'
+        }
+      ];
+    });
+    setCommanderLogs(prev => [`[Node 인벤토리] ${host}:${port} 등록/갱신 완료 (그룹=${group}${mac ? `, MAC=${mac}` : ''})`, ...prev]);
+    setNewNodeIp('');
+    setNewNodeMac('');
+  };
+
+  const handleImportFleetFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseImportedFleetNodes(file.name, text);
+      if (parsed.error) {
+        setCommanderLogs(prev => [`[인벤토리 가져오기 오류] ${parsed.error}`, ...prev]);
+        return;
+      }
+      const { nextNodes, added, updated } = mergeImportedFleetNodes(remoteNodes.map(toFleetRecord), parsed.items);
+      setRemoteNodes(nextNodes.map(fromFleetRecord));
+      setCommanderLogs(prev => [
+        `[인벤토리 가져오기] ${file.name} -> 신규 ${added}대, 갱신 ${updated}대, 건너뜀 ${parsed.skipped}건 (민감 키 미포함)`,
+        ...prev
+      ]);
+    } catch {
+      setCommanderLogs(prev => [`[인벤토리 가져오기 오류] 파일을 읽을 수 없습니다.`, ...prev]);
+    }
+  };
+
   const [commanderLogs, setCommanderLogs] = useState<string[]>([
     `[Commander v${APP_VERSION}] Opt-In TLS:9874 (ECDSA P-256 TOFU 피닝) & HMAC-SHA256 관제 채널 초기화 완료 (UDP:9871 + /24 LAN 스캔)`,
     `[Fleet Special] Option A 3대 서브 카테고리 (계정/브라우저/프로필) 원격 특수 기능 허브 준비 완료`,
-    `[Fleet] 5개 클러스터 노드 텔레메트리 및 ${INITIAL_MODULES.length}개 정선 JSON 매니페스트 모듈 무결성 점검 세션 준비 완료`
+    `[Fleet] 로컬 인벤토리 영속 저장소 및 ${INITIAL_MODULES.length}개 정선 JSON 매니페스트 모듈 무결성 점검 세션 준비 완료`
   ]);
   const [commanderActiveTab, setCommanderActiveTab] = useState<'nodes' | 'audit'>('nodes');
 
@@ -2516,10 +2882,10 @@ const App: React.FC = () => {
       }
       return {
         ...m,
-        selected: risk === 'Deep' ? true : m.risk === 'Safe'
+        selected: risk === 'Deep' ? (m.risk === 'Safe' || m.risk === 'Deep') : m.risk === 'Safe'
       };
     }));
-    addLog(`[프리셋] ${risk === 'Deep' ? '딥 클린 (Deep Clean)' : '권장 기본 (Safe Default)'} 프리셋 적용.`);
+    addLog(`[프리셋] ${risk === 'Deep' ? '딥 클린 (Safe/Deep, Risky·특수 제외)' : '권장 기본 (Safe Default)'} 프리셋 적용.`);
   };
 
   const handlePerformanceProfile = () => {
@@ -2573,6 +2939,8 @@ const App: React.FC = () => {
       // 4. Critical user activity & dump storages
       if (m.category === 'Storage') {
         const isZeroTraceStorage = m.id.includes('recycle-bin') ||
+                                   m.id.includes('wer-crash') ||
+                                   m.id.includes('crash-dumps') ||
                                    m.id.includes('crash-memory') ||
                                    m.id.includes('wer-reports') ||
                                    m.id.includes('temp') ||
@@ -2618,6 +2986,11 @@ const App: React.FC = () => {
 
     setTimeout(() => {
       setHasSafepoint(true);
+      setSafepointMeta({
+        id: Date.now().toString(16).slice(-6).toUpperCase(),
+        timestamp: new Date().toLocaleTimeString(),
+        regFileCount: Math.max(2, capturedMods.filter(m => m.category === 'Registry' || m.category === 'Privacy' || m.category === 'System').length + 2)
+      });
       const adminMods = capturedMods.filter(m => m.requiresAdmin).length;
       const maxTimeout = capturedMods.reduce((acc, m) => Math.max(acc, m.timeoutSeconds || 15), 15);
       addLog(`[엔진 파이프라인] Pre-flight UAC 검사 완료 (고권한 모듈 ${adminMods}개, 최대 동적 타임아웃 ${maxTimeout}s 적용)`);
@@ -2690,7 +3063,8 @@ const App: React.FC = () => {
   const handleRollback = () => {
     if (!hasSafepoint || isProcessing) return;
     setIsProcessing(true);
-    addLog(`[1-Click Rollback] 직전 세이프포인트 복원(reg.exe import) 진행 중...`);
+    const regInfo = safepointMeta ? ` (${safepointMeta.id}, .reg ${safepointMeta.regFileCount}건)` : '';
+    addLog(`[1-Click Rollback] 직전 세이프포인트${regInfo} 복원(reg.exe import) 진행 중... (삭제된 파일·세션 제외)`);
 
     setTimeout(() => {
       setIsProcessing(false);
@@ -2871,10 +3245,22 @@ const App: React.FC = () => {
 
         setTimeout(() => {
           setScheduleTestProgress(90);
-          const safeCount = INITIAL_MODULES.filter(m => m.risk === 'Safe').length;
-          const count = scheduleModuleScope === 'custom' 
-            ? scheduleCustomModuleIds.size 
-            : (scheduleProfile === 'all' ? modules.length : (scheduleProfile === 'safe' ? safeCount : 24));
+          const generalModules = modules.filter(m => m.category !== 'Special');
+          const safeCount = generalModules.filter(m => m.risk === 'Safe').length;
+          const deepCount = generalModules.filter(m => m.risk === 'Safe' || m.risk === 'Deep').length;
+          const perfCount = generalModules.filter(m => (m.category === 'System' || m.category === 'Storage' || m.category === 'Update') && (m.risk === 'Safe' || m.risk === 'Deep')).length;
+          const privCount = generalModules.filter(m => m.category === 'Privacy' || m.category === 'Browser' || m.category === 'Security').length;
+          const count = scheduleModuleScope === 'custom'
+            ? scheduleCustomModuleIds.size
+            : scheduleProfile === 'all'
+              ? generalModules.length
+              : scheduleProfile === 'safe'
+                ? safeCount
+                : scheduleProfile === 'deep'
+                  ? deepCount
+                  : scheduleProfile === 'performance'
+                    ? perfCount
+                    : privCount;
           setScheduleTestStep(`지정된 ${count}개 최적화 모듈 무음 백그라운드 정화 완료 및 임시 캐시 소거...`);
 
           setTimeout(() => {
@@ -2907,9 +3293,10 @@ const App: React.FC = () => {
         triggerText = `매주 ${days[scheduleDay]} ${String(scheduleHour).padStart(2, '0')}:${String(scheduleMinute).padStart(2, '0')}`;
       }
 
+      const generalModuleCount = modules.filter(m => m.category !== 'Special').length;
       const scopeText = scheduleModuleScope === 'custom'
         ? `사용자 정의 선택 모듈 (${scheduleCustomModuleIds.size}개)`
-        : (scheduleProfile === 'all' ? `전체 모듈 (${modules.length}개)` : `${scheduleProfile.toUpperCase()} 프로필`);
+        : (scheduleProfile === 'all' ? `일반 전체 모듈 (${generalModuleCount}개)` : `${scheduleProfile.toUpperCase()} 프로필`);
 
       addLog(`[Task Scheduler] 자동 정화 스케줄 저장 완료: ${triggerText} | 대상: ${scopeText} | 세이프포인트: ${scheduleCreateSafepoint ? '사용' : '미사용'}`);
       addLog(`[Task Scheduler] schtasks 명령 연동: ${getGeneratedSchtasksCmd()}`);
@@ -3193,6 +3580,12 @@ const App: React.FC = () => {
     }
     if (createSafepoint) {
       setHasSafepoint(true);
+      setSafepointMeta({
+        id: Date.now().toString(16).slice(-6).toUpperCase(),
+        timestamp: new Date().toLocaleTimeString(),
+        regFileCount: 6,
+        note: 'Clean Handover 실행 전 스냅샷'
+      });
       addLog('[Clean Handover] Live Safepoint 레지스트리 스냅샷 백업 생성 완료');
     }
     if (includeWlanReset) {
@@ -3239,7 +3632,9 @@ const App: React.FC = () => {
 
         const cleanVerified = true;
         const pendingRebootPaths: string[] = [];
-        const remainingPrevProfiles = 0;
+        const remainingPrevProfiles = handoverProfiles.filter(
+          p => !p.selected && !p.isSystemProtected && !p.isCurrentSession
+        ).length;
         const remainingActiveArtifacts = 0;
 
         setHandoverProfiles(prev =>
@@ -3305,7 +3700,7 @@ const App: React.FC = () => {
           pendingRebootPaths,
           isCleanHandoverVerified: cleanVerified,
           summaryMessage: cleanVerified
-            ? `제거 프로필 ${selectedProfs.length}개 · 초기화 세션 ${selectedArts.length}영역 · 회수 용량 ${formatBytesReadable(reclaimedTotal)} · 잔여 이전 계정 0개`
+            ? `제거 프로필 ${selectedProfs.length}개 · 초기화 세션 ${selectedArts.length}영역 · 회수 용량 ${formatBytesReadable(reclaimedTotal)} · 잔여 이전 계정 ${remainingPrevProfiles}개`
             : pendingRebootPaths.length > 0
               ? `잠금 파일 ${pendingRebootPaths.length}건 재부팅 자동 삭제 예약 완료 · 회수 ${formatBytesReadable(reclaimedTotal)} · 재부팅 후 최종 완료`
               : `정화 실행 완료 (일부 확인 필요): 미제거 프로필 ${remainingPrevProfiles}개 · 잔여 세션 ${remainingActiveArtifacts}건`,
@@ -3685,6 +4080,11 @@ const App: React.FC = () => {
               <RotateCcw className="w-3.5 h-3.5" />
               <span>{hasSafepoint ? '직전 세이프포인트 복원' : '세이프포인트 대기 중'}</span>
             </button>
+            <div className={`text-[10px] font-mono truncate px-0.5 ${currentTheme.panelSub}`}>
+              {hasSafepoint && safepointMeta
+                ? `#${safepointMeta.id} · ${safepointMeta.timestamp} · .reg ${safepointMeta.regFileCount}건`
+                : '스냅샷 대기 중 (정화 실행 시 자동 생성)'}
+            </div>
           </div>
         </aside>
 
@@ -3817,6 +4217,22 @@ const App: React.FC = () => {
             />
           ) : (
           <>
+          <PreflightStatusBar
+            theme={theme}
+            modules={modules}
+            hasSafepoint={hasSafepoint}
+            safepointMeta={safepointMeta}
+            isProcessing={isProcessing}
+            onRollback={handleRollback}
+            formatSize={formatSize}
+            onApplyPresetById={(presetId: OptimizationPresetId) => {
+              if (presetId === 'Safe') handlePreset('Safe');
+              else if (presetId === 'Deep') handlePreset('Deep');
+              else if (presetId === 'Performance') handlePerformanceProfile();
+              else if (presetId === 'Privacy') handlePrivacyProfile();
+              else if (presetId === 'ZeroTrace') handleZeroTraceProfile();
+            }}
+          />
           {/* Stats Bar & Profiles */}
           <div id="stats-overview" className={`p-4 rounded-xl ${currentTheme.card} border flex flex-wrap items-center justify-between gap-3 transition-colors duration-200`}>
             <div className="space-y-0.5">
@@ -4611,11 +5027,11 @@ const App: React.FC = () => {
                       <label className="block text-xs font-bold text-slate-300">실행 프로필 선택</label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {[
-                          { id: 'safe', title: '안전 모드 (Safe)', desc: `충돌 위험이 없는 시스템 캐시, 임시 파일 및 텔레메트리 ${INITIAL_MODULES.filter(m => m.risk === 'Safe').length}개 정화 (가장 권장)`, badge: '권장', color: 'border-emerald-500 text-emerald-300' },
-                          { id: 'deep', title: '딥클린 모드 (Deep)', desc: '시스템 깊은 임시 데이터 및 소프트웨어 배포 잔여 캐시 정화', badge: '고효율', color: 'border-amber-500 text-amber-300' },
+                          { id: 'safe', title: '안전 모드 (Safe)', desc: `충돌 위험이 없는 시스템 캐시, 임시 파일 및 텔레메트리 ${INITIAL_MODULES.filter(m => m.category !== 'Special' && m.risk === 'Safe').length}개 정화 (가장 권장)`, badge: '권장', color: 'border-emerald-500 text-emerald-300' },
+                          { id: 'deep', title: '딥클린 모드 (Deep)', desc: '시스템 깊은 임시 데이터 및 소프트웨어 배포 잔여 캐시 정화 (특수 제외)', badge: '고효율', color: 'border-amber-500 text-amber-300' },
                           { id: 'performance', title: '작업실·성능 (Performance)', desc: '백그라운드 비필수 작업 정리 및 네트워크·전원 성능 균형 최적화', badge: '작업실', color: 'border-blue-500 text-blue-300' },
-                          { id: 'privacy', title: '개인정보 보호 (Privacy)', desc: '진단 데이터, 활동 기록, 검색 캐시 및 브라우저 세션 소거', badge: '보안특화', color: 'border-purple-500 text-purple-300' },
-                          { id: 'all', title: '전체 모듈 일괄 정화 (All)', desc: `WinPurify Pro의 ${modules.length}개 전체 정선 최적화 모듈 전수 자동 실행`, badge: `${modules.length}개`, color: 'border-sky-500 text-sky-300' }
+                          { id: 'privacy', title: '개인정보 보호 (Privacy)', desc: '진단 데이터, 활동 기록, 보안 로그, 검색 캐시 및 브라우저 세션 소거', badge: '보안특화', color: 'border-purple-500 text-purple-300' },
+                          { id: 'all', title: '일반 전체 정화 (All)', desc: `파괴적 특수 모듈(계정·공장초기화)을 제외한 ${modules.filter(m => m.category !== 'Special').length}개 일반 정화 모듈 전수 자동 실행`, badge: `${modules.filter(m => m.category !== 'Special').length}개`, color: 'border-sky-500 text-sky-300' }
                         ].map(p => (
                           <button
                             key={p.id}
@@ -4656,17 +5072,17 @@ const App: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => {
-                            const allIds = new Set(INITIAL_MODULES.map(m => m.id));
-                            setScheduleCustomModuleIds(allIds);
+                            const generalIds = new Set(INITIAL_MODULES.filter(m => m.category !== 'Special').map(m => m.id));
+                            setScheduleCustomModuleIds(generalIds);
                           }}
                           className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-300 transition"
                         >
-                          전체 선택
+                          일반 전체
                         </button>
                         <button
                           type="button"
                           onClick={() => {
-                            const safeIds = new Set(INITIAL_MODULES.filter(m => m.risk === 'Safe').map(m => m.id));
+                            const safeIds = new Set(INITIAL_MODULES.filter(m => m.category !== 'Special' && m.risk === 'Safe').map(m => m.id));
                             setScheduleCustomModuleIds(safeIds);
                           }}
                           className="px-2.5 py-1.5 rounded-lg bg-emerald-950 hover:bg-emerald-900 border border-emerald-800/80 text-[11px] font-semibold text-emerald-300 transition"
@@ -4691,6 +5107,7 @@ const App: React.FC = () => {
                           { id: 'Browser', label: '브라우저' },
                           { id: 'Storage', label: '스토리지' },
                           { id: 'Registry', label: '레지스트리' },
+                          { id: 'Update', label: '업데이트' },
                           { id: 'Security', label: '보안' }
                         ].map(c => (
                           <button
@@ -4919,6 +5336,7 @@ const App: React.FC = () => {
         onClose={() => setIsHandoverFleetModalOpen(false)}
         nodes={remoteNodes}
         defaultPreset={handoverPreset}
+        defaultCustomPresetId={activeCustomPresetId}
         customPresets={customHandoverPresets}
         clusterKey={clusterKey}
         onOpenFullCommander={() => {
@@ -4960,10 +5378,101 @@ const App: React.FC = () => {
         }}
       />
 
+      {/* Inline Node Metadata Edit Modal */}
+      {showCommanderModal && editingNodeId && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-sky-500/80 rounded-xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div className="px-5 py-3.5 bg-slate-800/80 border-b border-slate-700 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <Pencil className="w-4 h-4 text-amber-300" />
+                <span>원격 노드 정보 편집</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setEditingNodeId(null); setEditNodeError(''); }}
+                className="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-400 mb-1">노드 표시 이름</label>
+                <input
+                  type="text"
+                  value={editNodeName}
+                  onChange={e => setEditNodeName(e.target.value)}
+                  className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-sky-500"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-2">
+                  <label className="block text-slate-400 mb-1">IP 또는 호스트명</label>
+                  <input
+                    type="text"
+                    value={editNodeIp}
+                    onChange={e => setEditNodeIp(e.target.value)}
+                    className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700 text-slate-100 font-mono focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-400 mb-1">TLS 포트</label>
+                  <input
+                    type="text"
+                    value={editNodePort}
+                    onChange={e => setEditNodePort(e.target.value)}
+                    className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700 text-sky-300 font-mono focus:outline-none focus:border-sky-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">그룹명</label>
+                <input
+                  type="text"
+                  value={editNodeGroup}
+                  onChange={e => setEditNodeGroup(e.target.value)}
+                  className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-sky-500"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">Wake-on-LAN MAC 주소 (선택, 예: AA:BB:CC:DD:EE:FF)</label>
+                <input
+                  type="text"
+                  value={editNodeMac}
+                  onChange={e => setEditNodeMac(e.target.value)}
+                  className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-700 text-amber-300 font-mono focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              {editNodeError && (
+                <div className="px-3 py-2 rounded bg-rose-950/80 border border-rose-500/60 text-rose-200 text-[11px]">
+                  {editNodeError}
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-3 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setEditingNodeId(null); setEditNodeError(''); }}
+                className="px-3.5 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveNodeEdit}
+                className="px-4 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer"
+              >
+                저장
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Central Commander Fleet Modal */}
       {showCommanderModal && (
         <div id="commander-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-slate-900 border border-blue-500/80 rounded-2xl w-full max-w-4xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+          <div className="bg-slate-900 border border-blue-500/80 rounded-2xl w-full max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             
             {/* Modal Header */}
             <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
@@ -5073,13 +5582,197 @@ const App: React.FC = () => {
                   <span>원격 실행 감사 기록 ({remoteAuditHistory.length}건)</span>
                 </button>
               </div>
+
+              {/* Configurable Telemetry Auto-Refresh Controls */}
+              <div className="flex items-center gap-1.5 py-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !autoRefreshEnabled;
+                    setAutoRefreshEnabled(next);
+                    setCommanderLogs(prev => [
+                      next
+                        ? `[자동 갱신] ON — ${autoRefreshSeconds}초마다 원격 텔레메트리를 자동 갱신합니다.`
+                        : `[자동 갱신] OFF — 자동 주기 갱신이 중지되었습니다.`,
+                      ...prev
+                    ]);
+                  }}
+                  className={`px-2.5 py-1 rounded border text-[11px] font-bold flex items-center gap-1 cursor-pointer transition ${
+                    autoRefreshEnabled
+                      ? 'bg-emerald-950 border-emerald-500/60 text-emerald-300'
+                      : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Clock className="w-3 h-3" />
+                  <span>{autoRefreshEnabled ? `자동 ON (${autoRefreshSeconds}s)` : '자동 OFF'}</span>
+                </button>
+                <select
+                  value={autoRefreshSeconds}
+                  onChange={e => setAutoRefreshSeconds(Number(e.target.value))}
+                  className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200 text-[11px] font-semibold cursor-pointer focus:outline-none focus:border-emerald-500"
+                  title="자동 갱신 주기"
+                >
+                  <option value={15}>15초</option>
+                  <option value={30}>30초</option>
+                  <option value={60}>60초</option>
+                  <option value={120}>120초</option>
+                </select>
+              </div>
             </div>
 
             {commanderActiveTab === 'nodes' ? (
               <>
+                {/* Fleet Inventory Filter, Add & Import/Export Toolbar */}
+                <div className="px-6 py-2.5 bg-slate-950/90 border-b border-slate-800 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={nodeSearchText}
+                          onChange={e => setNodeSearchText(e.target.value)}
+                          placeholder="노드명 · IP · 그룹 · MAC 검색"
+                          className="pl-8 pr-2.5 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-slate-100 placeholder-slate-500 w-52 focus:outline-none focus:border-sky-500"
+                        />
+                      </div>
+                      <select
+                        value={nodeGroupFilter}
+                        onChange={e => setNodeGroupFilter(e.target.value)}
+                        className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer"
+                      >
+                        <option value="all">전체 그룹</option>
+                        {fleetGroupOptions.map(g => (
+                          <option key={g} value={g}>{g}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={nodeStatusFilter}
+                        onChange={e => setNodeStatusFilter(e.target.value as FleetStatusFilter)}
+                        className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500 cursor-pointer"
+                      >
+                        <option value="all">전체 상태</option>
+                        <option value="online">온라인</option>
+                        <option value="offline">오프라인</option>
+                        <option value="failed">실패/점검</option>
+                        <option value="blocked">차단 있음</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => { setNodeSearchText(''); setNodeGroupFilter('all'); setNodeStatusFilter('all'); }}
+                        className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium cursor-pointer"
+                      >
+                        필터 초기화
+                      </button>
+                      <span className="text-[11px] text-slate-400">
+                        표시 <strong className="text-sky-400">{filteredRemoteNodes.length}</strong>/{remoteNodes.length}대
+                        {' '}(온라인 <span className="text-emerald-400">{remoteNodes.filter(n => n.online).length}</span> · 오프라인 {remoteNodes.filter(n => !n.online).length})
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        ref={importNodesInputRef}
+                        type="file"
+                        accept=".csv,.json"
+                        onChange={handleImportFleetFile}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => importNodesInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded bg-blue-900/60 hover:bg-blue-800/70 text-blue-200 border border-blue-700/60 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                        title="CSV/JSON 노드 목록 가져오기 (중복 IP:포트는 병합)"
+                      >
+                        <Upload className="w-3 h-3" />
+                        <span>가져오기</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const csv = exportFleetNodesToCsv(remoteNodes.map(toFleetRecord));
+                          const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+                          downloadFleetInventoryFile(csv, `WinPurifyFleet_Nodes_${ts}.csv`, 'text/csv;charset=utf-8');
+                          setCommanderLogs(prev => [`[인벤토리 내보내기] CSV 저장 완료 (${remoteNodes.length}대, UTF-8 BOM + 수식 안전 처리)`, ...prev]);
+                        }}
+                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>CSV</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const json = exportFleetNodesToJson(remoteNodes.map(toFleetRecord));
+                          const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+                          downloadFleetInventoryFile(json, `WinPurifyFleet_Nodes_${ts}.json`, 'application/json;charset=utf-8');
+                          setCommanderLogs(prev => [`[인벤토리 내보내기] JSON 저장 완료 (${remoteNodes.length}대, 민감 키 미포함)`, ...prev]);
+                        }}
+                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>JSON</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Quick Add Node Row */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-400 font-semibold">노드 추가:</span>
+                    <input
+                      type="text"
+                      value={newNodeIp}
+                      onChange={e => setNewNodeIp(e.target.value)}
+                      placeholder="IP 또는 호스트 (예: 192.168.1.150:9874)"
+                      className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 w-52 font-mono focus:outline-none focus:border-sky-500"
+                    />
+                    <input
+                      type="text"
+                      value={newNodeGroup}
+                      onChange={e => setNewNodeGroup(e.target.value)}
+                      placeholder="그룹명 (예: 편집실)"
+                      className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 w-32 focus:outline-none focus:border-sky-500"
+                    />
+                    <input
+                      type="text"
+                      value={newNodeMac}
+                      onChange={e => setNewNodeMac(e.target.value)}
+                      placeholder="MAC (선택, AA:BB:CC:DD:EE:FF)"
+                      className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-amber-200 placeholder-slate-500 w-48 font-mono focus:outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddFleetNode}
+                      className="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-semibold cursor-pointer"
+                    >
+                      추가 / 갱신
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live WOL Wait-Until-Online Polling Banner */}
+                {wolPollPendingIds.length > 0 && (
+                  <div className="mx-6 mt-2.5 px-3.5 py-2 rounded-lg bg-amber-950/80 border border-amber-500/60 flex items-center justify-between gap-3 text-xs">
+                    <span className="font-bold text-amber-200">
+                      ⚡ WOL 부팅 대기 중: {wolPollPendingIds.length}대 남음 ({wolPollElapsedSec}/60초)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => stopWolPolling(true)}
+                      className="px-2.5 py-1 rounded bg-amber-900 hover:bg-amber-800 text-amber-100 font-bold text-[11px] cursor-pointer"
+                    >
+                      대기 중단
+                    </button>
+                  </div>
+                )}
+
                 {/* Fleet Nodes Grid */}
                 <div onScroll={hideCardTooltip} className="p-6 overflow-y-auto flex-1 space-y-2.5">
-                  {remoteNodes.map(node => (
+                  {filteredRemoteNodes.length === 0 ? (
+                    <div className="py-12 text-center text-sm text-slate-400 border border-dashed border-slate-800 rounded-xl">
+                      현재 검색/그룹/상태 필터에 일치하는 노드가 없습니다.
+                    </div>
+                  ) : filteredRemoteNodes.map(node => (
                     <div 
                       key={node.id}
                       title={showDetailTooltips ? `${node.name} (${node.group}) · TLS ${node.ip}:9874 · CPU ${node.cpu}% · RAM ${node.ramText}` : undefined}
@@ -5087,8 +5780,8 @@ const App: React.FC = () => {
                         showCardTooltip(e, {
                           title: node.name,
                           badge: node.group,
-                          description: `원격 엔드포인트 ${node.ip} (TLS:9874) — 현재 CPU 점유율 ${node.cpu}%, 물리 RAM 사용량 ${node.ramText} (${node.ramPercent}%) 상태입니다.`,
-                          metaLeft: `TLS: ${node.ip}:9874`,
+                          description: `원격 엔드포인트 ${node.ip} (TLS:${node.tlsPort || 9874}) — CPU ${node.cpu}%, RAM ${node.ramText} (${node.ramPercent}%)${node.mac ? `, MAC ${node.mac}` : ''}.`,
+                          metaLeft: `TLS: ${node.ip}:${node.tlsPort || 9874}`,
                           metaRight: `최적화 점수: ${node.score}점`
                         })
                       }
@@ -5096,10 +5789,10 @@ const App: React.FC = () => {
                       className={`p-3.5 rounded-xl border transition flex items-center justify-between gap-4 ${
                         node.selected 
                           ? 'bg-slate-800/80 border-blue-500/50 shadow-sm' 
-                          : 'bg-slate-950/50 border-slate-800 opacity-70'
+                          : node.online ? 'bg-slate-950/50 border-slate-800 opacity-85' : 'bg-slate-950/40 border-slate-800/70 opacity-65'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <input 
                           type="checkbox" 
                           checked={node.selected} 
@@ -5109,17 +5802,26 @@ const App: React.FC = () => {
                           }}
                           className="rounded bg-slate-900 border-slate-700 text-blue-500 focus:ring-0 w-4 h-4 cursor-pointer"
                         />
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm text-white">{node.name}</span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-sm text-white truncate">{node.name}</span>
                             <span className="text-[10px] px-2 py-0.5 rounded bg-slate-700 text-slate-300 font-medium">{node.group}</span>
+                            {node.lastStatus === 'fail' && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-500/40 font-semibold">점검 필요</span>
+                            )}
+                            {(node.safetyBlockCount || 0) > 0 && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-500/40 font-semibold">차단 {node.safetyBlockCount}건</span>
+                            )}
                           </div>
-                          <span className="text-[11px] text-slate-400 font-mono">TLS: {node.ip}:9874</span>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 font-mono">
+                            <span>TLS: {node.ip}:{node.tlsPort || 9874}</span>
+                            {node.mac && <span className="text-violet-300">MAC: {node.mac}</span>}
+                          </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-6">
-                        <div className="w-28 space-y-1">
+                      <div className="flex items-center gap-5 shrink-0">
+                        <div className="w-24 space-y-1">
                           <div className="flex justify-between text-[11px]">
                             <span className="text-slate-400">CPU</span>
                             <span className="text-sky-400 font-bold">{node.cpu}%</span>
@@ -5129,26 +5831,33 @@ const App: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="w-32 space-y-1">
+                        <div className="w-28 space-y-1">
                           <div className="flex justify-between text-[11px]">
                             <span className="text-slate-400">RAM ({node.ramPercent}%)</span>
-                            <span className="text-emerald-400 font-bold">{node.ramText}</span>
+                            <span className="text-emerald-400 font-bold truncate ml-1">{node.ramText}</span>
                           </div>
                           <div className="w-full bg-slate-900 rounded-full h-1.5 overflow-hidden">
                             <div className="bg-emerald-400 h-1.5 rounded-full" style={{ width: `${node.ramPercent}%` }}></div>
                           </div>
                         </div>
 
-                        <div className="text-right">
-                          <span className="text-[10px] text-slate-400 block">최적화 점수</span>
+                        <div className="text-right w-14">
+                          <span className="text-[10px] text-slate-400 block">점수</span>
                           <span className="text-sm font-bold text-amber-400">{node.score}점</span>
                         </div>
 
-                        <div className="text-right">
-                          <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                            ONLINE
-                          </span>
+                        <div className="text-right w-20">
+                          {node.online ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                              ONLINE
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-bold border border-slate-700">
+                              <span className="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+                              OFFLINE
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1">
@@ -5242,6 +5951,24 @@ const App: React.FC = () => {
                             <Power className="w-2.5 h-2.5" />
                             <span>종료</span>
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => openNodeEditModal(node)}
+                            className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] transition cursor-pointer"
+                            title="노드 정보 편집 (이름·IP·포트·그룹·MAC)"
+                          >
+                            <Pencil className="w-2.5 h-2.5" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              setRemoteNodes(prev => prev.filter(n => n.id !== node.id));
+                              setCommanderLogs(prev => [`[Node 제거] ${node.name} (${node.ip}) 목록에서 제외됨`, ...prev]);
+                            }}
+                            className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 text-[10px] transition cursor-pointer"
+                            title="관제 목록에서 제외"
+                          >
+                            <Trash2 className="w-2.5 h-2.5" />
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -5249,22 +5976,76 @@ const App: React.FC = () => {
                 </div>
 
                 {/* Batch Action Bar */}
-                <div className="px-6 py-3.5 bg-slate-950 border-t border-slate-800 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-slate-400">선택 대상:</span>
-                    <strong className="text-sky-400">{remoteNodes.filter(n => n.selected).length}대 PC</strong>
+                <div className="px-6 py-3.5 bg-slate-950 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-slate-400">선택:</span>
+                    <strong className="text-sky-400">
+                      {remoteNodes.filter(n => n.selected).length}대 (온라인 {remoteNodes.filter(n => n.selected && n.online).length})
+                    </strong>
                     <button 
-                      onClick={() => setRemoteNodes(prev => prev.map(n => ({ ...n, selected: true })))}
-                      className="px-2 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 text-[11px]"
+                      onClick={() => {
+                        const visibleIds = new Set(filteredRemoteNodes.map(n => n.id));
+                        setRemoteNodes(prev => prev.map(n => visibleIds.has(n.id) ? { ...n, selected: true } : n));
+                      }}
+                      className="px-2 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 text-[11px] cursor-pointer"
                     >
-                      전체 선택
+                      표시 전체 선택
                     </button>
                     <button 
                       onClick={() => setRemoteNodes(prev => prev.map(n => ({ ...n, selected: false })))}
-                      className="px-2 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 text-[11px]"
+                      className="px-2 py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700 text-[11px] cursor-pointer"
                     >
                       해제
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targets = remoteNodes.filter(n => n.selected);
+                        if (targets.length === 0) return;
+                        const withMac = targets.filter(n => Boolean(n.mac));
+                        const missingMac = targets.length - withMac.length;
+                        setCommanderLogs(prev => [
+                          `[Batch WOL] ${targets.length}대 매직 패킷 송신 (성공 ${withMac.length}대 / MAC 미등록 ${missingMac}대 — 웹 미리보기 시뮬레이션)`,
+                          ...withMac.map(n => `  └ [${n.name}] WOL Magic Packet -> ${n.mac}`),
+                          ...prev
+                        ]);
+                        const offlineWithMacIds = withMac.filter(n => !n.online).map(n => n.id);
+                        if (offlineWithMacIds.length > 0) {
+                          startWolPolling(offlineWithMacIds);
+                        }
+                      }}
+                      disabled={remoteNodes.filter(n => n.selected).length === 0}
+                      className="px-2 py-1 rounded bg-amber-900/70 hover:bg-amber-800 disabled:opacity-40 text-amber-200 border border-amber-600/50 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                      title="선택된 노드(오프라인 포함)에 Wake-on-LAN 매직 패킷 일괄 송신 후 온라인 복귀 감시"
+                    >
+                      <Zap className="w-3 h-3" />
+                      <span>일괄 WOL</span>
+                    </button>
+                    <div className="flex items-center gap-1 border-l border-slate-800 pl-2">
+                      <input
+                        type="text"
+                        value={bulkGroupInput}
+                        onChange={e => setBulkGroupInput(e.target.value)}
+                        placeholder="새 그룹명"
+                        className="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200 text-[11px] w-24 focus:outline-none focus:border-indigo-400"
+                      />
+                      <button
+                        type="button"
+                        disabled={remoteNodes.filter(n => n.selected).length === 0 || !bulkGroupInput.trim()}
+                        onClick={() => {
+                          const group = bulkGroupInput.trim().slice(0, 40);
+                          const count = remoteNodes.filter(n => n.selected).length;
+                          if (!group || count === 0) return;
+                          setRemoteNodes(prev => prev.map(n => n.selected ? { ...n, group } : n));
+                          setCommanderLogs(prev => [`[일괄 그룹 할당] ${count}대 노드 -> 그룹 '${group}' 변경 및 저장 완료`, ...prev]);
+                          setBulkGroupInput('');
+                        }}
+                        className="px-2 py-1 rounded bg-indigo-900/70 hover:bg-indigo-800 disabled:opacity-40 text-indigo-200 border border-indigo-600/50 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Tag className="w-3 h-3" />
+                        <span>그룹 지정</span>
+                      </button>
+                    </div>
 
                     <div className="flex items-center gap-1.5 border-l border-slate-800 pl-3 ml-1">
                       <span className="text-sky-400 font-bold text-xs">최적화 프로필:</span>

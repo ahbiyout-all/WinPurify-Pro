@@ -116,7 +116,7 @@ namespace WinPurifyPro.Services
             // 0. Primary Isolation Boundary: Detached Helper Process (--worker-exec) + Job Breakaway / New Process Group
             if (useDetachedWorker && !AppEnvironment.IsWorkerMode && OperatingSystem.IsWindows())
             {
-                var workerRes = await IsolatedWorkerService.ExecuteTaskInDetachedWorkerAsync(task, timeoutMs, cancellationToken);
+                var workerRes = await IsolatedWorkerService.ExecuteTaskInDetachedWorkerAsync(task, timeoutMs, cancellationToken).ConfigureAwait(false);
                 if (workerRes != null)
                 {
                     Enum.TryParse<ExecutionMode>(workerRes.UsedMode, true, out var parsedMode);
@@ -137,7 +137,7 @@ namespace WinPurifyPro.Services
             }
 
             // Fallback (or inside --worker-exec itself): execute in current process with strict safety preflight & protected PID injection
-            var localResult = await ExecuteTaskInCurrentProcessAsync(task, cancellationToken, null);
+            var localResult = await ExecuteTaskInCurrentProcessAsync(task, cancellationToken, null).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(localResult.IsolationMode))
             {
                 localResult.IsolationMode = AppEnvironment.IsWorkerMode
@@ -295,7 +295,7 @@ namespace WinPurifyPro.Services
                 }
                 else
                 {
-                    var cliResult = await RunCliCommandAsync(task.FastCliCommand, timeoutMs, cancellationToken, protectedPidsCsv);
+                    var cliResult = await RunCliCommandAsync(task.FastCliCommand, timeoutMs, cancellationToken, protectedPidsCsv).ConfigureAwait(false);
                     traces.AddRange(cliResult.Traces);
                     stepLogs.Add(new WorkerStepLog
                     {
@@ -346,7 +346,7 @@ namespace WinPurifyPro.Services
                 else
                 {
                     var psTimeoutMs = Math.Max(timeoutMs, 20000);
-                    var psResult = await RunPowerShellCommandAsync(task.PowerShellCommand, psTimeoutMs, cancellationToken, protectedPidsCsv);
+                    var psResult = await RunPowerShellCommandAsync(task.PowerShellCommand, psTimeoutMs, cancellationToken, protectedPidsCsv).ConfigureAwait(false);
                     traces.AddRange(psResult.Traces);
                     stepLogs.Add(new WorkerStepLog
                     {
@@ -470,13 +470,13 @@ namespace WinPurifyPro.Services
         private static async Task<ExecutionResult> RunCliCommandAsync(string command, int timeoutMs, CancellationToken cancellationToken, string? protectedPidsCsv = null)
         {
             var sw = Stopwatch.StartNew();
-            string resolved = RobocopyScannerService.ResolveEnvironmentPath(command);
+            string resolved = RobocopyScannerService.ResolveEnvironmentPath(command, trimTrailingWildcard: false);
 
             var consoleEncoding = GetConsoleOemEncoding();
             var psi = new ProcessStartInfo
             {
                 FileName = "cmd.exe",
-                Arguments = $"/c \"{resolved}\"",
+                Arguments = $"/s /c \"{resolved}\"",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -512,9 +512,9 @@ namespace WinPurifyPro.Services
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(timeoutMs);
 
-                await process.WaitForExitAsync(cts.Token);
-                string rawStdout = (await stdoutTask).Trim();
-                string rawStderr = (await stderrTask).Trim();
+                await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+                string rawStdout = (await stdoutTask.ConfigureAwait(false)).Trim();
+                string rawStderr = (await stderrTask.ConfigureAwait(false)).Trim();
                 string stdout = TruncateText(rawStdout, 200);
                 string stderr = TruncateText(rawStderr, 200);
                 sw.Stop();
@@ -616,9 +616,9 @@ namespace WinPurifyPro.Services
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 cts.CancelAfter(timeoutMs);
 
-                await process.WaitForExitAsync(cts.Token);
-                string rawStdout = StripClixmlNoise((await stdoutTask).Trim());
-                string rawStderr = StripClixmlNoise((await stderrTask).Trim());
+                await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
+                string rawStdout = StripClixmlNoise((await stdoutTask.ConfigureAwait(false)).Trim());
+                string rawStderr = StripClixmlNoise((await stderrTask.ConfigureAwait(false)).Trim());
                 string stdout = TruncateText(rawStdout, 200);
                 string stderr = TruncateText(rawStderr, 200);
                 sw.Stop();

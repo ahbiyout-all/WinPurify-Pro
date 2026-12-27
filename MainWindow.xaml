@@ -583,7 +583,8 @@
                         </Button>
                         <Button Style="{StaticResource SidebarQuickButton}" Content="↩️ 세이프포인트 롤백" Command="{Binding RollbackSafepointCommand}" IsEnabled="{Binding HasSafepoint}" Background="#7C3AED" Margin="0"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
-                                ToolTip="정화 직전에 자동으로 백업된 레지스트리 스냅샷을 1-Click으로 이전 상태로 안전하게 복구합니다." />
+                                ToolTip="{Binding SafepointTooltipText}" />
+                        <TextBlock Text="{Binding SafepointStatusSummary}" FontSize="10" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" Margin="2,3,0,0" />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -1262,6 +1263,7 @@
                             <TextBlock Text="  |  예상 확보 공간: " Foreground="{DynamicResource TextSecondary}" Margin="12,0,0,0" />
                             <TextBlock Text="{Binding FormattedTotalSize}" FontWeight="Bold" Foreground="{DynamicResource AccentGreen}" FontSize="14" />
                         </StackPanel>
+                        <TextBlock Text="{Binding PreflightSummaryText}" FontSize="11" Foreground="{DynamicResource TextMuted}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -1799,7 +1801,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <RadioButton Grid.Column="0" Content="전체 (51개)" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=all, Mode=TwoWay}" Foreground="#38BDF8" FontWeight="Bold" Margin="0,0,2,0" />
+                        <RadioButton Grid.Column="0" Content="일반 전체 (39개)" ToolTip="파괴적 특수 기능(계정 파쇄·브라우저 공장초기화·기본 프로필 복제)을 제외한 39개 전체 일반 정화 모듈 실행" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=all, Mode=TwoWay}" Foreground="#38BDF8" FontWeight="Bold" Margin="0,0,2,0" />
                         <RadioButton Grid.Column="1" Content="안전 (Safe)" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=safe, Mode=TwoWay}" Foreground="#22C55E" FontWeight="Bold" Margin="0,0,2,0" />
                         <RadioButton Grid.Column="2" Content="딥클린" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=deep, Mode=TwoWay}" Foreground="#F59E0B" FontWeight="Bold" Margin="0,0,2,0" />
                         <RadioButton Grid.Column="3" Content="작업실·성능" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=performance, Mode=TwoWay}" Foreground="#60A5FA" FontWeight="Bold" Margin="0,0,2,0" />

@@ -60,7 +60,7 @@ namespace WinPurifyPro.Services
                 {
                     record.OptimizedTaskIds.Add(t.Id);
                     // Backup sensitive registry targets before clean
-                    if (t.Category == TaskCategory.Registry && !string.IsNullOrWhiteSpace(t.FastCliCommand) && t.FastCliCommand.Contains("reg delete"))
+                    if (t.Category == TaskCategory.Registry && !string.IsNullOrWhiteSpace(t.FastCliCommand) && t.FastCliCommand.Contains("reg delete", StringComparison.OrdinalIgnoreCase))
                     {
                         string regPath = ExtractRegPath(t.FastCliCommand);
                         if (!string.IsNullOrWhiteSpace(regPath))
@@ -76,14 +76,15 @@ namespace WinPurifyPro.Services
 
                 try
                 {
-                    string filePath = Path.Combine(BackupDir, $"safepoint_{record.Timestamp:yyyyMMdd_HHmmss}.json");
+                    string shortId = record.Id.Length >= 6 ? record.Id.Substring(0, 6) : record.Id;
+                    string filePath = Path.Combine(BackupDir, $"safepoint_{record.Timestamp:yyyyMMdd_HHmmss}_{shortId}.json");
                     string json = JsonSerializer.Serialize(record, new JsonSerializerOptions { WriteIndented = true });
-                    File.WriteAllText(filePath, json);
+                    WriteSafepointJsonAtomic(filePath, json);
                 }
                 catch { }
 
                 return record;
-            });
+            }).ConfigureAwait(false);
         }
 
         public static async Task<bool> RollbackSafepointAsync(SafepointRecord record)
@@ -109,12 +110,22 @@ namespace WinPurifyPro.Services
                         psi.ArgumentList.Add("import");
                         psi.ArgumentList.Add(regFile);
                         using var proc = Process.Start(psi);
-                        proc?.WaitForExit(3000);
-                        if (proc?.ExitCode != 0) allSuccess = false;
+                        if (proc == null)
+                        {
+                            allSuccess = false;
+                            continue;
+                        }
+                        if (!proc.WaitForExit(3000))
+                        {
+                            try { proc.Kill(); } catch { }
+                            allSuccess = false;
+                            continue;
+                        }
+                        if (proc.ExitCode != 0) allSuccess = false;
                     }
                 }
                 return allSuccess;
-            });
+            }).ConfigureAwait(false);
         }
 
         private static string ExtractRegPath(string cmd)
@@ -141,6 +152,27 @@ namespace WinPurifyPro.Services
             return string.Empty;
         }
 
+        private static void WriteSafepointJsonAtomic(string filePath, string json)
+        {
+            string tempPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                if (!Directory.Exists(BackupDir))
+                {
+                    Directory.CreateDirectory(BackupDir);
+                }
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, filePath, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    try { File.Delete(tempPath); } catch { }
+                }
+            }
+        }
+
         private static bool ExportRegistryKey(string keyPath, string targetFile)
         {
             try
@@ -156,8 +188,13 @@ namespace WinPurifyPro.Services
                 psi.ArgumentList.Add(targetFile);
                 psi.ArgumentList.Add("/y");
                 using var proc = Process.Start(psi);
-                proc?.WaitForExit(3000);
-                return proc?.ExitCode == 0;
+                if (proc == null) return false;
+                if (!proc.WaitForExit(3000))
+                {
+                    try { proc.Kill(); } catch { }
+                    return false;
+                }
+                return proc.ExitCode == 0;
             }
             catch
             {
@@ -182,9 +219,10 @@ namespace WinPurifyPro.Services
             // 1. 로컬 세이프포인트 JSON 백업 기록 (이중 백업 안전장치)
             try
             {
-                string filePath = Path.Combine(BackupDir, $"safepoint_{record.Timestamp:yyyyMMdd_HHmmss}.json");
+                string shortId = record.Id.Length >= 6 ? record.Id.Substring(0, 6) : record.Id;
+                string filePath = Path.Combine(BackupDir, $"safepoint_{record.Timestamp:yyyyMMdd_HHmmss}_{shortId}.json");
                 string json = JsonSerializer.Serialize(record, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(filePath, json);
+                WriteSafepointJsonAtomic(filePath, json);
             }
             catch { }
 
@@ -291,7 +329,7 @@ try {{
 
 # 5. 복원 지점 생성 (Checkpoint-Computer 및 WMI 다단계 시도)
 $created = $false
-$desc = '{description.Replace("'", "''")}'
+$desc = '{(description ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Replace("'", "''")}'
 try {{
     Checkpoint-Computer -Description $desc -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop
     $created = $true
@@ -390,7 +428,7 @@ if ($created -or ($afterSeq -gt $beforeSeq)) {{
                 {
                     return (false, $"복원 지점 엔진 예외: {ex.Message}");
                 }
-            });
+            }).ConfigureAwait(false);
 
             sw.Stop();
             return (psSuccess, psMessage, sw.ElapsedMilliseconds);
@@ -400,7 +438,7 @@ if ($created -or ($afterSeq -gt $beforeSeq)) {{
         {
             try
             {
-                var task = CreateSnapshotDetailedAsync(description);
+                var task = Task.Run(() => CreateSnapshotDetailedAsync(description));
                 if (!task.Wait(65000))
                 {
                     return false;
@@ -429,9 +467,13 @@ if ($created -or ($afterSeq -gt $beforeSeq)) {{
                 if (!Directory.Exists(BackupDir)) return list;
                 foreach (var file in Directory.GetFiles(BackupDir, "safepoint_*.json"))
                 {
-                    string json = File.ReadAllText(file);
-                    var record = JsonSerializer.Deserialize<SafepointRecord>(json);
-                    if (record != null) list.Add(record);
+                    try
+                    {
+                        string json = File.ReadAllText(file);
+                        var record = JsonSerializer.Deserialize<SafepointRecord>(json);
+                        if (record != null) list.Add(record);
+                    }
+                    catch { }
                 }
             }
             catch { }
@@ -449,7 +491,7 @@ if ($created -or ($afterSeq -gt $beforeSeq)) {{
             points.Sort((a, b) => b.Timestamp.CompareTo(a.Timestamp));
             var latest = points[0];
 
-            bool ok = await RollbackSafepointAsync(latest);
+            bool ok = await RollbackSafepointAsync(latest).ConfigureAwait(false);
             if (ok)
             {
                 return (true, $"최신 스냅샷({latest.Timestamp:yyyy-MM-dd HH:mm:ss}, {latest.BackupRegFiles.Count}개 레지스트리 키)으로 롤백 복원 완료");

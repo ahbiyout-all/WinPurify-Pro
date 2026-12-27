@@ -162,6 +162,7 @@ function syncVersion() {
       let ps1Content = fs.readFileSync(buildPs1Path, 'utf8');
       ps1Content = ps1Content.replace(/WinPurify Pro v\d+\.\d+(\.\d+)?/g, `WinPurify Pro v${semverStr}`);
       ps1Content = ps1Content.replace(/\$setupFilename = "WinPurifyPro_v[^_]+_/g, `$setupFilename = "WinPurifyPro_v${semverStr}_`);
+      ps1Content = ps1Content.replace(/else \{ "\d+\.\d+\.\d+" \}/g, `else { "${semverStr}" }`);
       ps1Content = ps1Content.replace(/\r?\n/g, '\r\n');
       fs.writeFileSync(buildPs1Path, ps1Content, 'utf8');
       console.log(`[Version Sync] Updated build.ps1 -> v${semverStr}`);
@@ -294,6 +295,21 @@ function syncVersion() {
       } catch(e) {
         console.error(`[Version Sync Error] Failed updating ${path.basename(wfPath)}:`, e.message);
       }
+    }
+  }
+
+  // 11. Sync scripts/windows-smoke-test.ps1
+  const smokeTestPath = path.resolve(__dirname, 'scripts', 'windows-smoke-test.ps1');
+  if (fs.existsSync(smokeTestPath)) {
+    try {
+      let smokeContent = fs.readFileSync(smokeTestPath, 'utf8');
+      smokeContent = smokeContent
+        .replace(/\(v\d+\.\d+(?:\.\d+)?\)/g, `(v${semverStr})`)
+        .replace(/ToolVersion(\s*)=\s*"\d+\.\d+(?:\.\d+)?"/g, `ToolVersion$1= "${semverStr}"`);
+      fs.writeFileSync(smokeTestPath, smokeContent, 'utf8');
+      console.log(`[Version Sync] Updated scripts/windows-smoke-test.ps1 -> v${semverStr}`);
+    } catch(e) {
+      console.error('[Version Sync Error] Failed updating scripts/windows-smoke-test.ps1:', e.message);
     }
   }
 

@@ -105,37 +105,41 @@ goto :EOF
 if not exist "main.cpp" goto :ERROR_NO_SOURCE
 
 echo [+] Compiling main.cpp with MSVC cl.exe (x64 Release /O2 /MT^)...
+set "BUILD_EXIT_CODE=1"
 if exist "version.rc" rc.exe /nologo version.rc >nul 2>&1
 if exist "version.res" (
     cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp version.res /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib credui.lib bcrypt.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
+    set "BUILD_EXIT_CODE=!errorlevel!"
     del /f /q "version.res" >nul 2>&1
 ) else (
     cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib credui.lib bcrypt.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
+    set "BUILD_EXIT_CODE=!errorlevel!"
 )
-set "BUILD_EXIT_CODE=%errorlevel%"
 if exist "main.obj" del /f /q "main.obj" >nul 2>&1
 if exist "main.exp" del /f /q "main.exp" >nul 2>&1
 if exist "main.lib" del /f /q "main.lib" >nul 2>&1
 if exist "PurifyEngineCore.exp" del /f /q "PurifyEngineCore.exp" >nul 2>&1
 if exist "PurifyEngineCore.lib" del /f /q "PurifyEngineCore.lib" >nul 2>&1
 
-if exist "PurifyEngineCore.dll" goto :SUCCESS_DLL
+if "!BUILD_EXIT_CODE!"=="0" if exist "PurifyEngineCore.dll" goto :SUCCESS_DLL
 goto :ERROR_BUILD_FAIL
 
 :DO_GCC_COMPILE
 if not exist "main.cpp" goto :ERROR_NO_SOURCE
 
 echo [+] Compiling main.cpp with MinGW-w64 g++ (x64 Release -O3^)...
+set "BUILD_EXIT_CODE=1"
 if exist "version.rc" windres version.rc -O coff -o version.res >nul 2>&1
 if exist "version.res" (
     g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp version.res -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt -static -static-libgcc -static-libstdc++
+    set "BUILD_EXIT_CODE=!errorlevel!"
     del /f /q "version.res" >nul 2>&1
 ) else (
     g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt -static -static-libgcc -static-libstdc++
+    set "BUILD_EXIT_CODE=!errorlevel!"
 )
-set "BUILD_EXIT_CODE=%errorlevel%"
 
-if exist "PurifyEngineCore.dll" goto :SUCCESS_DLL
+if "!BUILD_EXIT_CODE!"=="0" if exist "PurifyEngineCore.dll" goto :SUCCESS_DLL
 goto :ERROR_BUILD_FAIL
 
 :DO_CLANG_COMPILE
@@ -143,9 +147,9 @@ if not exist "main.cpp" goto :ERROR_NO_SOURCE
 
 echo [+] Compiling main.cpp with LLVM clang++ (x64 Release -O3^)...
 clang++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt
-set "BUILD_EXIT_CODE=%errorlevel%"
+set "BUILD_EXIT_CODE=!errorlevel!"
 
-if exist "PurifyEngineCore.dll" goto :SUCCESS_DLL
+if "!BUILD_EXIT_CODE!"=="0" if exist "PurifyEngineCore.dll" goto :SUCCESS_DLL
 goto :ERROR_BUILD_FAIL
 
 :SUCCESS_DLL

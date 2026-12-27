@@ -344,7 +344,7 @@ namespace WinPurifyPro.Services
 
                                 DateTime? lastLoadTime = ReadProfileLoadTime(subKey);
                                 long sizeBytes = Directory.Exists(expandedPath) && !isProtectedSid
-                                    ? await RobocopyScannerService.GetFolderSizeFastAsync(expandedPath)
+                                    ? await RobocopyScannerService.GetFolderSizeFastAsync(expandedPath).ConfigureAwait(false)
                                     : 0L;
 
                                 int appDataCount = CountAppDataSubdirs(expandedPath);
@@ -409,7 +409,7 @@ namespace WinPurifyPro.Services
 
                             bool isSysProtected = IsPathProtected(cleanDir);
                             bool isCurrent = folderName.Equals(currentUsername, StringComparison.OrdinalIgnoreCase);
-                            long sizeBytes = await RobocopyScannerService.GetFolderSizeFastAsync(cleanDir);
+                            long sizeBytes = await RobocopyScannerService.GetFolderSizeFastAsync(cleanDir).ConfigureAwait(false);
                             int appDataCount = CountAppDataSubdirs(cleanDir);
                             bool hasNtUser = File.Exists(Path.Combine(cleanDir, "NTUSER.DAT"));
 
@@ -440,7 +440,7 @@ namespace WinPurifyPro.Services
                     .ThenBy(p => p.IsSystemProtected)
                     .ThenByDescending(p => p.EstimatedBytes)
                     .ToList();
-            });
+            }).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -484,7 +484,7 @@ namespace WinPurifyPro.Services
                         @"reg delete ""HKCU\Software\Google\Chrome\PreferenceMACs"" /f",
                         @"reg delete ""HKCU\Software\Google\Chrome\BLBeacon"" /f"
                     }
-                ));
+                ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanChromiumMultiProfileAsync(
                     id: "browser-edge",
@@ -498,7 +498,7 @@ namespace WinPurifyPro.Services
                         @"reg delete ""HKCU\Software\Microsoft\Edge\PreferenceMACs"" /f",
                         @"reg delete ""HKCU\Software\Microsoft\Edge\BLBeacon"" /f"
                     }
-                ));
+                ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanChromiumMultiProfileAsync(
                     id: "browser-whale",
@@ -511,7 +511,7 @@ namespace WinPurifyPro.Services
                     {
                         @"reg delete ""HKCU\Software\Naver\Naver Whale\PreferenceMACs"" /f"
                     }
-                ));
+                ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanChromiumMultiProfileAsync(
                     id: "browser-brave",
@@ -524,7 +524,7 @@ namespace WinPurifyPro.Services
                     {
                         @"reg delete ""HKCU\Software\BraveSoftware\Brave-Browser\PreferenceMACs"" /f"
                     }
-                ));
+                ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "browser-firefox",
@@ -541,7 +541,7 @@ namespace WinPurifyPro.Services
                         Path.Combine("AppData", "Roaming", "Mozilla", "Firefox", "installs.ini"),
                         Path.Combine("AppData", "Local", "Mozilla", "Firefox", "Profiles")
                     }
-                ));
+                ).ConfigureAwait(false));
 
                 // 2. OS / 오피스 / 메신저 / 클라우드 / 크리에이티브 / 개발자 앱 데이터 및 로그인 세션
                 artifacts.Add(await ScanSimpleAppPathsAsync(
@@ -566,7 +566,7 @@ namespace WinPurifyPro.Services
                     credKeywords: new[] { "microsoft", "windowslive", "sso_pop_", "office", "onedrive", "teams", "outlook" },
                     credNames: credNames,
                     regDeleteCommands: new[] { @"reg delete ""HKCU\Software\Microsoft\Office\16.0\Common\Identity"" /f" }
-                ));
+                ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "app-messengers",
@@ -591,7 +591,7 @@ namespace WinPurifyPro.Services
                         @"reg delete ""HKCU\Software\Kakao\KakaoTalk"" /v ""AutoLogin"" /f",
                         @"reg delete ""HKCU\Software\Kakao\KakaoTalk"" /v ""SavePassword"" /f"
                     }
-                ));
+                ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "app-creative-cad",
@@ -610,7 +610,7 @@ namespace WinPurifyPro.Services
                     },
                     credKeywords: new[] { "adobe", "autodesk", "adsk" },
                     credNames: credNames
-                ));
+                ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "app-clouddrive-dev",
@@ -626,6 +626,10 @@ namespace WinPurifyPro.Services
                         Path.Combine("AppData", "Local", "Microsoft", "OneDrive", "settings"),
                         Path.Combine("AppData", "Local", "Dropbox"),
                         Path.Combine("AppData", "Roaming", "Notion", "Local Storage"),
+                        Path.Combine("AppData", "Roaming", "Notion", "Session Storage"),
+                        Path.Combine("AppData", "Roaming", "Notion", "Partitions"),
+                        Path.Combine("AppData", "Roaming", "Notion", "Network", "Cookies"),
+                        Path.Combine("AppData", "Roaming", "Notion", "Cookies"),
                         Path.Combine("AppData", "Roaming", "GitHub Desktop"),
                         ".ssh",
                         ".aws",
@@ -640,7 +644,7 @@ namespace WinPurifyPro.Services
                     },
                     credKeywords: new[] { "git", "github", "gitlab", "bitbucket", "azure", "aws", "npm", "nuget", "kubernetes", "terraform" },
                     credNames: credNames
-                ));
+                ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "app-certs-gaming",
@@ -663,7 +667,7 @@ namespace WinPurifyPro.Services
                         @"C:\GPKI",
                         @"C:\Program Files (x86)\Steam\config\loginusers.vdf"
                     }
-                ));
+                ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
                     id: "app-ai-dev-workstation",
@@ -693,10 +697,10 @@ namespace WinPurifyPro.Services
                     },
                     credKeywords: new[] { "vscode", "cursor", "windsurf", "github", "docker", "figma", "postman", "claude", "anthropic", "openai", "codex", "gemini", "jetbrains" },
                     credNames: credNames
-                ));
+                ).ConfigureAwait(false));
 
                 // 2-1. 원격 접속 도구 세션 & 키 (PuTTY, WinSCP, AnyDesk, TeamViewer, RustDesk, Tailscale, mRemoteNG)
-                artifacts.Add(await ScanRemoteAccessToolsAsync(scanProfileRoots, credNames));
+                artifacts.Add(await ScanRemoteAccessToolsAsync(scanProfileRoots, credNames).ConfigureAwait(false));
 
                 // 2-2. 비밀번호 금고 · VPN 클라이언트 · 보안 토큰 (Bitwarden, 1Password, KeePass, OpenVPN, WireGuard, WARP)
                 artifacts.Add(await ScanSimpleAppPathsAsync(
@@ -719,28 +723,28 @@ namespace WinPurifyPro.Services
                     },
                     credKeywords: new[] { "bitwarden", "1password", "keepass", "openvpn", "wireguard", "nordvpn", "protonvpn", "cloudflare" },
                     credNames: credNames
-                ));
+                ).ConfigureAwait(false));
 
                 // 3. Windows OS 자격 증명, RDP/SMB 공유 (점프리스트 분리됨)
-                artifacts.Add(await ScanSystemCredentialAndHistoryAsync(scanProfileRoots, credNames));
+                artifacts.Add(await ScanSystemCredentialAndHistoryAsync(scanProfileRoots, credNames).ConfigureAwait(false));
 
                 // 3-00. 최근 실행 파일(Quick Access) · Jump Lists · RunMRU (공용/교육장 전용 분리)
-                artifacts.Add(await ScanJumpListsAndRunMruAsync(scanProfileRoots));
+                artifacts.Add(await ScanJumpListsAndRunMruAsync(scanProfileRoots).ConfigureAwait(false));
 
                 // 3-0. 저장된 Wi-Fi(WLAN) 프로파일 · 네트워크 공유 인증 · .rdp/.pbk 연결 파일
-                artifacts.Add(await ScanNetworkAndWifiProfilesAsync(scanProfileRoots));
+                artifacts.Add(await ScanNetworkAndWifiProfilesAsync(scanProfileRoots).ConfigureAwait(false));
 
                 // 3-1. OS 환경 · 작업표시줄 · 시작메뉴 레이아웃 · 자동실행 · 활동기록 · 알림 초기화
-                artifacts.Add(await ScanOsEnvironmentAndAutostartAsync(scanProfileRoots));
+                artifacts.Add(await ScanOsEnvironmentAndAutostartAsync(scanProfileRoots).ConfigureAwait(false));
 
                 // 3-1b. Windows 썸네일 캐시 · PowerShell 명령 기록(PSReadLine) · 캡처 임시파일 · 크래시 덤프
-                artifacts.Add(await ScanOsPrivacyAndThumbnailTracesAsync(scanProfileRoots));
+                artifacts.Add(await ScanOsPrivacyAndThumbnailTracesAsync(scanProfileRoots).ConfigureAwait(false));
 
                 // 3-2. 바탕화면·시작메뉴·작업표시줄 고립 바로가기 및 브라우저 PWA 웹앱 아이콘 (.lnk / .url)
-                artifacts.Add(await ScanLeftoverShortcutsAsync(scanProfileRoots));
+                artifacts.Add(await ScanLeftoverShortcutsAsync(scanProfileRoots).ConfigureAwait(false));
 
                 // 4. 현재 사용자 개인 폴더 (바탕화면, 문서, 다운로드, 사진, 동영상) - FullMachineReset 시 선택
-                artifacts.Add(await ScanPersonalFoldersAsync(currentUserProfile));
+                artifacts.Add(await ScanPersonalFoldersAsync(currentUserProfile).ConfigureAwait(false));
 
                 // 5. 사용자 지정 보존 예외(Whitelist) 정책 평가
                 var exclusions = HandoverPolicyService.LoadExclusions();
@@ -775,7 +779,7 @@ namespace WinPurifyPro.Services
                                         }
                                         else if (Directory.Exists(remPath) && !IsReparsePointPath(remPath))
                                         {
-                                            recalcBytes += await RobocopyScannerService.GetFolderSizeFastAsync(remPath);
+                                            recalcBytes += await RobocopyScannerService.GetFolderSizeFastAsync(remPath).ConfigureAwait(false);
                                         }
                                     }
                                     catch { }
@@ -801,7 +805,7 @@ namespace WinPurifyPro.Services
                 }
 
                 return artifacts;
-            });
+            }).ConfigureAwait(false);
         }
 
         private static async Task<DetectedSessionArtifact> ScanChromiumMultiProfileAsync(
@@ -878,7 +882,7 @@ namespace WinPurifyPro.Services
                             {
                                 // 프로필 디렉터리 자체를 포함시켜 프로필 카드·설정·확장프로그램까지 완전 소거
                                 matchedPaths.Add(profDir);
-                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(profDir);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(profDir).ConfigureAwait(false);
                                 profileFoldersCount++;
                             }
                         }
@@ -902,7 +906,7 @@ namespace WinPurifyPro.Services
                             if (Directory.Exists(dp) && !IsReparsePointPath(dp) && !IsPathProtected(dp))
                             {
                                 matchedPaths.Add(dp);
-                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(dp);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(dp).ConfigureAwait(false);
                             }
                         }
                     }
@@ -915,7 +919,7 @@ namespace WinPurifyPro.Services
                     if (Directory.Exists(roamingDir) && !IsReparsePointPath(roamingDir) && !IsPathProtected(roamingDir))
                     {
                         matchedPaths.Add(roamingDir);
-                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(roamingDir);
+                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(roamingDir).ConfigureAwait(false);
                     }
                 }
             }
@@ -955,7 +959,7 @@ namespace WinPurifyPro.Services
                     userRoots,
                     browserFilterTokens: null,
                     deletedProfileRoots: null,
-                    includeGlobalPwaAndUrlSweep: true);
+                    includeGlobalPwaAndUrlSweep: true).ConfigureAwait(false);
                 foreach (var p in found)
                 {
                     if (!IsPathProtected(p))
@@ -964,7 +968,7 @@ namespace WinPurifyPro.Services
                         try
                         {
                             if (File.Exists(p)) totalBytes += new FileInfo(p).Length;
-                            else if (Directory.Exists(p)) totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(p);
+                            else if (Directory.Exists(p)) totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(p).ConfigureAwait(false);
                         }
                         catch { }
                     }
@@ -1116,7 +1120,7 @@ namespace WinPurifyPro.Services
                 string tempListFile = Path.Combine(Path.GetTempPath(), $"wpp_lnk_{Guid.NewGuid():N}.txt");
                 try
                 {
-                    await File.WriteAllLinesAsync(tempListFile, candidateLnkFiles.Distinct(StringComparer.OrdinalIgnoreCase));
+                    await File.WriteAllLinesAsync(tempListFile, candidateLnkFiles.Distinct(StringComparer.OrdinalIgnoreCase)).ConfigureAwait(false);
 
                     string psScript = @"
 $ErrorActionPreference = 'SilentlyContinue'
@@ -1192,14 +1196,22 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     using var proc = Process.Start(psi);
                     if (proc != null)
                     {
-                        string output = await proc.StandardOutput.ReadToEndAsync();
-                        proc.WaitForExit(15000);
-                        foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                        var completedTask = await Task.WhenAny(stdoutTask, Task.Delay(15000)).ConfigureAwait(false);
+                        if (completedTask != stdoutTask)
                         {
-                            string trimmed = line.Trim();
-                            if (!string.IsNullOrEmpty(trimmed) && File.Exists(trimmed) && !IsSelfWinPurifyPath(trimmed) && !IsPathProtected(trimmed))
+                            try { proc.Kill(false); } catch { }
+                        }
+                        else
+                        {
+                            string output = await stdoutTask.ConfigureAwait(false);
+                            foreach (var line in output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                             {
-                                results.Add(trimmed);
+                                string trimmed = line.Trim();
+                                if (!string.IsNullOrEmpty(trimmed) && File.Exists(trimmed) && !IsSelfWinPurifyPath(trimmed) && !IsPathProtected(trimmed))
+                                {
+                                    results.Add(trimmed);
+                                }
                             }
                         }
                     }
@@ -1246,7 +1258,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     else if (Directory.Exists(candidate) && !IsReparsePointPath(candidate))
                     {
                         matchedPaths.Add(candidate);
-                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(candidate);
+                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(candidate).ConfigureAwait(false);
                     }
                 }
             }
@@ -1264,7 +1276,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     else if (Directory.Exists(abs))
                     {
                         matchedPaths.Add(abs);
-                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(abs);
+                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(abs).ConfigureAwait(false);
                     }
                 }
             }
@@ -1332,7 +1344,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     else if (Directory.Exists(candidate))
                     {
                         matchedPaths.Add(candidate);
-                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(candidate);
+                        totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(candidate).ConfigureAwait(false);
                     }
                 }
             }
@@ -1460,7 +1472,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                             if (Directory.EnumerateFileSystemEntries(path).Any())
                             {
                                 matchedPaths.Add(path);
-                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(path);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(path).ConfigureAwait(false);
                             }
                         }
                         catch { }
@@ -1601,7 +1613,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                             if (Directory.EnumerateFileSystemEntries(dir).Any())
                             {
                                 matchedPaths.Add(dir);
-                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(dir);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(dir).ConfigureAwait(false);
                             }
                         }
                         catch { }
@@ -1724,7 +1736,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                             if (Directory.EnumerateFileSystemEntries(target).Any())
                             {
                                 matchedPaths.Add(target);
-                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(target);
+                                totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(target).ConfigureAwait(false);
                             }
                         }
                         catch { }
@@ -1777,7 +1789,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     }
 
                     matchedPaths.Add(target);
-                    totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(target);
+                    totalBytes += await RobocopyScannerService.GetFolderSizeFastAsync(target).ConfigureAwait(false);
                     try
                     {
                         filesCount += Directory.EnumerateFileSystemEntries(target).Count();
@@ -2390,7 +2402,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     OverallSummary = overallSummary,
                     Checks = checks
                 };
-            });
+            }).ConfigureAwait(false);
         }
 
         private static readonly Regex ValidLocalUsernameRegex = new(@"^[a-zA-Z0-9._-]{2,20}$", RegexOptions.Compiled);
@@ -2494,25 +2506,44 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     };
                 }
 
+                bool actuallyAdmin = false;
+                string adminWarning = string.Empty;
                 if (makeAdministrator)
                 {
                     string adminGroupName = ResolveAdministratorsGroupName();
-                    RunDirectProcessWithOutput("net.exe", new[] { "localgroup", adminGroupName, trimmedUser, "/add" }, 8000);
+                    var (adminExit, adminOut, adminErr) = RunDirectProcessWithOutput("net.exe", new[] { "localgroup", adminGroupName, trimmedUser, "/add" }, 8000);
+                    actuallyAdmin = adminExit == 0;
+                    if (!actuallyAdmin)
+                    {
+                        string reason = !string.IsNullOrWhiteSpace(adminErr) ? adminErr.Trim() : adminOut.Trim();
+                        if (reason.Length > 120) reason = reason.Substring(0, 120);
+                        adminWarning = string.IsNullOrWhiteSpace(reason)
+                            ? $"'{adminGroupName}' 그룹 편입에 실패했습니다 (Exit={adminExit})."
+                            : $"'{adminGroupName}' 그룹 편입 실패: {reason}";
+                        logger?.Invoke($"[Handover 계정 마법사 경고] '{trimmedUser}' 계정은 생성되었으나 관리자 권한 부여 실패 ({adminWarning})");
+                    }
                 }
 
-                logger?.Invoke($"[Handover 계정 마법사] 새 로컬 계정 '{trimmedUser}' ({(makeAdministrator ? "관리자" : "표준 사용자")}) 준비 완료 (현재 계정 '{Environment.UserName}' 유지됨)");
+                if (string.IsNullOrEmpty(adminWarning))
+                {
+                    logger?.Invoke($"[Handover 계정 마법사] 새 로컬 계정 '{trimmedUser}' ({(actuallyAdmin ? "관리자" : "표준 사용자")}) 준비 완료 (현재 계정 '{Environment.UserName}' 유지됨)");
+                }
+
+                string finalMessage = string.IsNullOrEmpty(adminWarning)
+                    ? $"새 {(actuallyAdmin ? "관리자" : "표준 사용자")} 계정 '{trimmedUser}'이(가) 생성되었습니다. 현재 계정('{Environment.UserName}')은 그대로 유지됩니다."
+                    : $"계정 '{trimmedUser}'이(가) 표준 사용자로 생성되었으나 관리자 권한 부여에 실패했습니다. ({adminWarning})";
 
                 return new LocalAccountProvisionResult
                 {
                     Success = true,
                     Username = trimmedUser,
                     DisplayName = string.IsNullOrWhiteSpace(cleanDisplayName) ? trimmedUser : cleanDisplayName,
-                    IsAdministrator = makeAdministrator,
+                    IsAdministrator = actuallyAdmin,
                     CurrentAccountPreserved = true,
                     CreatedAt = DateTime.Now,
-                    Message = $"새 {(makeAdministrator ? "관리자" : "표준 사용자")} 계정 '{trimmedUser}'이(가) 생성되었습니다. 현재 계정('{Environment.UserName}')은 그대로 유지됩니다."
+                    Message = finalMessage
                 };
-            });
+            }).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -2575,7 +2606,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 if (createSafepoint)
                 {
                     EmitProgress(1, "Live Safepoint 스냅샷 백업", 8, "레지스트리 스냅샷", "[Handover Safepoint] 소거 전 레지스트리 세이프포인트 스냅샷 생성 중...");
-                    var spRes = await LiveSafepointService.CreateSnapshotDetailedAsync("WinPurify Pro Fresh Handover Pre-Purge");
+                    var spRes = await LiveSafepointService.CreateSnapshotDetailedAsync("WinPurify Pro Fresh Handover Pre-Purge").ConfigureAwait(false);
                     EmitProgress(
                         1,
                         "Live Safepoint 스냅샷 백업",
@@ -2605,7 +2636,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                         .ToList();
 
                     ProcessSafetyHelper.SafeTerminateProcessesByNames(procNames, logger);
-                    await Task.Delay(250);
+                    await Task.Delay(250).ConfigureAwait(false);
                 }
                 else
                 {
@@ -2803,7 +2834,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                             int sidId = profile.ActiveWindowsSessionId.Value;
                             if (ProcessSafetyHelper.SafeLogoffDisconnectedSession(sidId, profile.Username, logger))
                             {
-                                await Task.Delay(400);
+                                await Task.Delay(400).ConfigureAwait(false);
                             }
                         }
 
@@ -2918,7 +2949,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                             activeRoots,
                             browserTokens.Count > 0 ? browserTokens : null,
                             selectedProfiles.Select(p => p.ProfilePath),
-                            includeGlobalPwaAndUrlSweep: purgedShortcutsArt);
+                            includeGlobalPwaAndUrlSweep: purgedShortcutsArt).ConfigureAwait(false);
 
                         int cleanedLnk = 0;
                         foreach (var sp in orphanShortcuts)
@@ -2976,7 +3007,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                                 {
                                     continue;
                                 }
-                                try { Directory.Delete(wd, true); } catch { }
+                                try { ForceDeleteDirectory(wd, terminateLockers: false); } catch { }
                             }
                         }
                         logger?.Invoke("[Handover 고속 유지보수] 휴지통 비우기 · DNS 캐시 플러시 · 사용자/시스템 Temp 정리를 완료했습니다.");
@@ -2989,8 +3020,8 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
                 // 4. 2차 무결성 검증 재스캔 (디스크 및 자격 증명 실제 재확인)
                 EmitProgress(4, "2차 무결성 검증 재스캔", 92, "잔여 흔적 교차 확인", "[Handover Step 4/4] 2차 무결성 검증 재스캔 실행 중...");
-                var postProfiles = await ScanUserProfilesAsync(null);
-                var postArtifacts = await ScanSessionArtifactsAsync(postProfiles, null);
+                var postProfiles = await ScanUserProfilesAsync(null).ConfigureAwait(false);
+                var postArtifacts = await ScanSessionArtifactsAsync(postProfiles, null).ConfigureAwait(false);
 
                 var selectedProfilePaths = new HashSet<string>(selectedProfiles.Select(p => p.ProfilePath), StringComparer.OrdinalIgnoreCase);
                 int remainingSelectedProfiles = postProfiles.Count(p => selectedProfilePaths.Contains(p.ProfilePath));
@@ -3105,7 +3136,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
 
                 if (teardownRemoteAgent)
                 {
-                    await TeardownBenchRemoteAgentAsync(logger);
+                    await TeardownBenchRemoteAgentAsync(logger).ConfigureAwait(false);
                 }
 
                 EmitProgress(4, "검증 완료", 100, "완료", $"[Handover 검증] {summaryMsg}");
@@ -3134,7 +3165,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 };
                 HandoverPolicyService.EnsureVerificationDigest(finalSummary);
                 return finalSummary;
-            });
+            }).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -3241,8 +3272,8 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             string presetLabel = customPreset != null ? $"Custom:{customPreset.Name}" : preset.ToString();
             LoggerService.Instance.LogMain($"[Headless Handover] 자동 클린 인수인계 시작 (Preset: {presetLabel}, WLAN: {execOpts.IncludeWlanReset}, QuickMaint: {execOpts.RunQuickMaintenance}, SkipAutostart: {execOpts.SkipAutostartWipe}, LogoffDisc: {execOpts.LogoffDisconnectedSessions}, RestorePoint: {execOpts.CreateSystemRestorePoint}, ExplorerRestart: {execOpts.RestartExplorer}, TeardownRemote: {execOpts.TeardownRemoteAgent})");
 
-            var profiles = await ScanUserProfilesAsync(m => LoggerService.Instance.LogMain(m));
-            var artifacts = await ScanSessionArtifactsAsync(profiles, m => LoggerService.Instance.LogMain(m));
+            var profiles = await ScanUserProfilesAsync(m => LoggerService.Instance.LogMain(m)).ConfigureAwait(false);
+            var artifacts = await ScanSessionArtifactsAsync(profiles, m => LoggerService.Instance.LogMain(m)).ConfigureAwait(false);
             if (customPreset != null)
             {
                 ApplyCustomHandoverPreset(profiles, artifacts, customPreset);
@@ -3268,7 +3299,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 skipAutostartWipe: execOpts.SkipAutostartWipe,
                 logoffDisconnectedSessions: execOpts.LogoffDisconnectedSessions,
                 createSystemRestorePoint: execOpts.CreateSystemRestorePoint
-            );
+            ).ConfigureAwait(false);
             headlessSw.Stop();
 
             try
@@ -3738,7 +3769,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 RemoteAgentService.Instance.StopAgent();
                 await FirewallService.RemoveRemotePortsFirewallRulesAsync(
                     RemoteAgentService.DefaultDiscoveryPort,
-                    RemoteAgentService.DefaultTlsPort);
+                    RemoteAgentService.DefaultTlsPort).ConfigureAwait(false);
 
                 if (AppEnvironment.IsWindowsServiceRegistered())
                 {
@@ -3872,7 +3903,10 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                     psi.ArgumentList.Add(arg);
                 }
                 using var proc = Process.Start(psi);
-                proc?.WaitForExit(5000);
+                if (proc != null && !proc.WaitForExit(5000))
+                {
+                    try { proc.Kill(false); } catch { }
+                }
             }
             catch { }
         }
@@ -3898,13 +3932,17 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                 using var proc = Process.Start(psi);
                 if (proc == null) return (-1, string.Empty, string.Empty);
 
-                string stdout = proc.StandardOutput.ReadToEnd();
-                string stderr = proc.StandardError.ReadToEnd();
+                var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                var stderrTask = proc.StandardError.ReadToEndAsync();
                 if (!proc.WaitForExit(timeoutMs))
                 {
                     try { proc.Kill(false); } catch { }
-                    return (-2, stdout, stderr);
+                    Task.WhenAny(Task.WhenAll(stdoutTask, stderrTask), Task.Delay(300)).GetAwaiter().GetResult();
+                    return (-2, stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty, stderrTask.IsCompletedSuccessfully ? stderrTask.Result : string.Empty);
                 }
+                Task.WhenAny(Task.WhenAll(stdoutTask, stderrTask), Task.Delay(500)).GetAwaiter().GetResult();
+                string stdout = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
+                string stderr = stderrTask.IsCompletedSuccessfully ? stderrTask.Result : string.Empty;
                 return (proc.ExitCode, stdout, stderr);
             }
             catch

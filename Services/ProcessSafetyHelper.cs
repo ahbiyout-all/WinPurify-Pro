@@ -173,6 +173,7 @@ namespace WinPurifyPro.Services
         {
             public HashSet<int> ProtectedPids { get; } = new();
             public Dictionary<int, string> NamesByPid { get; } = new();
+            public Dictionary<int, int> ParentByPid { get; } = new();
             public Dictionary<int, List<int>> ChildrenByParent { get; } = new();
         }
 
@@ -261,18 +262,14 @@ namespace WinPurifyPro.Services
 
             void AddPidWithAncestors(int seedPid)
             {
-                if (seedPid <= 4) return;
-                result.Add(seedPid);
-                // Add matching process ancestors from snapshot if available
-                if (tree.ChildrenByParent.Count > 0)
+                int cursor = seedPid;
+                var visited = new HashSet<int>();
+                for (int depth = 0; depth < 64; depth++)
                 {
-                    foreach (var kv in tree.ChildrenByParent)
-                    {
-                        if (kv.Value.Contains(seedPid) && kv.Key > 4)
-                        {
-                            result.Add(kv.Key);
-                        }
-                    }
+                    if (cursor <= 4 || !visited.Add(cursor)) break;
+                    result.Add(cursor);
+                    if (!tree.ParentByPid.TryGetValue(cursor, out int parentPid) || parentPid == cursor) break;
+                    cursor = parentPid;
                 }
             }
 
@@ -338,6 +335,7 @@ namespace WinPurifyPro.Services
 
                             snap.NamesByPid[pid] = exeName;
                             parentByPid[pid] = ppid;
+                            snap.ParentByPid[pid] = ppid;
 
                             if (!snap.ChildrenByParent.TryGetValue(ppid, out var children))
                             {
@@ -711,12 +709,15 @@ namespace WinPurifyPro.Services
                 });
 
                 if (proc == null) return map;
-                string stdout = proc.StandardOutput.ReadToEnd();
+                var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                var stderrTask = proc.StandardError.ReadToEndAsync();
                 if (!proc.WaitForExit(3000))
                 {
                     try { proc.Kill(false); } catch { }
                     return map;
                 }
+                Task.WhenAny(Task.WhenAll(stdoutTask, stderrTask), Task.Delay(500)).GetAwaiter().GetResult();
+                string stdout = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
 
                 if (string.IsNullOrWhiteSpace(stdout)) return map;
 
@@ -793,6 +794,30 @@ namespace WinPurifyPro.Services
                 return false;
             }
 
+            if (!string.IsNullOrWhiteSpace(expectedUsername))
+            {
+                string expectedLeaf = expectedUsername.Trim();
+                int slashIdx = expectedLeaf.LastIndexOf('\\');
+                if (slashIdx >= 0 && slashIdx + 1 < expectedLeaf.Length)
+                {
+                    expectedLeaf = expectedLeaf.Substring(slashIdx + 1);
+                }
+
+                string liveLeaf = liveUser.Trim();
+                int liveSlashIdx = liveLeaf.LastIndexOf('\\');
+                if (liveSlashIdx >= 0 && liveSlashIdx + 1 < liveLeaf.Length)
+                {
+                    liveLeaf = liveLeaf.Substring(liveSlashIdx + 1);
+                }
+
+                if (!liveUser.Equals(expectedUsername.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                    !liveLeaf.Equals(expectedLeaf, StringComparison.OrdinalIgnoreCase))
+                {
+                    logger?.Invoke($"[Session Guard] 세션 ID:{sessionId} 사용자 변경 감지 (예상={expectedUsername}, 현재={liveUser}): 오로그오프 방지를 위해 건너뜁니다.");
+                    return false;
+                }
+            }
+
             try
             {
                 if (WTSLogoffSession(WTS_CURRENT_SERVER_HANDLE, sessionId, true))
@@ -811,8 +836,13 @@ namespace WinPurifyPro.Services
                     UseShellExecute = false,
                     CreateNoWindow = true
                 });
-                proc?.WaitForExit(5000);
-                return proc != null && proc.ExitCode == 0;
+                if (proc == null) return false;
+                if (!proc.WaitForExit(5000))
+                {
+                    try { proc.Kill(false); } catch { }
+                    return false;
+                }
+                return proc.ExitCode == 0;
             }
             catch
             {

@@ -117,7 +117,7 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
   const [domainFilter, setDomainFilter] = useState<
     'all' | 'BrowserSession' | 'AppSession' | 'CredentialAndNetwork' | 'OsEnvironment' | 'PersonalFolder'
   >('all');
-  const [dryRunTab, setDryRunTab] = useState<'targets' | 'excluded'>('targets');
+  const [dryRunTab, setDryRunTab] = useState<'targets' | 'excluded' | 'diff'>('targets');
   const [isCustomPresetOpen, setIsCustomPresetOpen] = useState(false);
   const [customPresetName, setCustomPresetName] = useState('');
   const [customPresetDesc, setCustomPresetDesc] = useState('');
@@ -1272,6 +1272,17 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                   >
                     보존 · 보호 목록 ({dryRunReport ? dryRunReport.protectedOrExcluded.length : exclusions.length})
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setDryRunTab('diff')}
+                    className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                      dryRunTab === 'diff'
+                        ? isLight ? 'bg-slate-900 text-white' : 'bg-sky-600 text-white'
+                        : tokens.btnSecondary
+                    }`}
+                  >
+                    변경 전후(Diff)
+                  </button>
                 </div>
                 <span className={`text-[11px] ${tokens.muted}`}>무삭제 시뮬레이션 결과</span>
               </div>
@@ -1295,20 +1306,59 @@ export const HandoverWorkspace: React.FC<HandoverWorkspaceProps> = ({
                   ) : (
                     <div className={`p-4 text-center text-xs ${tokens.muted}`}>선택된 소거 대상이 없습니다.</div>
                   )
-                ) : dryRunReport && dryRunReport.protectedOrExcluded.length > 0 ? (
-                  dryRunReport.protectedOrExcluded.map(item => (
-                    <div key={item.id} className={`px-3 py-2 flex items-center justify-between gap-3 border-b last:border-b-0 ${tokens.rowBorder}`}>
-                      <div className="min-w-0">
-                        <div className="font-medium truncate">{item.title}</div>
-                        <div className={`text-[11px] font-mono truncate ${tokens.accentGreen}`}>
-                          {item.exclusionNote || item.actionLabel} · {item.pathsSummary}
+                ) : dryRunTab === 'excluded' ? (
+                  dryRunReport && dryRunReport.protectedOrExcluded.length > 0 ? (
+                    dryRunReport.protectedOrExcluded.map(item => (
+                      <div key={item.id} className={`px-3 py-2 flex items-center justify-between gap-3 border-b last:border-b-0 ${tokens.rowBorder}`}>
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{item.title}</div>
+                          <div className={`text-[11px] font-mono truncate ${tokens.accentGreen}`}>
+                            {item.exclusionNote || item.actionLabel} · {item.pathsSummary}
+                          </div>
                         </div>
+                        <span className={`text-[11px] shrink-0 ${tokens.muted}`}>보존됨</span>
                       </div>
-                      <span className={`text-[11px] shrink-0 ${tokens.muted}`}>보존됨</span>
-                    </div>
-                  ))
+                    ))
+                  ) : (
+                    <div className={`p-4 text-center text-xs ${tokens.muted}`}>현재 계정 및 시스템 보호 항목이 여기에 표시됩니다.</div>
+                  )
                 ) : (
-                  <div className={`p-4 text-center text-xs ${tokens.muted}`}>현재 계정 및 시스템 보호 항목이 여기에 표시됩니다.</div>
+                  <div className="p-3 space-y-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={tokens.muted}>사용자 프로필 변경</span>
+                      <span className={`font-mono font-semibold ${selectedProfilesCount > 0 ? tokens.accentRed : tokens.accentGreen}`}>
+                        {profiles.length}개 중 -{selectedProfilesCount}개 제거 ({profiles.length - selectedProfilesCount}개 유지)
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={tokens.muted}>세션 · 자격증명 · 앱 영역</span>
+                      <span className={`font-mono font-semibold ${selectedArtifactsCount > 0 ? tokens.accentBlue : tokens.muted}`}>
+                        {artifacts.length}개 중 -{selectedArtifactsCount}개 초기화 (제외/보호 {exclusions.length}건)
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={tokens.muted}>사전 스냅샷 / 복구 가능성</span>
+                      <span className={`font-mono font-semibold ${executionOptions.createSafepoint ? tokens.accentGreen : tokens.accentAmber}`}>
+                        {executionOptions.createSafepoint ? 'Live Safepoint (.reg) 생성 · 파일/세션 영구 삭제' : '스냅샷 미사용 · 즉시 영구 변경'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={tokens.muted}>옵션 변경 내역</span>
+                      <span className="font-mono text-right">
+                        {[
+                          executionOptions.terminateProcesses ? '잠금 프로세스 안전 종료' : null,
+                          executionOptions.logoffDisconnectedSessions ? '연결 끊김 세션 로그오프' : null,
+                          executionOptions.includeWlanReset ? 'Wi-Fi 프로필 초기화' : null,
+                          executionOptions.runQuickMaintenance ? '고속 유지보수(임시/DNS/휴지통)' : null,
+                          executionOptions.createSystemRestorePoint ? 'Windows 복원 지점 생성' : null,
+                          executionOptions.restartExplorer ? 'Explorer 재시작' : null
+                        ].filter(Boolean).join(' · ') || '추가 옵션 없음'}
+                      </span>
+                    </div>
+                    <div className={`pt-1.5 border-t ${tokens.rowBorder} ${tokens.muted}`}>
+                      ※ --worker-exec 분리 워커와 보호 PID 가드로 메인 앱 프로세스 및 현재 활성 계정은 보호됩니다.
+                    </div>
+                  </div>
                 )}
               </div>
             </div>

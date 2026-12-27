@@ -1,12 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using WinPurifyPro.Models;
 using WinPurifyPro.Services;
 
@@ -15,7 +23,205 @@ namespace WinPurifyPro.ViewModels
     public class CommanderViewModel : System.ComponentModel.INotifyPropertyChanged
     {
         public ObservableCollection<RemoteNodeItem> RemoteNodes { get; set; } = new();
+        public ICollectionView FilteredRemoteNodes { get; }
+        public ObservableCollection<string> GroupFilterOptions { get; } = new() { "전체 그룹" };
+        public ObservableCollection<string> StatusFilterOptions { get; } = new() { "전체 상태", "온라인", "오프라인", "실패/점검", "차단 있음" };
         public ObservableCollection<string> CommanderLogs { get; set; } = new();
+
+        private string _nodeSearchText = string.Empty;
+        public string NodeSearchText
+        {
+            get => _nodeSearchText;
+            set
+            {
+                if (_nodeSearchText != value)
+                {
+                    _nodeSearchText = value ?? string.Empty;
+                    OnPropertyChanged();
+                    RefreshFilteredNodes();
+                }
+            }
+        }
+
+        private string _selectedGroupFilter = "전체 그룹";
+        public string SelectedGroupFilter
+        {
+            get => _selectedGroupFilter;
+            set
+            {
+                string next = string.IsNullOrWhiteSpace(value) ? "전체 그룹" : value;
+                if (_selectedGroupFilter != next)
+                {
+                    _selectedGroupFilter = next;
+                    OnPropertyChanged();
+                    RefreshFilteredNodes();
+                }
+            }
+        }
+
+        private string _selectedStatusFilter = "전체 상태";
+        public string SelectedStatusFilter
+        {
+            get => _selectedStatusFilter;
+            set
+            {
+                string next = string.IsNullOrWhiteSpace(value) ? "전체 상태" : value;
+                if (_selectedStatusFilter != next)
+                {
+                    _selectedStatusFilter = next;
+                    OnPropertyChanged();
+                    RefreshFilteredNodes();
+                }
+            }
+        }
+
+        private string _targetGroupNameInput = string.Empty;
+        public string TargetGroupNameInput
+        {
+            get => _targetGroupNameInput;
+            set { if (_targetGroupNameInput != value) { _targetGroupNameInput = value ?? string.Empty; OnPropertyChanged(); } }
+        }
+
+        public int FilteredNodesCount => FilteredRemoteNodes.Cast<object>().Count();
+        public int SelectedAnyNodesCount => RemoteNodes.Count(n => n.IsSelected);
+        public int OfflineNodesCount => RemoteNodes.Count(n => !n.IsOnline);
+
+        // Auto-Refresh Telemetry (Opt-In Timer with Configurable Interval)
+        private readonly DispatcherTimer _autoRefreshTimer = new DispatcherTimer();
+        public ObservableCollection<int> AutoRefreshIntervalOptions { get; } = new() { 15, 30, 60, 120 };
+
+        private bool _isAutoRefreshEnabled;
+        public bool IsAutoRefreshEnabled
+        {
+            get => _isAutoRefreshEnabled;
+            set
+            {
+                if (_isAutoRefreshEnabled != value)
+                {
+                    _isAutoRefreshEnabled = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(AutoRefreshButtonText));
+                    UpdateAutoRefreshTimerState();
+                }
+            }
+        }
+
+        private int _selectedAutoRefreshSeconds = 30;
+        public int SelectedAutoRefreshSeconds
+        {
+            get => _selectedAutoRefreshSeconds;
+            set
+            {
+                int next = value < 10 ? 15 : value;
+                if (_selectedAutoRefreshSeconds != next)
+                {
+                    _selectedAutoRefreshSeconds = next;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(AutoRefreshButtonText));
+                    if (IsAutoRefreshEnabled)
+                    {
+                        _autoRefreshTimer.Interval = TimeSpan.FromSeconds(next);
+                        AddCommanderLog($"[자동 갱신] 텔레메트리 자동 갱신 주기가 {next}초로 변경되었습니다.");
+                    }
+                }
+            }
+        }
+
+        public string AutoRefreshButtonText => IsAutoRefreshEnabled
+            ? $"⏱ 자동 ON ({SelectedAutoRefreshSeconds}s)"
+            : "⏱ 자동 OFF";
+
+        // Inline Node Edit Modal State
+        private RemoteNodeItem? _editingNode;
+        private bool _isNodeEditModalOpen;
+        public bool IsNodeEditModalOpen
+        {
+            get => _isNodeEditModalOpen;
+            set { if (_isNodeEditModalOpen != value) { _isNodeEditModalOpen = value; OnPropertyChanged(); } }
+        }
+
+        private string _editNodeName = string.Empty;
+        public string EditNodeName
+        {
+            get => _editNodeName;
+            set { if (_editNodeName != value) { _editNodeName = value ?? string.Empty; OnPropertyChanged(); } }
+        }
+
+        private string _editNodeIp = string.Empty;
+        public string EditNodeIp
+        {
+            get => _editNodeIp;
+            set { if (_editNodeIp != value) { _editNodeIp = value ?? string.Empty; OnPropertyChanged(); } }
+        }
+
+        private string _editNodePort = "9874";
+        public string EditNodePort
+        {
+            get => _editNodePort;
+            set { if (_editNodePort != value) { _editNodePort = value ?? string.Empty; OnPropertyChanged(); } }
+        }
+
+        private string _editNodeGroup = string.Empty;
+        public string EditNodeGroup
+        {
+            get => _editNodeGroup;
+            set { if (_editNodeGroup != value) { _editNodeGroup = value ?? string.Empty; OnPropertyChanged(); } }
+        }
+
+        private string _editNodeMac = string.Empty;
+        public string EditNodeMac
+        {
+            get => _editNodeMac;
+            set { if (_editNodeMac != value) { _editNodeMac = value ?? string.Empty; OnPropertyChanged(); } }
+        }
+
+        private string _editNodeValidationError = string.Empty;
+        public string EditNodeValidationError
+        {
+            get => _editNodeValidationError;
+            set
+            {
+                if (_editNodeValidationError != value)
+                {
+                    _editNodeValidationError = value ?? string.Empty;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(HasEditNodeValidationError));
+                }
+            }
+        }
+        public bool HasEditNodeValidationError => !string.IsNullOrWhiteSpace(EditNodeValidationError);
+
+        // Wait-Until-Online Polling after Wake-on-LAN
+        private int _isRefreshingTelemetry;
+        private CancellationTokenSource? _wolPollCts;
+        private bool _waitOnlineAfterWol = true;
+        public bool WaitOnlineAfterWol
+        {
+            get => _waitOnlineAfterWol;
+            set { if (_waitOnlineAfterWol != value) { _waitOnlineAfterWol = value; OnPropertyChanged(); } }
+        }
+
+        private bool _isWolPolling;
+        public bool IsWolPolling
+        {
+            get => _isWolPolling;
+            set
+            {
+                if (_isWolPolling != value)
+                {
+                    _isWolPolling = value;
+                    OnPropertyChanged();
+                    CommandManager.InvalidateRequerySuggested();
+                }
+            }
+        }
+
+        private string _wolPollingStatusText = string.Empty;
+        public string WolPollingStatusText
+        {
+            get => _wolPollingStatusText;
+            set { if (_wolPollingStatusText != value) { _wolPollingStatusText = value ?? string.Empty; OnPropertyChanged(); } }
+        }
 
         private bool _isScanning;
         public bool IsScanning
@@ -28,8 +234,33 @@ namespace WinPurifyPro.ViewModels
         public bool IsExecutingBatch
         {
             get => _isExecutingBatch;
-            set { if (_isExecutingBatch != value) { _isExecutingBatch = value; OnPropertyChanged(); } }
+            set
+            {
+                if (_isExecutingBatch != value)
+                {
+                    _isExecutingBatch = value;
+                    OnPropertyChanged();
+                    CommandManager.InvalidateRequerySuggested();
+                }
+            }
         }
+
+        // Failed-only batch retry tracking
+        private readonly List<RemoteNodeItem> _lastFailedBatchNodes = new();
+        private string _lastBatchActionLabel = string.Empty;
+        private Func<IReadOnlyList<RemoteNodeItem>, Task>? _lastBatchRetryRunner;
+
+        public int FailedNodesCount => _lastFailedBatchNodes.Count;
+        public bool HasFailedNodes => _lastFailedBatchNodes.Count > 0;
+        public string LastBatchActionLabel
+        {
+            get => _lastBatchActionLabel;
+            private set { if (_lastBatchActionLabel != value) { _lastBatchActionLabel = value; OnPropertyChanged(); OnPropertyChanged(nameof(RetryFailedNodesTooltip)); } }
+        }
+        public string RetryFailedNodesButtonText => HasFailedNodes ? $"🔁 실패 재시도 ({FailedNodesCount}대)" : "🔁 실패 재시도";
+        public string RetryFailedNodesTooltip => HasFailedNodes
+            ? $"직전 [{LastBatchActionLabel}] 배치에서 실패한 {FailedNodesCount}대 노드만 다시 실행합니다."
+            : "직전 배치 실행에서 실패한 노드가 없습니다.";
 
         private string _clusterSecretKey = ClusterSecurityVault.GetOrCreateClusterKey();
         public string ClusterSecretKey
@@ -439,6 +670,16 @@ namespace WinPurifyPro.ViewModels
         public ICommand SelectAllNodesCommand { get; }
         public ICommand DeselectAllNodesCommand { get; }
         public ICommand AddCustomNodeCommand { get; }
+        public ICommand ResetFiltersCommand { get; }
+        public ICommand ExportNodeListCsvCommand { get; }
+        public ICommand ExportNodeListJsonCommand { get; }
+        public ICommand ImportNodeListCommand { get; }
+        public ICommand BatchWakeOnLanCommand { get; }
+        public ICommand BatchAssignGroupCommand { get; }
+        public ICommand OpenNodeEditModalCommand { get; }
+        public ICommand SaveNodeEditCommand { get; }
+        public ICommand CancelNodeEditCommand { get; }
+        public ICommand CancelWolPollingCommand { get; }
 
         // Per-Node Quick Actions
         public ICommand SingleNodeRestorePointCommand { get; }
@@ -477,11 +718,21 @@ namespace WinPurifyPro.ViewModels
 
         public ICommand OpenCommanderLogFolderCommand { get; }
         public ICommand ExportCommanderLogsCommand { get; }
+        public ICommand ExportFailureDiagnosticsCsvCommand { get; }
+        public ICommand ExportFailureDiagnosticsJsonCommand { get; }
+        public ICommand RetryFailedNodesCommand { get; }
         public ICommand ClearCommanderLogsCommand { get; }
         public ICommand ToggleAutoSaveLogsCommand { get; }
 
         public CommanderViewModel()
         {
+            FilteredRemoteNodes = CollectionViewSource.GetDefaultView(RemoteNodes);
+            FilteredRemoteNodes.Filter = MatchesNodeFilter;
+            RemoteNodes.CollectionChanged += OnRemoteNodesCollectionChanged;
+
+            _autoRefreshTimer.Interval = TimeSpan.FromSeconds(_selectedAutoRefreshSeconds);
+            _autoRefreshTimer.Tick += OnAutoRefreshTimerTick;
+
             ReloadCommanderHandoverPresets();
             DiscoverNodesCommand = new RelayCommand(async _ => await DiscoverNodesAsync(), _ => !IsScanning);
             ToggleAgentServerCommand = new RelayCommand(_ => ToggleAgentServer());
@@ -684,6 +935,13 @@ namespace WinPurifyPro.ViewModels
                 if (param is RemoteNodeItem n)
                 {
                     RemoteNodes.Remove(n);
+                    if (_lastFailedBatchNodes.Remove(n))
+                    {
+                        if (_lastFailedBatchNodes.Count == 0) _lastBatchRetryRunner = null;
+                        NotifyFailedNodesState();
+                    }
+                    RefreshGroupFilterOptions();
+                    SaveFleetInventory();
                     NotifyCounts();
                     AddCommanderLog($"[Node 제거] {n.Name} ({n.IpAddress}) 관제 대시보드에서 제외됨");
                 }
@@ -708,6 +966,7 @@ namespace WinPurifyPro.ViewModels
                         node.TlsThumbprint = res.TlsThumbprint;
                         node.TlsEnabled = true;
                         RemotePairingPinInput = string.Empty;
+                        SaveFleetInventory();
                         CommanderStatus = $"[{node.Name}] TLS 페어링 및 키 동기화 완료";
                         AddCommanderLog($"[페어링 성공] {node.Name} ({node.IpAddress}:{node.TlsPort}) TOFU 인증서 지문 고정 완료");
                     }
@@ -724,7 +983,9 @@ namespace WinPurifyPro.ViewModels
                 if (param is RemoteNodeItem node)
                 {
                     ClusterSecurityVault.ResetPinnedNodeCertificate(node.IpAddress, node.TlsPort);
+                    RemoteCommanderManager.Instance.ClearExpectedThumbprint(node.IpAddress);
                     node.TlsThumbprint = string.Empty;
+                    SaveFleetInventory();
                     AddCommanderLog($"[TOFU 초기화] {node.Name} ({node.IpAddress}:{node.TlsPort}) 고정 인증서 지문이 초기화되었습니다.");
                 }
             });
@@ -740,12 +1001,12 @@ namespace WinPurifyPro.ViewModels
             {
                 try
                 {
-                    string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-                    string targetFile = System.IO.Path.Combine(desktop, $"WinPurifyCommander_Log_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+                    string exportDir = ResolveExportDirectory();
+                    string targetFile = System.IO.Path.Combine(exportDir, $"WinPurifyCommander_Log_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
                     bool success = LoggerService.Instance.ExportLogs(targetFile, CommanderLogs, "WinPurify Central Commander Fleet Logs");
                     if (success)
                     {
-                        AddCommanderLog($"[로그 내보내기] 관제 작업 로그를 바탕화면에 저장 완료: {System.IO.Path.GetFileName(targetFile)}");
+                        AddCommanderLog($"[로그 내보내기] 관제 작업 로그 저장 완료: {targetFile}");
                     }
                     else
                     {
@@ -757,6 +1018,30 @@ namespace WinPurifyPro.ViewModels
                     AddCommanderLog($"[로그 내보내기 오류] {ex.Message}");
                 }
             });
+
+            ExportFailureDiagnosticsCsvCommand = new RelayCommand(_ => ExecuteExportFailureDiagnosticsCsv());
+            ExportFailureDiagnosticsJsonCommand = new RelayCommand(_ => ExecuteExportFailureDiagnosticsJson());
+            RetryFailedNodesCommand = new RelayCommand(
+                async _ => await ExecuteRetryFailedNodesAsync(),
+                _ => !IsExecutingBatch && HasFailedNodes && _lastBatchRetryRunner != null);
+
+            ResetFiltersCommand = new RelayCommand(_ => ResetNodeFilters());
+            ExportNodeListCsvCommand = new RelayCommand(_ => ExecuteExportNodeListCsv());
+            ExportNodeListJsonCommand = new RelayCommand(_ => ExecuteExportNodeListJson());
+            ImportNodeListCommand = new RelayCommand(_ => ExecuteImportNodeList());
+            BatchWakeOnLanCommand = new RelayCommand(
+                async _ => await ExecuteBatchWakeOnLanAsync(),
+                _ => !IsExecutingBatch && SelectedAnyNodesCount > 0);
+            BatchAssignGroupCommand = new RelayCommand(
+                _ => ExecuteBatchAssignGroup(),
+                _ => SelectedAnyNodesCount > 0 && !string.IsNullOrWhiteSpace(TargetGroupNameInput));
+
+            OpenNodeEditModalCommand = new RelayCommand(
+                param => OpenNodeEditModal(param as RemoteNodeItem),
+                param => param is RemoteNodeItem);
+            SaveNodeEditCommand = new RelayCommand(_ => SaveNodeEdit());
+            CancelNodeEditCommand = new RelayCommand(_ => CloseNodeEditModal());
+            CancelWolPollingCommand = new RelayCommand(_ => CancelWolPolling(), _ => IsWolPolling);
 
             ClearCommanderLogsCommand = new RelayCommand(_ =>
             {
@@ -833,6 +1118,11 @@ namespace WinPurifyPro.ViewModels
                 });
                 AddCommanderLog($"[Commander 초기화 안내] 로컬 텔레메트리 기본값 적용 ({ex.Message})");
             }
+
+            LoadSavedFleetInventory();
+            RefreshGroupFilterOptions();
+            RefreshFilteredNodes();
+            NotifyCounts();
         }
 
         public void ToggleAgentServer()
@@ -878,7 +1168,9 @@ namespace WinPurifyPro.ViewModels
                 var found = await RemoteCommanderManager.Instance.DiscoverLocalNodesAsync();
                 foreach (var node in found)
                 {
-                    if (!RemoteNodes.Any(n => n.IpAddress == node.IpAddress && n.Port == node.Port))
+                    if (!RemoteNodes.Any(n =>
+                        string.Equals(n.IpAddress, node.IpAddress, StringComparison.OrdinalIgnoreCase) &&
+                        n.TlsPort == node.TlsPort))
                     {
                         RemoteNodes.Add(node);
                         AddCommanderLog($"[Discovery 발견] 새 노드 연결: {node.Name} ({node.IpAddress}:{node.TlsPort}, {node.SecurityBadge})");
@@ -886,6 +1178,8 @@ namespace WinPurifyPro.ViewModels
                 }
 
                 await RefreshAllTelemetryAsync();
+                RefreshGroupFilterOptions();
+                SaveFleetInventory();
                 CommanderStatus = $"하이브리드 탐색 완료 (총 {RemoteNodes.Count}대 등록됨)";
             }
             catch (Exception ex)
@@ -895,45 +1189,93 @@ namespace WinPurifyPro.ViewModels
             finally
             {
                 IsScanning = false;
+                RefreshFilteredNodes();
                 NotifyCounts();
             }
         }
 
         public async Task RefreshAllTelemetryAsync()
         {
-            foreach (var node in RemoteNodes.ToList())
+            if (Interlocked.CompareExchange(ref _isRefreshingTelemetry, 1, 0) != 0)
             {
-                var tel = await RemoteCommanderManager.Instance.FetchTelemetryAsync(node.IpAddress, node.Port, node.TlsPort);
-                if (tel != null)
-                {
-                    node.IsOnline = true;
-                    node.TlsEnabled = tel.TlsSupported;
-                    if (tel.TlsPort > 0) node.TlsPort = tel.TlsPort;
-                    if (!string.IsNullOrWhiteSpace(tel.TlsThumbprint)) node.TlsThumbprint = tel.TlsThumbprint;
-
-                    if (!string.IsNullOrWhiteSpace(tel.ClientIp) && !tel.ClientIp.StartsWith("127.") && !tel.ClientIp.StartsWith("169.254."))
-                    {
-                        if (node.IpAddress.StartsWith("127.") || node.IpAddress.StartsWith("::1"))
-                        {
-                            node.IpAddress = tel.ClientIp;
-                        }
-                    }
-
-                    node.CpuUsage = tel.CpuUsagePercent;
-                    node.RamUsage = tel.RamUsagePercent;
-                    node.RamText = tel.RamUsageText;
-                    node.DiskText = tel.DiskFreeText;
-                    node.OptimizationScore = tel.OptimizationScore;
-                    node.AppliedRules = tel.AppliedRulesCount;
-                    node.TotalRules = tel.TotalRulesCount;
-                    node.LastSeen = tel.TlsSupported ? "TLS 1.3 동기화됨" : "응답 없음";
-                }
-                else
-                {
-                    node.LastSeen = "응답 대기";
-                }
+                return;
             }
-            NotifyCounts();
+
+            try
+            {
+                var nodes = RemoteNodes.ToList();
+                if (nodes.Count == 0)
+                {
+                    NotifyCounts();
+                    return;
+                }
+
+                using var throttler = new System.Threading.SemaphoreSlim(12);
+                var probeTasks = nodes.Select(async node =>
+                {
+                    await throttler.WaitAsync().ConfigureAwait(false);
+                    try
+                    {
+                        var tel = await RemoteCommanderManager.Instance
+                            .FetchTelemetryAsync(node.IpAddress, node.Port, node.TlsPort)
+                            .ConfigureAwait(false);
+                        return (Node: node, Telemetry: tel);
+                    }
+                    finally
+                    {
+                        throttler.Release();
+                    }
+                }).ToList();
+
+                var snapshots = await Task.WhenAll(probeTasks);
+
+                foreach (var (node, tel) in snapshots)
+                {
+                    if (!RemoteNodes.Contains(node)) continue;
+
+                    if (tel != null)
+                    {
+                        node.IsOnline = true;
+                        node.TlsEnabled = tel.TlsSupported;
+                        if (tel.TlsPort > 0) node.TlsPort = tel.TlsPort;
+                        if (!string.IsNullOrWhiteSpace(tel.TlsThumbprint)) node.TlsThumbprint = tel.TlsThumbprint;
+
+                        if (!string.IsNullOrWhiteSpace(tel.ClientIp) && !tel.ClientIp.StartsWith("127.") && !tel.ClientIp.StartsWith("169.254."))
+                        {
+                            bool isLoopback = node.IpAddress.StartsWith("127.") || node.IpAddress.StartsWith("::1");
+                            bool endpointTaken = RemoteNodes.Any(other =>
+                                !ReferenceEquals(other, node) &&
+                                string.Equals(other.IpAddress, tel.ClientIp, StringComparison.OrdinalIgnoreCase) &&
+                                other.TlsPort == node.TlsPort);
+                            if (isLoopback && !endpointTaken)
+                            {
+                                node.IpAddress = tel.ClientIp;
+                            }
+                        }
+
+                        node.CpuUsage = tel.CpuUsagePercent;
+                        node.RamUsage = tel.RamUsagePercent;
+                        node.RamText = tel.RamUsageText;
+                        node.DiskText = tel.DiskFreeText;
+                        node.OptimizationScore = tel.OptimizationScore;
+                        node.AppliedRules = tel.AppliedRulesCount;
+                        node.TotalRules = tel.TotalRulesCount;
+                        node.LastSeen = tel.TlsSupported ? "TLS 1.3 동기화됨" : "응답 없음";
+                    }
+                    else
+                    {
+                        node.IsOnline = false;
+                        node.LastSeen = "오프라인 (응답 없음)";
+                    }
+                }
+                SaveFleetInventory();
+                RefreshFilteredNodes();
+                NotifyCounts();
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isRefreshingTelemetry, 0);
+            }
         }
 
         private static string FormatTargetNodesSummary(IReadOnlyList<RemoteNodeItem> targets)
@@ -1269,7 +1611,7 @@ namespace WinPurifyPro.ViewModels
             string label = chosen?.DisplayName ?? "이전 사용자+세션";
             IsExecutingBatch = true;
             CommanderStatus = $"선택된 {targets.Count}대 PC에 클린 인수인계 [{label}] 실행 중...";
-            AddCommanderLog($"[Fleet Handover] {targets.Count}대 노드에 '{label}' 정책 배포 (WLAN={opts.IncludeWlanReset}, Explorer={opts.RestartExplorer}, QuickMaint={opts.RunQuickMaintenance}, SkipStartup={opts.SkipAutostartWipe})");
+            AddCommanderLog($"[Fleet Handover] {targets.Count}대 노드에 '{label}' 정책 배포 (WLAN={opts.IncludeWlanReset}, Explorer={opts.RestartExplorer}, QuickMaint={opts.RunQuickMaintenance}, SkipStartup={opts.SkipAutostartWipe}, LogoffDisc={opts.LogoffDisconnectedSessions}, RestorePt={opts.CreateSystemRestorePoint})");
 
             var fleetSw = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -1289,7 +1631,9 @@ namespace WinPurifyPro.ViewModels
                         customTargetDomains: chosen.CustomPreset.SelectedDomains.Select(d => d.ToString()).ToList(),
                         customTargetArtifactIds: chosen.CustomPreset.SelectedArtifactIds.ToList(),
                         runQuickMaintenance: opts.RunQuickMaintenance,
-                        skipAutostartWipe: opts.SkipAutostartWipe)
+                        skipAutostartWipe: opts.SkipAutostartWipe,
+                        logoffDisconnectedSessions: opts.LogoffDisconnectedSessions,
+                        createSystemRestorePoint: opts.CreateSystemRestorePoint)
                     : await RemoteCommanderManager.Instance.BatchFreshHandoverAsync(
                         targets,
                         presetName: mode.ToString(),
@@ -1300,7 +1644,9 @@ namespace WinPurifyPro.ViewModels
                         restartExplorerAfterReset: opts.RestartExplorer,
                         createSafepoint: opts.CreateSafepoint,
                         runQuickMaintenance: opts.RunQuickMaintenance,
-                        skipAutostartWipe: opts.SkipAutostartWipe);
+                        skipAutostartWipe: opts.SkipAutostartWipe,
+                        logoffDisconnectedSessions: opts.LogoffDisconnectedSessions,
+                        createSystemRestorePoint: opts.CreateSystemRestorePoint);
                 fleetSw.Stop();
 
                 int success = results.Count(r => r.Response.Success);
@@ -1308,7 +1654,7 @@ namespace WinPurifyPro.ViewModels
                 var fleetEntries = new List<ExecutionReportItemEntry>();
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, $"FreshHandover:{label}");
                     LogNodeExecutionResult(res.Node, res.Response);
                     fleetEntries.Add(new ExecutionReportItemEntry
                     {
@@ -1321,6 +1667,8 @@ namespace WinPurifyPro.ViewModels
                         DetailNote = res.Response.Message
                     });
                 }
+
+                RecordBatchOutcome($"클린 인수인계 [{label}]", results, retryNodes => ExecuteFreshHandoverForNodesAsync(retryNodes));
 
                 ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromFleetBatch(
                     label,
@@ -1341,9 +1689,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        public async Task ExecuteBatchRestorePointAsync()
+        public async Task ExecuteBatchRestorePointAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (!targets.Any() || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1358,10 +1706,11 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"일괄 복원지점 생성 완료 (성공: {success}/{targets.Count}대)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "CreateRestorePoint");
                     string icon = res.Response.Success ? "✅" : "⚠️";
                     LogNodeExecutionResult(res.Node, res.Response, $"{icon} ");
                 }
+                RecordBatchOutcome("복원 지점 생성", results, retryNodes => ExecuteBatchRestorePointAsync(retryNodes));
             }
             catch (Exception ex)
             {
@@ -1374,9 +1723,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        public async Task ExecuteBatchQuickMaintenanceAsync()
+        public async Task ExecuteBatchQuickMaintenanceAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (!targets.Any() || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1391,9 +1740,10 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"고속 유지보수 일괄 완료 (성공: {success}/{targets.Count}대)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "QuickMaintenance");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome("고속 유지보수", results, retryNodes => ExecuteBatchQuickMaintenanceAsync(retryNodes));
 
                 await RefreshAllTelemetryAsync();
             }
@@ -1408,13 +1758,13 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        public async Task ExecuteBatchApplyPresetAsync()
+        public async Task ExecuteBatchApplyPresetAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null, string? overridePreset = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (!targets.Any() || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
-            string preset = SelectedPreset ?? "Safe";
+            string preset = overridePreset ?? SelectedPreset ?? "Safe";
             CommanderStatus = $"선택된 {targets.Count}대 PC에 [{preset}] 프리셋 일괄 배포 중...";
             AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 [{preset}] 최적화 프로필 패키지 배포 명령 하달");
 
@@ -1426,9 +1776,10 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"[{preset}] 프리셋 일괄 배포 완료 (성공: {success}/{targets.Count}대)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, $"ApplyPreset:{preset}");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome($"프리셋 배포 [{preset}]", results, retryNodes => ExecuteBatchApplyPresetAsync(retryNodes, preset));
 
                 await RefreshAllTelemetryAsync();
             }
@@ -1443,9 +1794,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        public async Task ExecuteBatchFlushDnsAsync()
+        public async Task ExecuteBatchFlushDnsAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (!targets.Any() || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1460,9 +1811,10 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"DNS 플러시 완료 (성공: {success}/{targets.Count}대)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "FlushDns");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome("DNS 플러시", results, retryNodes => ExecuteBatchFlushDnsAsync(retryNodes));
             }
             catch (Exception ex)
             {
@@ -1475,9 +1827,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        public async Task ExecuteBatchDiagnosticsAsync()
+        public async Task ExecuteBatchDiagnosticsAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (!targets.Any() || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1492,9 +1844,10 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"원격 자가진단 완료 (성공: {success}/{targets.Count}대)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "Diagnostics");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome("클러스터 진단", results, retryNodes => ExecuteBatchDiagnosticsAsync(retryNodes));
 
                 await RefreshAllTelemetryAsync();
             }
@@ -1509,9 +1862,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        public async Task ExecuteBatchRebootAsync()
+        public async Task ExecuteBatchRebootAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (!targets.Any() || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1526,9 +1879,10 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"원격 강제 재부팅 명령 하달 완료 (전송: {success}/{targets.Count}대)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "Reboot");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome("원격 재부팅", results, retryNodes => ExecuteBatchRebootAsync(retryNodes));
             }
             catch (Exception ex)
             {
@@ -1541,9 +1895,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        public async Task ExecuteBatchShutdownAsync()
+        public async Task ExecuteBatchShutdownAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (!targets.Any() || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1558,9 +1912,10 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"원격 강제 시스템 종료 명령 하달 완료 (전송: {success}/{targets.Count}대)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "Shutdown");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome("원격 종료", results, retryNodes => ExecuteBatchShutdownAsync(retryNodes));
             }
             catch (Exception ex)
             {
@@ -1573,9 +1928,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private async Task ExecuteBatchRollbackAsync()
+        private async Task ExecuteBatchRollbackAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1590,9 +1945,10 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"세이프포인트 롤백 완료 ({success}/{targets.Count}대 복원 성공)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "Rollback");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome("세이프포인트 롤백", results, retryNodes => ExecuteBatchRollbackAsync(retryNodes));
 
                 await RefreshAllTelemetryAsync();
             }
@@ -1607,9 +1963,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private async Task ExecuteBatchZeroTraceResetAsync()
+        private async Task ExecuteBatchZeroTraceResetAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1624,9 +1980,10 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"Zero-Trace 완전 초기화 완료 ({success}/{targets.Count}대 적용 성공)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "ZeroTraceReset");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome("Zero-Trace 초기화", results, retryNodes => ExecuteBatchZeroTraceResetAsync(retryNodes));
 
                 await RefreshAllTelemetryAsync();
             }
@@ -1641,31 +1998,36 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private async Task ExecuteBatchAccountPurgeAsync()
+        private async Task ExecuteBatchAccountPurgeAsync(
+            IReadOnlyList<RemoteNodeItem>? overrideTargets = null,
+            string? overrideScenario = null,
+            bool? overrideTerminate = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
             try
             {
-                string scenarioName = AccountPurgeScenario.ToLowerInvariant() switch
+                string scenario = overrideScenario ?? AccountPurgeScenario;
+                bool terminate = overrideTerminate ?? TerminateProcessesBeforePurge;
+                string scenarioName = scenario.ToLowerInvariant() switch
                 {
                     "workplace" => "사무실/업무 PC 반납 (Workplace)",
                     "full" => "PC 양도 / 판매 (Zero-Trace 전체)",
                     "public" => "공용 PC / PC방 이용 후 정리 (Public)",
                     "developer" => "개발자 / 보안 점검 (Developer)",
-                    _ => AccountPurgeScenario
+                    _ => scenario
                 };
 
                 CommanderStatus = $"선택된 {targets.Count}대 PC 통합 계정 & 세션 토큰 원격 정화 배포 중 ({scenarioName})...";
-                AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 계정·세션 정화 하달 (시나리오: {scenarioName}, 프로세스 사전종료: {(TerminateProcessesBeforePurge ? "ON" : "OFF")})");
+                AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 계정·세션 정화 하달 (시나리오: {scenarioName}, 프로세스 사전종료: {(terminate ? "ON" : "OFF")})");
 
                 var fleetSw = Stopwatch.StartNew();
                 var results = await RemoteCommanderManager.Instance.BatchPurgeAccountSessionsAsync(
                     targets,
-                    AccountPurgeScenario,
-                    TerminateProcessesBeforePurge);
+                    scenario,
+                    terminate);
                 fleetSw.Stop();
 
                 int success = results.Count(r => r.Response.Success);
@@ -1673,7 +2035,7 @@ namespace WinPurifyPro.ViewModels
                 var entries = new List<ExecutionReportItemEntry>();
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, $"AccountPurge:{scenario}");
                     LogNodeExecutionResult(res.Node, res.Response);
                     entries.Add(new ExecutionReportItemEntry
                     {
@@ -1686,11 +2048,12 @@ namespace WinPurifyPro.ViewModels
                         DetailNote = res.Response.Message
                     });
                 }
+                RecordBatchOutcome($"계정 정화 [{scenario}]", results, retryNodes => ExecuteBatchAccountPurgeAsync(retryNodes, scenario, terminate));
 
                 ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromFleetSpecialOp(
                     $"원격 계정 & 세션 정화 ({scenarioName})",
-                    $"AccountPurge:{AccountPurgeScenario}",
-                    $"선행 종료: {(TerminateProcessesBeforePurge ? "ON" : "OFF")} · TLS 9874 Challenge Nonce",
+                    $"AccountPurge:{scenario}",
+                    $"선행 종료: {(terminate ? "ON" : "OFF")} · TLS 9874 Challenge Nonce",
                     entries,
                     fleetSw.ElapsedMilliseconds));
 
@@ -1711,19 +2074,20 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private async Task ExecuteBatchSyncDefaultProfileAsync()
+        private async Task ExecuteBatchSyncDefaultProfileAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null, bool? overrideBackup = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (targets.Count == 0 || IsExecutingBatch) return;
 
+            bool backupExisting = overrideBackup ?? BackupDefaultProfile;
             IsExecutingBatch = true;
             CommanderStatus = $"선택된 {targets.Count}대 PC에 Windows 기본 프로필(Default) 덮어쓰기 복제 배포 중...";
-            AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 Windows 기본 프로필(Default) 복제 배포 하달 (기존 원본 백업: {(BackupDefaultProfile ? "ON" : "OFF")})");
+            AddCommanderLog($"[Fleet Action] {targets.Count}개 노드 대상 Windows 기본 프로필(Default) 복제 배포 하달 (기존 원본 백업: {(backupExisting ? "ON" : "OFF")})");
 
             var fleetSw = Stopwatch.StartNew();
             try
             {
-                var results = await RemoteCommanderManager.Instance.BatchSyncDefaultProfileAsync(targets, BackupDefaultProfile);
+                var results = await RemoteCommanderManager.Instance.BatchSyncDefaultProfileAsync(targets, backupExisting);
                 fleetSw.Stop();
 
                 int success = results.Count(r => r.Response.Success);
@@ -1731,7 +2095,7 @@ namespace WinPurifyPro.ViewModels
                 var entries = new List<ExecutionReportItemEntry>();
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "DefaultProfileSync");
                     LogNodeExecutionResult(res.Node, res.Response);
                     entries.Add(new ExecutionReportItemEntry
                     {
@@ -1744,11 +2108,12 @@ namespace WinPurifyPro.ViewModels
                         DetailNote = res.Response.Message
                     });
                 }
+                RecordBatchOutcome("기본 프로필 복제", results, retryNodes => ExecuteBatchSyncDefaultProfileAsync(retryNodes, backupExisting));
 
                 ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromFleetSpecialOp(
                     "원격 기본 프로필(Default) 복제 배포",
                     "DefaultProfileSync",
-                    $"순정 백업 생성: {(BackupDefaultProfile ? "ON" : "OFF")} · SID 최소 권한 ACL 적용",
+                    $"순정 백업 생성: {(backupExisting ? "ON" : "OFF")} · SID 최소 권한 ACL 적용",
                     entries,
                     fleetSw.ElapsedMilliseconds));
 
@@ -1767,9 +2132,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private async Task ExecuteBatchRestoreDefaultProfileAsync()
+        private async Task ExecuteBatchRestoreDefaultProfileAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1787,7 +2152,7 @@ namespace WinPurifyPro.ViewModels
                 var entries = new List<ExecutionReportItemEntry>();
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "DefaultProfileRestore");
                     LogNodeExecutionResult(res.Node, res.Response);
                     entries.Add(new ExecutionReportItemEntry
                     {
@@ -1800,6 +2165,7 @@ namespace WinPurifyPro.ViewModels
                         DetailNote = res.Response.Message
                     });
                 }
+                RecordBatchOutcome("기본 프로필 복원", results, retryNodes => ExecuteBatchRestoreDefaultProfileAsync(retryNodes));
 
                 ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromFleetSpecialOp(
                     "원격 기본 프로필(Default) 원본 롤백 복원",
@@ -1823,16 +2189,17 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private async Task ExecuteBatchBrowserFactoryResetAsync()
+        private async Task ExecuteBatchBrowserFactoryResetAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null, string? overrideBrowserTarget = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
             var fleetSw = Stopwatch.StartNew();
             try
             {
-                string bTargetName = BrowserResetTarget.ToLowerInvariant() switch
+                string browserTarget = overrideBrowserTarget ?? BrowserResetTarget;
+                string bTargetName = browserTarget.ToLowerInvariant() switch
                 {
                     "all" => "전체 브라우저 (Chrome, Edge, Whale, Brave, Firefox)",
                     "chrome" => "Google Chrome",
@@ -1840,13 +2207,13 @@ namespace WinPurifyPro.ViewModels
                     "whale" => "Naver Whale",
                     "brave" => "Brave Browser",
                     "firefox" => "Mozilla Firefox",
-                    _ => BrowserResetTarget
+                    _ => browserTarget
                 };
 
                 CommanderStatus = $"선택된 {targets.Count}대 PC에 브라우저 공장 초기화({bTargetName}) 배포 중...";
                 AddCommanderLog($"[Fleet Action 경고] {targets.Count}개 노드 대상 브라우저 공장 초기화 하달 ({bTargetName} 프로필 영구 소거)");
 
-                var results = await RemoteCommanderManager.Instance.BatchBrowserFactoryResetAsync(targets, BrowserResetTarget);
+                var results = await RemoteCommanderManager.Instance.BatchBrowserFactoryResetAsync(targets, browserTarget);
                 fleetSw.Stop();
 
                 int success = results.Count(r => r.Response.Success);
@@ -1854,7 +2221,7 @@ namespace WinPurifyPro.ViewModels
                 var entries = new List<ExecutionReportItemEntry>();
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, $"BrowserFactoryReset:{browserTarget}");
                     LogNodeExecutionResult(res.Node, res.Response);
                     entries.Add(new ExecutionReportItemEntry
                     {
@@ -1867,10 +2234,11 @@ namespace WinPurifyPro.ViewModels
                         DetailNote = res.Response.Message
                     });
                 }
+                RecordBatchOutcome($"브라우저 초기화 [{browserTarget}]", results, retryNodes => ExecuteBatchBrowserFactoryResetAsync(retryNodes, browserTarget));
 
                 ResultsReporterService.AddAndSaveReport(ResultsReporterService.CreateFromFleetSpecialOp(
                     $"원격 브라우저 공장 초기화 ({bTargetName})",
-                    $"BrowserFactoryReset:{BrowserResetTarget}",
+                    $"BrowserFactoryReset:{browserTarget}",
                     "분리된 프로세스 그룹 안전 종료 + Roaming/StartMenu/User Data 완전 소거",
                     entries,
                     fleetSw.ElapsedMilliseconds));
@@ -1890,36 +2258,51 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private async Task ExecuteBatchDeployScheduleAsync()
+        private async Task ExecuteBatchDeployScheduleAsync(
+            IReadOnlyList<RemoteNodeItem>? overrideTargets = null,
+            string? overrideFreq = null,
+            int? overrideDay = null,
+            int? overrideHour = null,
+            int? overrideMinute = null,
+            string? overrideProfile = null,
+            bool? overrideTrimRam = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
             try
             {
-                string dayStr = ScheduleDay switch { 1 => "월요일", 2 => "화요일", 3 => "수요일", 4 => "목요일", 5 => "금요일", 6 => "토요일", _ => "일요일" };
-                string freqStr = ScheduleFrequency.Equals("DAILY", StringComparison.OrdinalIgnoreCase) ? "매일" : $"매주 {dayStr}";
+                string freq = overrideFreq ?? ScheduleFrequency;
+                int day = overrideDay ?? ScheduleDay;
+                int hour = overrideHour ?? ScheduleHour;
+                int minute = overrideMinute ?? ScheduleMinute;
+                string profile = overrideProfile ?? ScheduleProfile;
+                bool trimRam = overrideTrimRam ?? ScheduleAutoTrimRam;
+
+                string dayStr = day switch { 1 => "월요일", 2 => "화요일", 3 => "수요일", 4 => "목요일", 5 => "금요일", 6 => "토요일", _ => "일요일" };
+                string freqStr = freq.Equals("DAILY", StringComparison.OrdinalIgnoreCase) ? "매일" : $"매주 {dayStr}";
                 
                 CommanderStatus = $"선택된 {targets.Count}대 PC에 주간 자동 스케줄러 일괄 배포 중...";
-                AddCommanderLog($"[Fleet Schedule] {targets.Count}대 노드 대상 자동 스케줄러 배포 하달 ({freqStr} {ScheduleHour:D2}:{ScheduleMinute:D2}, 프로필: {ScheduleProfile})");
+                AddCommanderLog($"[Fleet Schedule] {targets.Count}대 노드 대상 자동 스케줄러 배포 하달 ({freqStr} {hour:D2}:{minute:D2}, 프로필: {profile})");
 
                 var results = await RemoteCommanderManager.Instance.BatchConfigureScheduleAsync(
                     targets,
-                    ScheduleFrequency,
-                    ScheduleDay,
-                    ScheduleHour,
-                    ScheduleMinute,
-                    ScheduleProfile,
-                    ScheduleAutoTrimRam);
+                    freq,
+                    day,
+                    hour,
+                    minute,
+                    profile,
+                    trimRam);
 
                 int success = results.Count(r => r.Response.Success);
                 CommanderStatus = $"주간 스케줄러 일괄 배포 완료 ({success}/{targets.Count}대 등록 성공)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, $"ScheduleDeploy:{freq}");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome($"스케줄러 배포 [{freqStr}]", results, retryNodes => ExecuteBatchDeployScheduleAsync(retryNodes, freq, day, hour, minute, profile, trimRam));
 
                 _scheduleSnapshot = null;
                 IsScheduleModalOpen = false;
@@ -1935,9 +2318,9 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
-        private async Task ExecuteBatchUnregisterScheduleAsync()
+        private async Task ExecuteBatchUnregisterScheduleAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
         {
-            var targets = RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+            var targets = ResolveBatchTargets(overrideTargets);
             if (targets.Count == 0 || IsExecutingBatch) return;
 
             IsExecutingBatch = true;
@@ -1952,9 +2335,10 @@ namespace WinPurifyPro.ViewModels
                 CommanderStatus = $"스케줄러 일괄 등록 해제 완료 ({success}/{targets.Count}대 해제 성공)";
                 foreach (var res in results)
                 {
-                    UpdateNodeDiagnostics(res.Node, res.Response);
+                    UpdateNodeDiagnostics(res.Node, res.Response, "ScheduleUnregister");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
+                RecordBatchOutcome("스케줄러 해제", results, retryNodes => ExecuteBatchUnregisterScheduleAsync(retryNodes));
 
                 _scheduleSnapshot = null;
                 IsScheduleModalOpen = false;
@@ -1982,57 +2366,84 @@ namespace WinPurifyPro.ViewModels
         {
             if (node == null || IsExecutingBatch) return;
 
+            IsExecutingBatch = true;
             AddCommanderLog($"[Single Action] 노드 [{node.Name}] ({node.IpAddress})에 개별 명령 전송: {commandType}");
             CommanderStatus = $"[{node.Name}]에 {commandType} 명령 전송 중...";
 
-            var resp = await RemoteCommanderManager.Instance.SendSingleNodeCommandAsync(
-                node,
-                commandType,
-                presetName,
-                quickType,
-                accountPreset,
-                terminateProcesses,
-                browserTarget,
-                includeWlanReset);
-
-            UpdateNodeDiagnostics(node, resp);
-
-            if (resp.Success)
+            try
             {
-                CommanderStatus = $"[{node.Name}] 명령 실행 성공: {resp.Message}";
-                LogNodeExecutionResult(node, resp);
+                var resp = await RemoteCommanderManager.Instance.SendSingleNodeCommandAsync(
+                    node,
+                    commandType,
+                    presetName,
+                    quickType,
+                    accountPreset,
+                    terminateProcesses,
+                    browserTarget,
+                    includeWlanReset);
+
+                UpdateNodeDiagnostics(node, resp, commandType);
+
+                if (resp.Success)
+                {
+                    CommanderStatus = $"[{node.Name}] 명령 실행 성공: {resp.Message}";
+                    LogNodeExecutionResult(node, resp);
+                }
+                else
+                {
+                    CommanderStatus = $"[{node.Name}] 오류: {resp.Message}";
+                    LogNodeExecutionResult(node, resp, "[오류] ");
+                }
+
+                // 개별 텔레메트리 갱신 (TLS 포트 전달)
+                var tel = await RemoteCommanderManager.Instance.FetchTelemetryAsync(node.IpAddress, node.Port, node.TlsPort);
+                if (tel != null)
+                {
+                    node.IsOnline = true;
+                    node.TlsEnabled = tel.TlsSupported;
+                    if (tel.TlsPort > 0) node.TlsPort = tel.TlsPort;
+                    if (!string.IsNullOrWhiteSpace(tel.TlsThumbprint)) node.TlsThumbprint = tel.TlsThumbprint;
+                    node.CpuUsage = tel.CpuUsagePercent;
+                    node.RamUsage = tel.RamUsagePercent;
+                    node.RamText = tel.RamUsageText;
+                    node.DiskText = tel.DiskFreeText;
+                    node.OptimizationScore = tel.OptimizationScore;
+                    node.AppliedRules = tel.AppliedRulesCount;
+                    node.TotalRules = tel.TotalRulesCount;
+                    node.LastSeen = tel.TlsSupported ? "TLS 1.3 동기화됨" : "응답 없음";
+                }
             }
-            else
+            catch (Exception ex)
             {
-                CommanderStatus = $"[{node.Name}] 오류: {resp.Message}";
-                LogNodeExecutionResult(node, resp, "[오류] ");
+                CommanderStatus = $"[{node.Name}] 명령 실행 오류: {ex.Message}";
+                AddCommanderLog($"[오류] [{node.Name}] {commandType} 예외: {ex.Message}");
             }
-
-            // 개별 텔레메트리 갱신 (TLS 포트 전달)
-            var tel = await RemoteCommanderManager.Instance.FetchTelemetryAsync(node.IpAddress, node.Port, node.TlsPort);
-            if (tel != null)
+            finally
             {
-                node.CpuUsage = tel.CpuUsagePercent;
-                node.RamUsage = tel.RamUsagePercent;
-                node.RamText = tel.RamUsageText;
-                node.DiskText = tel.DiskFreeText;
-                node.OptimizationScore = tel.OptimizationScore;
+                IsExecutingBatch = false;
             }
         }
 
-        public void AddCustomNode(string? input)
+        public void AddCustomNode(string? input, string? groupName = null, string? macAddress = null)
         {
             if (string.IsNullOrWhiteSpace(input)) input = "192.168.1.100";
-            input = input.Trim();
-
-            string host = input;
-            int port = RemoteAgentService.DefaultTlsPort;
-
-            if (input.Contains(':'))
+            if (!FleetInventoryService.TryParseHostPort(input, RemoteAgentService.DefaultTlsPort, out string host, out int port, out string parseError))
             {
-                var parts = input.Split(':');
-                host = parts[0];
-                if (parts.Length > 1 && int.TryParse(parts[1], out int p)) port = p;
+                CommanderStatus = parseError;
+                AddCommanderLog($"[Node 추가 오류] {parseError}");
+                return;
+            }
+
+            string normalizedMac = string.Empty;
+            if (!string.IsNullOrWhiteSpace(macAddress))
+            {
+                normalizedMac = FleetInventoryService.NormalizeMacAddress(macAddress);
+                if (string.IsNullOrEmpty(normalizedMac))
+                {
+                    CommanderStatus = "MAC 주소 형식이 올바르지 않습니다. (예: AA:BB:CC:DD:EE:FF)";
+                    AddCommanderLog($"[Node 추가 오류] 유효하지 않은 MAC 주소 형식: {macAddress.Trim()}");
+                    return;
+                }
             }
 
             // 호스트명이 입력된 경우 실제 IPv4 주소 자동 해석
@@ -2052,29 +2463,49 @@ namespace WinPurifyPro.ViewModels
             }
             catch { }
 
+            string normalizedGroup = string.IsNullOrWhiteSpace(groupName) ? "수동 등록 PC" : groupName.Trim();
+
+            var existing = RemoteNodes.FirstOrDefault(n =>
+                string.Equals(n.IpAddress, resolvedIp, StringComparison.OrdinalIgnoreCase) && n.TlsPort == port);
+            if (existing != null)
+            {
+                if (!string.IsNullOrWhiteSpace(groupName)) existing.GroupName = normalizedGroup;
+                if (!string.IsNullOrWhiteSpace(normalizedMac)) existing.MacAddress = normalizedMac;
+                RefreshGroupFilterOptions();
+                SaveFleetInventory();
+                RefreshFilteredNodes();
+                CommanderStatus = $"기존 노드 정보 업데이트됨 ({resolvedIp}:{port})";
+                AddCommanderLog($"[Node 갱신] 이미 등록된 노드 메타데이터 갱신: {existing.Name} ({resolvedIp}:{port}, 그룹={existing.GroupName}{(string.IsNullOrWhiteSpace(existing.MacAddress) ? string.Empty : $", MAC={existing.MacAddress}")})");
+                return;
+            }
+
             RemoteNodes.Add(new RemoteNodeItem
             {
                 Name = $"PC-{host.ToUpperInvariant()}",
                 IpAddress = resolvedIp,
                 Port = port,
                 TlsPort = port,
-                GroupName = "수동 등록 PC",
-                IsOnline = true,
+                GroupName = normalizedGroup,
+                MacAddress = normalizedMac,
+                IsOnline = false,
                 CpuUsage = 0,
                 RamUsage = 0,
                 RamText = "조회 대기",
                 DiskText = "조회 대기",
                 OptimizationScore = 100,
-                LastSeen = "수동 추가됨",
+                LastSeen = "수동 추가됨 (갱신 대기)",
                 IsSelected = false
             });
-            AddCommanderLog($"[Node 추가] PC 노드 등록 완료 ({resolvedIp}:{port} TLS)");
+            RefreshGroupFilterOptions();
+            SaveFleetInventory();
+            RefreshFilteredNodes();
+            AddCommanderLog($"[Node 추가] PC 노드 등록 완료 ({resolvedIp}:{port} TLS, 그룹={normalizedGroup}{(string.IsNullOrWhiteSpace(normalizedMac) ? string.Empty : $", MAC={normalizedMac}")})");
             NotifyCounts();
         }
 
         private void SetAllSelection(bool isSelected)
         {
-            foreach (var node in RemoteNodes)
+            foreach (var node in FilteredRemoteNodes.Cast<RemoteNodeItem>())
             {
                 node.IsSelected = isSelected;
             }
@@ -2112,23 +2543,287 @@ namespace WinPurifyPro.ViewModels
             }
         }
 
+        private void OnRemoteNodesCollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (e.OldItems != null)
+            {
+                foreach (var item in e.OldItems)
+                {
+                    if (item is RemoteNodeItem oldNode)
+                    {
+                        oldNode.PropertyChanged -= OnRemoteNodePropertyChanged;
+                    }
+                }
+            }
+            if (e.NewItems != null)
+            {
+                foreach (var item in e.NewItems)
+                {
+                    if (item is RemoteNodeItem newNode)
+                    {
+                        newNode.PropertyChanged += OnRemoteNodePropertyChanged;
+                    }
+                }
+            }
+            NotifyCounts();
+        }
+
+        private void OnRemoteNodePropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(RemoteNodeItem.IsSelected) ||
+                e.PropertyName == nameof(RemoteNodeItem.IsOnline))
+            {
+                NotifyCounts();
+            }
+        }
+
         private void NotifyCounts()
         {
             OnPropertyChanged(nameof(OnlineNodesCount));
+            OnPropertyChanged(nameof(OfflineNodesCount));
             OnPropertyChanged(nameof(SelectedNodesCount));
+            OnPropertyChanged(nameof(SelectedAnyNodesCount));
             OnPropertyChanged(nameof(TotalNodesCount));
+            OnPropertyChanged(nameof(FilteredNodesCount));
+            CommandManager.InvalidateRequerySuggested();
         }
 
-        private void UpdateNodeDiagnostics(RemoteNodeItem node, CommandResponseDto resp)
+        private List<RemoteNodeItem> ResolveBatchTargets(IReadOnlyList<RemoteNodeItem>? overrideTargets)
+        {
+            if (overrideTargets != null)
+            {
+                return overrideTargets.Where(n => n.IsOnline).ToList();
+            }
+            return RemoteNodes.Where(n => n.IsSelected && n.IsOnline).ToList();
+        }
+
+        private void RecordBatchOutcome(
+            string actionLabel,
+            IEnumerable<(RemoteNodeItem Node, CommandResponseDto Response)> results,
+            Func<IReadOnlyList<RemoteNodeItem>, Task> retryRunner)
+        {
+            LastBatchActionLabel = actionLabel;
+            _lastFailedBatchNodes.Clear();
+
+            var seen = new HashSet<RemoteNodeItem>();
+            foreach (var res in results)
+            {
+                if (!res.Response.Success && seen.Add(res.Node))
+                {
+                    _lastFailedBatchNodes.Add(res.Node);
+                }
+            }
+
+            _lastBatchRetryRunner = _lastFailedBatchNodes.Count > 0 ? retryRunner : null;
+            NotifyFailedNodesState();
+
+            if (_lastFailedBatchNodes.Count > 0)
+            {
+                AddCommanderLog($"[재시도 대기] 직전 [{actionLabel}] 실행 실패 {_lastFailedBatchNodes.Count}대 감지 — '실패 재시도' 버튼으로 해당 노드만 재실행할 수 있습니다.");
+            }
+        }
+
+        private void NotifyFailedNodesState()
+        {
+            OnPropertyChanged(nameof(FailedNodesCount));
+            OnPropertyChanged(nameof(HasFailedNodes));
+            OnPropertyChanged(nameof(RetryFailedNodesButtonText));
+            OnPropertyChanged(nameof(RetryFailedNodesTooltip));
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        public async Task ExecuteRetryFailedNodesAsync()
+        {
+            if (IsExecutingBatch || _lastFailedBatchNodes.Count == 0 || _lastBatchRetryRunner == null) return;
+
+            bool allowOffline = string.Equals(LastBatchActionLabel, "Wake-on-LAN", StringComparison.OrdinalIgnoreCase);
+            var retryTargets = _lastFailedBatchNodes
+                .Where(n => RemoteNodes.Contains(n) && (allowOffline || n.IsOnline))
+                .Distinct()
+                .ToList();
+
+            if (retryTargets.Count == 0)
+            {
+                CommanderStatus = $"재시도할 온라인 실패 노드가 없습니다. (오프라인 제외: {_lastFailedBatchNodes.Count}대)";
+                AddCommanderLog($"[실패 재시도] 직전 [{LastBatchActionLabel}] 실패 노드 {_lastFailedBatchNodes.Count}대가 현재 오프라인이거나 목록에서 제외되었습니다.");
+                return;
+            }
+
+            string actionLabel = LastBatchActionLabel;
+            var runner = _lastBatchRetryRunner;
+            AddCommanderLog($"[실패 재시도] [{actionLabel}] 실패 노드 {retryTargets.Count}대 대상 재실행 시작: {string.Join(", ", retryTargets.Select(n => n.Name))}");
+            await runner(retryTargets);
+        }
+
+        private sealed class CommanderDiagnosisExportRow
+        {
+            public string NodeName { get; set; } = string.Empty;
+            public string IpAddress { get; set; } = string.Empty;
+            public int TlsPort { get; set; }
+            public string GroupName { get; set; } = string.Empty;
+            public bool IsOnline { get; set; }
+            public string ReadinessBadge { get; set; } = string.Empty;
+            public string SecurityBadge { get; set; } = string.Empty;
+            public string IsolationMode { get; set; } = string.Empty;
+            public int SafetyBlockCount { get; set; }
+            public string SafetyBlocksSummary { get; set; } = string.Empty;
+            public string LastCommand { get; set; } = string.Empty;
+            public string Status { get; set; } = string.Empty;
+            public string FailureDiagnosis { get; set; } = string.Empty;
+            public string StepLogSummary { get; set; } = string.Empty;
+            public string AuthErrorPoint { get; set; } = string.Empty;
+            public string AuthCategory { get; set; } = string.Empty;
+            public long HandshakeLatencyMs { get; set; }
+            public string LastRunTimestamp { get; set; } = string.Empty;
+        }
+
+        private List<CommanderDiagnosisExportRow> BuildDiagnosisExportRows()
+        {
+            return RemoteNodes.Select(n => new CommanderDiagnosisExportRow
+            {
+                NodeName = n.Name,
+                IpAddress = n.IpAddress,
+                TlsPort = n.TlsPort,
+                GroupName = n.GroupName,
+                IsOnline = n.IsOnline,
+                ReadinessBadge = n.PreflightReadinessBadge,
+                SecurityBadge = n.SecurityBadge,
+                IsolationMode = string.IsNullOrWhiteSpace(n.LastIsolationMode) ? "미확인" : n.LastIsolationMode,
+                SafetyBlockCount = n.LastSafetyBlockCount,
+                SafetyBlocksSummary = n.LastSafetyBlocksSummary,
+                LastCommand = string.IsNullOrWhiteSpace(n.LastBatchCommandType) ? "미실행" : n.LastBatchCommandType,
+                Status = n.LastBatchSucceeded.HasValue ? (n.LastBatchSucceeded.Value ? "성공" : "실패") : "대기",
+                FailureDiagnosis = n.LastFailureDiagnosis,
+                StepLogSummary = n.LastStepLogSummary,
+                AuthErrorPoint = n.LastAuthErrorPoint,
+                AuthCategory = n.LastAuthCategory,
+                HandshakeLatencyMs = n.HandshakeLatencyMs,
+                LastRunTimestamp = n.LastRunTimestamp
+            }).ToList();
+        }
+
+        private static string ResolveExportDirectory()
+        {
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            if (!string.IsNullOrWhiteSpace(desktop) && Directory.Exists(desktop))
+            {
+                return desktop;
+            }
+            string fallback = LoggerService.Instance.GetLogDirectory();
+            Directory.CreateDirectory(fallback);
+            return fallback;
+        }
+
+        private static string EscapeCsv(string? value)
+        {
+            if (string.IsNullOrEmpty(value)) return "\"\"";
+            string s = value;
+            if (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@' || s[0] == '\t' || s[0] == '\r')
+            {
+                s = "'" + s;
+            }
+            return "\"" + s.Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ") + "\"";
+        }
+
+        private void ExecuteExportFailureDiagnosticsCsv()
+        {
+            try
+            {
+                var rows = BuildDiagnosisExportRows();
+                string dir = ResolveExportDirectory();
+                string targetFile = Path.Combine(dir, $"WinPurifyCommander_Diagnostics_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+
+                var sb = new StringBuilder();
+                sb.AppendLine("NodeName,IP,TlsPort,Group,Online,ReadinessBadge,SecurityBadge,IsolationMode,SafetyBlockCount,SafetyBlocksSummary,LastCommand,Status,FailureDiagnosis,StepLogSummary,AuthErrorPoint,AuthCategory,HandshakeLatencyMs,Timestamp");
+                foreach (var r in rows)
+                {
+                    sb.Append(EscapeCsv(r.NodeName)).Append(',')
+                      .Append(EscapeCsv(r.IpAddress)).Append(',')
+                      .Append(r.TlsPort).Append(',')
+                      .Append(EscapeCsv(r.GroupName)).Append(',')
+                      .Append(r.IsOnline ? "ONLINE" : "OFFLINE").Append(',')
+                      .Append(EscapeCsv(r.ReadinessBadge)).Append(',')
+                      .Append(EscapeCsv(r.SecurityBadge)).Append(',')
+                      .Append(EscapeCsv(r.IsolationMode)).Append(',')
+                      .Append(r.SafetyBlockCount).Append(',')
+                      .Append(EscapeCsv(r.SafetyBlocksSummary)).Append(',')
+                      .Append(EscapeCsv(r.LastCommand)).Append(',')
+                      .Append(EscapeCsv(r.Status)).Append(',')
+                      .Append(EscapeCsv(r.FailureDiagnosis)).Append(',')
+                      .Append(EscapeCsv(r.StepLogSummary)).Append(',')
+                      .Append(EscapeCsv(r.AuthErrorPoint)).Append(',')
+                      .Append(EscapeCsv(r.AuthCategory)).Append(',')
+                      .Append(r.HandshakeLatencyMs).Append(',')
+                      .AppendLine(EscapeCsv(r.LastRunTimestamp));
+                }
+
+                File.WriteAllText(targetFile, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+                int failedCount = rows.Count(r => r.Status == "실패");
+                CommanderStatus = $"진단 CSV 내보내기 완료 ({rows.Count}대 · 실패 {failedCount}대)";
+                AddCommanderLog($"[진단 CSV 내보내기] {rows.Count}대 노드(실패 {failedCount}대) 저장 완료: {targetFile}");
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"진단 CSV 내보내기 오류: {ex.Message}";
+                AddCommanderLog($"[진단 CSV 내보내기 오류] {ex.Message}");
+            }
+        }
+
+        private void ExecuteExportFailureDiagnosticsJson()
+        {
+            try
+            {
+                var rows = BuildDiagnosisExportRows();
+                string dir = ResolveExportDirectory();
+                string targetFile = Path.Combine(dir, $"WinPurifyCommander_Diagnostics_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+
+                var payload = new
+                {
+                    AppVersion = AppEnvironment.AppVersion,
+                    ExportedAt = DateTimeOffset.Now.ToString("o"),
+                    TotalNodes = rows.Count,
+                    OnlineNodes = rows.Count(r => r.IsOnline),
+                    FailedNodes = rows.Count(r => r.Status == "실패"),
+                    LastBatchAction = LastBatchActionLabel,
+                    Nodes = rows
+                };
+
+                var options = new JsonSerializerOptions
+                {
+                    WriteIndented = true,
+                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                };
+                File.WriteAllText(targetFile, JsonSerializer.Serialize(payload, options), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                CommanderStatus = $"진단 JSON 내보내기 완료 ({rows.Count}대 · 실패 {payload.FailedNodes}대)";
+                AddCommanderLog($"[진단 JSON 내보내기] {rows.Count}대 노드(실패 {payload.FailedNodes}대) 저장 완료: {targetFile}");
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"진단 JSON 내보내기 오류: {ex.Message}";
+                AddCommanderLog($"[진단 JSON 내보내기 오류] {ex.Message}");
+            }
+        }
+
+        private void UpdateNodeDiagnostics(RemoteNodeItem node, CommandResponseDto resp, string commandType = "")
         {
             node.HandshakeLatencyMs = resp.HandshakeLatencyMs;
             node.LastAuthErrorPoint = resp.AuthErrorPoint ?? "None";
             node.LastAuthCategory = resp.AuthCategory ?? "None";
             node.LastIsolationMode = resp.IsolationMode ?? string.Empty;
             node.LastSafetyBlockCount = resp.SafetyBlocks?.Count ?? 0;
+            node.LastSafetyBlocksSummary = (resp.SafetyBlocks != null && resp.SafetyBlocks.Count > 0)
+                ? string.Join(" | ", resp.SafetyBlocks.Take(3))
+                : string.Empty;
             node.LastStepLogSummary = (resp.StepLogs != null && resp.StepLogs.Count > 0)
                 ? $"{resp.StepLogs.Count}단계 ({string.Join(" → ", resp.StepLogs.Take(3))})"
                 : string.Empty;
+            node.LastFailureDiagnosis = resp.FailureDiagnosis ?? string.Empty;
+            node.LastBatchSucceeded = resp.Success;
+            if (!string.IsNullOrWhiteSpace(commandType))
+            {
+                node.LastBatchCommandType = commandType;
+            }
+            node.LastRunTimestamp = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
         }
 
         private void LogNodeExecutionResult(RemoteNodeItem node, CommandResponseDto resp, string prefix = "")
@@ -2158,6 +2853,609 @@ namespace WinPurifyPro.ViewModels
             {
                 AddCommanderLog($"      [오류진단] {resp.FailureDiagnosis}");
             }
+        }
+
+        private bool MatchesNodeFilter(object obj)
+        {
+            if (obj is not RemoteNodeItem node) return false;
+
+            if (!string.IsNullOrWhiteSpace(SelectedGroupFilter) &&
+                !string.Equals(SelectedGroupFilter, "전체 그룹", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(node.GroupName, SelectedGroupFilter, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            switch (SelectedStatusFilter)
+            {
+                case "온라인":
+                    if (!node.IsOnline) return false;
+                    break;
+                case "오프라인":
+                    if (node.IsOnline) return false;
+                    break;
+                case "실패/점검":
+                    bool needsCheck = node.LastBatchSucceeded == false ||
+                        (!string.IsNullOrWhiteSpace(node.LastAuthErrorPoint) && !node.LastAuthErrorPoint.Equals("None", StringComparison.OrdinalIgnoreCase));
+                    if (!needsCheck) return false;
+                    break;
+                case "차단 있음":
+                    if (node.LastSafetyBlockCount <= 0) return false;
+                    break;
+            }
+
+            if (!string.IsNullOrWhiteSpace(NodeSearchText))
+            {
+                string q = NodeSearchText.Trim();
+                bool match =
+                    (node.Name?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (node.IpAddress?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (node.GroupName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (node.MacAddress?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (node.PreflightReadinessBadge?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false);
+                if (!match) return false;
+            }
+
+            return true;
+        }
+
+        private void RefreshFilteredNodes()
+        {
+            FilteredRemoteNodes.Refresh();
+            OnPropertyChanged(nameof(FilteredNodesCount));
+        }
+
+        private void RefreshGroupFilterOptions()
+        {
+            string previous = SelectedGroupFilter;
+            var groups = RemoteNodes
+                .Select(n => string.IsNullOrWhiteSpace(n.GroupName) ? "Default" : n.GroupName.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            GroupFilterOptions.Clear();
+            GroupFilterOptions.Add("전체 그룹");
+            foreach (var g in groups)
+            {
+                GroupFilterOptions.Add(g);
+            }
+
+            if (GroupFilterOptions.Any(g => string.Equals(g, previous, StringComparison.OrdinalIgnoreCase)))
+            {
+                _selectedGroupFilter = GroupFilterOptions.First(g => string.Equals(g, previous, StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                _selectedGroupFilter = "전체 그룹";
+            }
+            OnPropertyChanged(nameof(SelectedGroupFilter));
+        }
+
+        private void ResetNodeFilters()
+        {
+            _nodeSearchText = string.Empty;
+            _selectedGroupFilter = "전체 그룹";
+            _selectedStatusFilter = "전체 상태";
+            OnPropertyChanged(nameof(NodeSearchText));
+            OnPropertyChanged(nameof(SelectedGroupFilter));
+            OnPropertyChanged(nameof(SelectedStatusFilter));
+            RefreshFilteredNodes();
+            NotifyCounts();
+        }
+
+        private void LoadSavedFleetInventory()
+        {
+            var saved = FleetInventoryService.LoadNodes();
+            if (saved.Count == 0) return;
+
+            string localLanIp = RemoteAgentService.GetBestLocalIPv4Address();
+            string localHostPrefix = $"{Environment.MachineName} (로컬 호스트)";
+
+            int restored = 0;
+            foreach (var rec in saved)
+            {
+                var existing = RemoteNodes.FirstOrDefault(n =>
+                    string.Equals(n.IpAddress, rec.IpAddress, StringComparison.OrdinalIgnoreCase) &&
+                    n.TlsPort == rec.TlsPort);
+
+                // 재시작 시 로컬 호스트(127.0.0.1)가 이전 텔레메트리에서 LAN IP로 덮어써져 중복 복원되는 현상 방지
+                if (existing == null &&
+                    rec.TlsPort == RemoteAgentService.DefaultTlsPort &&
+                    (string.Equals(rec.Name, localHostPrefix, StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(rec.IpAddress, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(rec.IpAddress, "::1", StringComparison.OrdinalIgnoreCase) ||
+                     (!string.IsNullOrWhiteSpace(localLanIp) && string.Equals(rec.IpAddress, localLanIp, StringComparison.OrdinalIgnoreCase))))
+                {
+                    existing = RemoteNodes.FirstOrDefault(n =>
+                        string.Equals(n.Name, localHostPrefix, StringComparison.OrdinalIgnoreCase) &&
+                        n.TlsPort == rec.TlsPort);
+                }
+
+                if (existing != null)
+                {
+                    // 로컬 호스트 등 기존 항목은 메타데이터(그룹/MAC/고정 지문)만 병합
+                    if (!string.IsNullOrWhiteSpace(rec.GroupName)) existing.GroupName = rec.GroupName;
+                    if (!string.IsNullOrWhiteSpace(rec.MacAddress)) existing.MacAddress = rec.MacAddress;
+                    if (!string.IsNullOrWhiteSpace(rec.TlsThumbprint) && string.IsNullOrWhiteSpace(existing.TlsThumbprint))
+                    {
+                        existing.TlsThumbprint = rec.TlsThumbprint;
+                    }
+                    continue;
+                }
+
+                RemoteNodes.Add(new RemoteNodeItem
+                {
+                    Name = rec.Name,
+                    IpAddress = rec.IpAddress,
+                    Port = rec.Port,
+                    TlsPort = rec.TlsPort,
+                    GroupName = rec.GroupName,
+                    MacAddress = rec.MacAddress,
+                    TlsEnabled = rec.TlsEnabled,
+                    TlsThumbprint = rec.TlsThumbprint,
+                    IsOnline = false,
+                    RamText = "조회 대기",
+                    DiskText = "조회 대기",
+                    OptimizationScore = 100,
+                    LastSeen = string.IsNullOrWhiteSpace(rec.LastSeen) ? "저장된 노드 (갱신 대기)" : rec.LastSeen,
+                    IsSelected = false
+                });
+                restored++;
+            }
+
+            if (restored > 0)
+            {
+                AddCommanderLog($"[인벤토리 복원] 저장된 원격 노드 {restored}대를 로컬 인벤토리에서 불러왔습니다.");
+            }
+        }
+
+        private void SaveFleetInventory()
+        {
+            FleetInventoryService.SaveNodes(RemoteNodes);
+        }
+
+        private void ExecuteExportNodeListCsv()
+        {
+            try
+            {
+                string exportDir = ResolveExportDirectory();
+                string targetFile = Path.Combine(exportDir, $"WinPurifyFleet_Nodes_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+                FleetInventoryService.ExportCsv(targetFile, RemoteNodes);
+                CommanderStatus = $"노드 목록 CSV 내보내기 완료 ({RemoteNodes.Count}대)";
+                AddCommanderLog($"[인벤토리 내보내기] CSV 저장 완료 ({RemoteNodes.Count}대): {targetFile}");
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"노드 CSV 내보내기 오류: {ex.Message}";
+                AddCommanderLog($"[인벤토리 내보내기 오류] CSV: {ex.Message}");
+            }
+        }
+
+        private void ExecuteExportNodeListJson()
+        {
+            try
+            {
+                string exportDir = ResolveExportDirectory();
+                string targetFile = Path.Combine(exportDir, $"WinPurifyFleet_Nodes_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+                FleetInventoryService.ExportJson(targetFile, RemoteNodes);
+                CommanderStatus = $"노드 목록 JSON 내보내기 완료 ({RemoteNodes.Count}대)";
+                AddCommanderLog($"[인벤토리 내보내기] JSON 저장 완료 ({RemoteNodes.Count}대): {targetFile}");
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"노드 JSON 내보내기 오류: {ex.Message}";
+                AddCommanderLog($"[인벤토리 내보내기 오류] JSON: {ex.Message}");
+            }
+        }
+
+        private void ExecuteImportNodeList()
+        {
+            try
+            {
+                var dlg = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "중앙 관제 노드 목록 가져오기 (CSV / JSON)",
+                    Filter = "노드 목록 파일 (*.csv;*.json)|*.csv;*.json|CSV 파일 (*.csv)|*.csv|JSON 파일 (*.json)|*.json|모든 파일 (*.*)|*.*",
+                    Multiselect = false
+                };
+                if (dlg.ShowDialog() != true) return;
+
+                var importResult = FleetInventoryService.ImportFromFile(dlg.FileName);
+                if (!string.IsNullOrWhiteSpace(importResult.Error))
+                {
+                    CommanderStatus = $"가져오기 실패: {importResult.Error}";
+                    AddCommanderLog($"[인벤토리 가져오기 오류] {importResult.Error}");
+                    return;
+                }
+
+                int added = 0;
+                int updated = 0;
+                foreach (var rec in importResult.Records)
+                {
+                    var existing = RemoteNodes.FirstOrDefault(n =>
+                        string.Equals(n.IpAddress, rec.IpAddress, StringComparison.OrdinalIgnoreCase) &&
+                        n.TlsPort == rec.TlsPort);
+                    if (existing != null)
+                    {
+                        FleetInventoryService.MergeNodeMetadata(existing, rec);
+                        updated++;
+                    }
+                    else
+                    {
+                        RemoteNodes.Add(new RemoteNodeItem
+                        {
+                            Name = rec.Name,
+                            IpAddress = rec.IpAddress,
+                            Port = rec.Port,
+                            TlsPort = rec.TlsPort,
+                            GroupName = rec.GroupName,
+                            MacAddress = rec.MacAddress,
+                            TlsEnabled = rec.TlsEnabled,
+                            TlsThumbprint = rec.TlsThumbprint,
+                            IsOnline = false,
+                            RamText = "조회 대기",
+                            DiskText = "조회 대기",
+                            OptimizationScore = 100,
+                            LastSeen = "가져온 노드 (갱신 대기)",
+                            IsSelected = false
+                        });
+                        added++;
+                    }
+                }
+
+                RefreshGroupFilterOptions();
+                SaveFleetInventory();
+                RefreshFilteredNodes();
+                NotifyCounts();
+
+                CommanderStatus = $"가져오기 완료 (신규 {added}대 / 갱신 {updated}대 / 건너뜀 {importResult.SkippedCount}건)";
+                AddCommanderLog($"[인벤토리 가져오기] {Path.GetFileName(dlg.FileName)} -> 신규 {added}대, 갱신 {updated}대, 건너뜀 {importResult.SkippedCount}건 (민감 키 미포함)");
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"노드 가져오기 오류: {ex.Message}";
+                AddCommanderLog($"[인벤토리 가져오기 오류] {ex.Message}");
+            }
+        }
+
+        private void ExecuteBatchAssignGroup()
+        {
+            string group = TargetGroupNameInput?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(group))
+            {
+                CommanderStatus = "할당할 그룹명을 먼저 입력하세요.";
+                return;
+            }
+            if (group.Length > 40) group = group.Substring(0, 40);
+
+            var targets = RemoteNodes.Where(n => n.IsSelected).ToList();
+            if (targets.Count == 0)
+            {
+                CommanderStatus = "그룹을 변경할 노드를 선택하세요.";
+                return;
+            }
+
+            foreach (var node in targets)
+            {
+                node.GroupName = group;
+            }
+
+            RefreshGroupFilterOptions();
+            SaveFleetInventory();
+            RefreshFilteredNodes();
+            NotifyCounts();
+            CommanderStatus = $"선택된 {targets.Count}대 노드를 [{group}] 그룹으로 이동했습니다.";
+            AddCommanderLog($"[일괄 그룹 할당] {targets.Count}대 노드 -> 그룹 '{group}' 적용 완료");
+        }
+
+        public async Task ExecuteBatchWakeOnLanAsync(IReadOnlyList<RemoteNodeItem>? overrideTargets = null)
+        {
+            if (IsExecutingBatch) return;
+            var targets = (overrideTargets ?? RemoteNodes.Where(n => n.IsSelected).ToList()).ToList();
+            if (targets.Count == 0)
+            {
+                CommanderStatus = "Wake-on-LAN을 전송할 노드를 선택하세요. (오프라인 노드 포함 가능)";
+                return;
+            }
+
+            IsExecutingBatch = true;
+            CommanderStatus = $"선택된 {targets.Count}대 노드에 Wake-on-LAN 매직 패킷 송신 중...";
+            AddCommanderLog($"[Batch WOL] 선택된 {targets.Count}대 대상 매직 패킷 브로드캐스트 시작: {FormatTargetNodesSummary(targets)}");
+
+            try
+            {
+                var results = await RemoteCommanderManager.Instance.BatchWakeOnLanAsync(targets);
+                int ok = 0;
+                foreach (var (node, resp) in results)
+                {
+                    if (resp.Success) ok++;
+                    UpdateNodeDiagnostics(node, resp, "WakeOnLan");
+                    LogNodeExecutionResult(node, resp);
+                }
+
+                RecordBatchOutcome("Wake-on-LAN", results, t => ExecuteBatchWakeOnLanAsync(t));
+                var offlineWoken = results
+                    .Where(r => r.Response.Success && !r.Node.IsOnline && RemoteNodes.Contains(r.Node))
+                    .Select(r => r.Node)
+                    .Distinct()
+                    .ToList();
+
+                CommanderStatus = $"Wake-on-LAN 완료 (성공 {ok}/{targets.Count}대)";
+                AddCommanderLog($"[Batch WOL 완료] 성공 {ok}/{targets.Count}대 (MAC 미등록 노드는 노드 편집/CSV에서 등록 필요)");
+
+                if (WaitOnlineAfterWol && offlineWoken.Count > 0)
+                {
+                    _ = PollWokenNodesUntilOnlineAsync(offlineWoken, maxSeconds: 60, intervalMs: 3000);
+                }
+            }
+            catch (Exception ex)
+            {
+                CommanderStatus = $"WOL 실행 오류: {ex.Message}";
+                AddCommanderLog($"[Batch WOL 오류] {ex.Message}");
+            }
+            finally
+            {
+                IsExecutingBatch = false;
+                RefreshFilteredNodes();
+                NotifyCounts();
+            }
+        }
+
+        private async void OnAutoRefreshTimerTick(object? sender, EventArgs e)
+        {
+            if (!IsAutoRefreshEnabled || IsScanning || IsExecutingBatch || IsWolPolling) return;
+            try
+            {
+                await RefreshAllTelemetryAsync();
+                CommanderStatus = $"자동 텔레메트리 갱신 완료 ({DateTime.Now:HH:mm:ss} · {SelectedAutoRefreshSeconds}초 주기)";
+            }
+            catch (Exception ex)
+            {
+                AddCommanderLog($"[자동 갱신 오류] {ex.Message}");
+            }
+        }
+
+        private void UpdateAutoRefreshTimerState()
+        {
+            if (IsAutoRefreshEnabled)
+            {
+                _autoRefreshTimer.Interval = TimeSpan.FromSeconds(SelectedAutoRefreshSeconds);
+                _autoRefreshTimer.Start();
+                CommanderStatus = $"텔레메트리 자동 갱신 활성화 ({SelectedAutoRefreshSeconds}초 주기)";
+                AddCommanderLog($"[자동 갱신] ON — {SelectedAutoRefreshSeconds}초마다 원격 노드 상태를 자동 갱신합니다.");
+            }
+            else
+            {
+                _autoRefreshTimer.Stop();
+                CommanderStatus = "텔레메트리 자동 갱신이 중지되었습니다.";
+                AddCommanderLog("[자동 갱신] OFF — 자동 주기 갱신이 중지되었습니다.");
+            }
+        }
+
+        public void OpenNodeEditModal(RemoteNodeItem? node)
+        {
+            if (node == null) return;
+            _editingNode = node;
+            EditNodeName = node.Name;
+            EditNodeIp = node.IpAddress;
+            EditNodePort = (node.TlsPort > 0 ? node.TlsPort : 9874).ToString();
+            EditNodeGroup = node.GroupName;
+            EditNodeMac = node.MacAddress;
+            EditNodeValidationError = string.Empty;
+            IsNodeEditModalOpen = true;
+        }
+
+        public void CloseNodeEditModal()
+        {
+            IsNodeEditModalOpen = false;
+            _editingNode = null;
+            EditNodeValidationError = string.Empty;
+        }
+
+        private void SaveNodeEdit()
+        {
+            if (_editingNode == null)
+            {
+                CloseNodeEditModal();
+                return;
+            }
+
+            string name = EditNodeName.Trim();
+            string ip = EditNodeIp.Trim();
+            string group = string.IsNullOrWhiteSpace(EditNodeGroup) ? "Default" : EditNodeGroup.Trim();
+            string rawMac = EditNodeMac.Trim();
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                EditNodeValidationError = "노드 표시 이름을 입력하세요.";
+                return;
+            }
+            if (!FleetInventoryService.IsValidIpOrHost(ip))
+            {
+                EditNodeValidationError = "유효한 IPv4/IPv6 주소 또는 호스트명을 입력하세요.";
+                return;
+            }
+            if (!int.TryParse(EditNodePort.Trim(), out int port) || port < 1 || port > 65535)
+            {
+                EditNodeValidationError = "TLS 포트는 1~65535 사이의 숫자여야 합니다.";
+                return;
+            }
+
+            string normalizedMac = string.Empty;
+            if (!string.IsNullOrWhiteSpace(rawMac))
+            {
+                normalizedMac = FleetInventoryService.NormalizeMacAddress(rawMac);
+                if (string.IsNullOrEmpty(normalizedMac))
+                {
+                    EditNodeValidationError = "MAC 주소 형식이 올바르지 않습니다. (예: AA:BB:CC:DD:EE:FF)";
+                    return;
+                }
+            }
+
+            bool duplicateExists = RemoteNodes.Any(n =>
+                !ReferenceEquals(n, _editingNode) &&
+                string.Equals(n.IpAddress, ip, StringComparison.OrdinalIgnoreCase) &&
+                n.TlsPort == port);
+            if (duplicateExists)
+            {
+                EditNodeValidationError = $"동일한 엔드포인트({ip}:{port})가 이미 등록되어 있습니다.";
+                return;
+            }
+
+            string oldIp = _editingNode.IpAddress;
+            int oldPort = _editingNode.TlsPort;
+            bool endpointChanged = !string.Equals(oldIp, ip, StringComparison.OrdinalIgnoreCase) || oldPort != port;
+            _editingNode.Name = name.Length > 80 ? name.Substring(0, 80) : name;
+            _editingNode.IpAddress = ip;
+            _editingNode.Port = port;
+            _editingNode.TlsPort = port;
+            _editingNode.GroupName = group.Length > 40 ? group.Substring(0, 40) : group;
+            _editingNode.MacAddress = normalizedMac;
+
+            if (endpointChanged)
+            {
+                _editingNode.TlsThumbprint = string.Empty;
+                _editingNode.IsOnline = false;
+                _editingNode.LastSeen = "엔드포인트 변경됨 (갱신 대기)";
+
+                // 다른 노드가 기존 엔드포인트를 사용하지 않는 경우에만 이전 인증서 핀/캐시를 초기화
+                bool oldEndpointStillUsed = RemoteNodes.Any(n =>
+                    !ReferenceEquals(n, _editingNode) &&
+                    string.Equals(n.IpAddress, oldIp, StringComparison.OrdinalIgnoreCase) &&
+                    n.TlsPort == oldPort);
+                if (!oldEndpointStillUsed)
+                {
+                    ClusterSecurityVault.ResetPinnedNodeCertificate(oldIp, oldPort);
+                    if (!RemoteNodes.Any(n => !ReferenceEquals(n, _editingNode) && string.Equals(n.IpAddress, oldIp, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        RemoteCommanderManager.Instance.ClearExpectedThumbprint(oldIp);
+                    }
+                }
+            }
+
+            string savedName = _editingNode.Name;
+            string savedGroup = _editingNode.GroupName;
+            CloseNodeEditModal();
+            RefreshGroupFilterOptions();
+            SaveFleetInventory();
+            RefreshFilteredNodes();
+            NotifyCounts();
+            CommanderStatus = $"[{savedName}] 노드 정보 저장 완료";
+            AddCommanderLog($"[노드 편집] {savedName} ({ip}:{port}, 그룹={savedGroup}{(string.IsNullOrWhiteSpace(normalizedMac) ? string.Empty : $", MAC={normalizedMac}")}) 저장 완료");
+        }
+
+        private async Task PollWokenNodesUntilOnlineAsync(List<RemoteNodeItem> targets, int maxSeconds, int intervalMs)
+        {
+            CancelWolPolling();
+            var cts = new CancellationTokenSource();
+            _wolPollCts = cts;
+            var token = cts.Token;
+
+            var pending = targets.ToList();
+            var sw = Stopwatch.StartNew();
+            IsWolPolling = true;
+            WolPollingStatusText = $"⚡ WOL 부팅 대기 중: {pending.Count}대 남음 (0/{maxSeconds}초)";
+            AddCommanderLog($"[WOL 대기] 오프라인 노드 {pending.Count}대 온라인 복귀 감시 시작 (최대 {maxSeconds}초, {intervalMs / 1000}초 주기)...");
+
+            try
+            {
+                while (pending.Count > 0 && sw.Elapsed.TotalSeconds < maxSeconds && !token.IsCancellationRequested)
+                {
+                    await Task.Delay(intervalMs, token);
+                    // 폴링 도중 삭제되거나 이미 온라인 전환된 노드 제외
+                    pending.RemoveAll(n => !RemoteNodes.Contains(n) || n.IsOnline);
+                    if (pending.Count == 0) break;
+
+                    int elapsed = Math.Min(maxSeconds, (int)Math.Round(sw.Elapsed.TotalSeconds));
+                    WolPollingStatusText = $"⚡ WOL 부팅 대기 중: {pending.Count}대 남음 ({elapsed}/{maxSeconds}초)";
+
+                    var probeTasks = pending.Select(async node =>
+                    {
+                        var tel = await RemoteCommanderManager.Instance
+                            .FetchTelemetryAsync(node.IpAddress, node.Port, node.TlsPort)
+                            .ConfigureAwait(false);
+                        return (Node: node, Telemetry: tel);
+                    }).ToList();
+
+                    var snapshots = await Task.WhenAll(probeTasks);
+                    foreach (var (node, tel) in snapshots)
+                    {
+                        if (!RemoteNodes.Contains(node))
+                        {
+                            pending.Remove(node);
+                            continue;
+                        }
+                        if (tel == null) continue;
+                        node.IsOnline = true;
+                        node.TlsEnabled = tel.TlsSupported;
+                        if (tel.TlsPort > 0) node.TlsPort = tel.TlsPort;
+                        if (!string.IsNullOrWhiteSpace(tel.TlsThumbprint)) node.TlsThumbprint = tel.TlsThumbprint;
+                        node.CpuUsage = tel.CpuUsagePercent;
+                        node.RamUsage = tel.RamUsagePercent;
+                        node.RamText = tel.RamUsageText;
+                        node.DiskText = tel.DiskFreeText;
+                        node.OptimizationScore = tel.OptimizationScore;
+                        node.AppliedRules = tel.AppliedRulesCount;
+                        node.TotalRules = tel.TotalRulesCount;
+                        node.LastSeen = "WOL 부팅 완료";
+                        pending.Remove(node);
+                        AddCommanderLog($"[WOL 복귀] {node.Name} ({node.IpAddress}:{node.TlsPort}) 온라인 응답 확인! ({elapsed}초 소요)");
+                    }
+
+                    RefreshFilteredNodes();
+                    NotifyCounts();
+                }
+
+                if (token.IsCancellationRequested)
+                {
+                    CommanderStatus = "WOL 부팅 대기가 사용자에 의해 중단되었습니다.";
+                    AddCommanderLog("[WOL 대기 중단] 사용자가 온라인 복귀 감시를 중지했습니다.");
+                }
+                else if (pending.Count == 0)
+                {
+                    CommanderStatus = $"WOL 대상 {targets.Count}대 모두 온라인 복귀 완료!";
+                    AddCommanderLog($"[WOL 대기 완료] 대상 {targets.Count}대 전체 온라인 복귀 확인 ({(int)Math.Round(sw.Elapsed.TotalSeconds)}초)");
+                }
+                else
+                {
+                    int woke = targets.Count - pending.Count;
+                    CommanderStatus = $"WOL 대기 시간 종료 (복귀 {woke}/{targets.Count}대, 미응답 {pending.Count}대)";
+                    AddCommanderLog($"[WOL 대기 종료] {maxSeconds}초 초과 — 미응답 노드: {string.Join(", ", pending.Select(n => n.Name))}");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                AddCommanderLog("[WOL 대기 중단] 부팅 감시가 취소되었습니다.");
+            }
+            finally
+            {
+                if (ReferenceEquals(_wolPollCts, cts))
+                {
+                    _wolPollCts = null;
+                    IsWolPolling = false;
+                    WolPollingStatusText = string.Empty;
+                }
+                cts.Dispose();
+                SaveFleetInventory();
+                RefreshFilteredNodes();
+                NotifyCounts();
+            }
+        }
+
+        public void CancelWolPolling()
+        {
+            var cts = _wolPollCts;
+            if (cts != null && !cts.IsCancellationRequested)
+            {
+                try { cts.Cancel(); } catch { }
+            }
+        }
+
+        public void StopBackgroundTimers()
+        {
+            _autoRefreshTimer.Stop();
+            CancelWolPolling();
         }
 
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;

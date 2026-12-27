@@ -27,6 +27,24 @@ namespace WinPurifyPro.ViewModels
 
         private DispatcherTimer? _remoteActionCloseTimer;
 
+        private DispatcherTimer EnsureRemoteActionCloseTimer()
+        {
+            if (_remoteActionCloseTimer == null)
+            {
+                _remoteActionCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                _remoteActionCloseTimer.Tick += (s, args) =>
+                {
+                    RemoteActionAutoCloseSeconds--;
+                    if (RemoteActionAutoCloseSeconds <= 0)
+                    {
+                        _remoteActionCloseTimer?.Stop();
+                        IsRemoteActionModalOpen = false;
+                    }
+                };
+            }
+            return _remoteActionCloseTimer;
+        }
+
         private void OnRemoteCommandExecuting(object? sender, RemoteCommandActionEventArgs e)
         {
             RunOnUiThread(() =>
@@ -100,18 +118,9 @@ namespace WinPurifyPro.ViewModels
                 AddLog($"[원격 관제 완료] '{e.CommandTitle}' 처리 완료 - {e.ResultMessage} ({e.ElapsedMs}ms)");
 
                 RemoteActionAutoCloseSeconds = 5;
-                _remoteActionCloseTimer?.Stop();
-                _remoteActionCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-                _remoteActionCloseTimer.Tick += (s, args) =>
-                {
-                    RemoteActionAutoCloseSeconds--;
-                    if (RemoteActionAutoCloseSeconds <= 0)
-                    {
-                        _remoteActionCloseTimer.Stop();
-                        IsRemoteActionModalOpen = false;
-                    }
-                };
-                _remoteActionCloseTimer.Start();
+                var closeTimer = EnsureRemoteActionCloseTimer();
+                closeTimer.Stop();
+                closeTimer.Start();
             });
         }
 
@@ -258,6 +267,12 @@ namespace WinPurifyPro.ViewModels
                 if (IsCustomModuleScope)
                 {
                     var selectedModules = AllTasks.Where(t => t.IsSelected).Select(t => t.Id).ToList();
+                    if (selectedModules.Count == 0)
+                    {
+                        StatusText = "사용자 정의 스케줄을 저장하려면 최소 1개 이상의 모듈을 선택해 주세요.";
+                        AddLog("[Task Scheduler 경고] 선택된 모듈이 없어 스케줄 등록을 중단했습니다.");
+                        return;
+                    }
                     customIds = string.Join(",", selectedModules);
                 }
 
@@ -295,7 +310,9 @@ namespace WinPurifyPro.ViewModels
 
                     string targetDesc = IsCustomModuleScope
                         ? $"사용자 정의 선택 모듈 ({AllTasks.Count(t => t.IsSelected)}개)"
-                        : (ScheduleProfile.Equals("all", StringComparison.OrdinalIgnoreCase) ? $"전체 모듈 ({AllTasks.Count}개)" : ScheduleProfile.ToUpperInvariant());
+                        : (ScheduleProfile.Equals("all", StringComparison.OrdinalIgnoreCase)
+                            ? $"일반 전체 모듈 ({AllTasks.Count(t => t.Category != TaskCategory.Special)}개)"
+                            : ScheduleProfile.ToUpperInvariant());
 
                     StatusText = $"자동 정화 스케줄 등록 완료: {triggerDesc} | 대상: {targetDesc}";
                     AddLog($"[Task Scheduler] 자동 정화 설정 저장: 트리거={triggerDesc} | 대상={targetDesc}");
@@ -338,9 +355,9 @@ namespace WinPurifyPro.ViewModels
                 }
                 else
                 {
-                    AddLog("[Task Scheduler] 백그라운드 정화 루틴 직접 실행 트리거 완료");
-                    StatusText = "자동 정화 작업 실행 트리거 완료";
-                    SystemTrayService.Instance.ShowTrayNotification("⏰ 자동 스케줄러 실행", "정화 루틴이 직접 트리거되었습니다.", TrayNotificationType.Info);
+                    AddLog("[Task Scheduler 경고] 등록된 예약 작업을 찾을 수 없거나 즉시 실행(schtasks /Run)에 실패했습니다. 먼저 스케줄을 저장·등록해 주세요.");
+                    StatusText = "등록된 자동 스케줄 작업을 찾을 수 없거나 실행에 실패했습니다.";
+                    SystemTrayService.Instance.ShowTrayNotification("⏰ 스케줄 실행 실패", "등록된 자동 스케줄 작업을 먼저 저장해 주세요.", TrayNotificationType.Warning);
                 }
 
                 await Task.Delay(1500);
@@ -437,6 +454,12 @@ namespace WinPurifyPro.ViewModels
             _metricsTimer.Start();
         }
 
+        public void StopBackgroundTimers()
+        {
+            try { _metricsTimer?.Stop(); } catch { }
+            try { _remoteActionCloseTimer?.Stop(); } catch { }
+        }
+
         public async Task RunDiagnosticsAsync()
         {
             if (IsBusy) return;
@@ -458,8 +481,18 @@ namespace WinPurifyPro.ViewModels
                     }
                 });
 
-                StatusText = $"진단 완료 - 검사 항목 {results.Count}개 전수 통과";
-                AddLog("[셀프 진단 완료] 모든 핵심 서브시스템의 가용성이 확인되었습니다.");
+                int passedCount = results.Count(r => r.Passed);
+                int failedCount = results.Count - passedCount;
+                if (failedCount == 0)
+                {
+                    StatusText = $"진단 완료 - 검사 항목 {results.Count}개 전수 통과";
+                    AddLog("[셀프 진단 완료] 모든 핵심 서브시스템의 가용성이 확인되었습니다.");
+                }
+                else
+                {
+                    StatusText = $"진단 완료 - 통과 {passedCount}개 / 주의 {failedCount}개 확인 필요";
+                    AddLog($"[셀프 진단 주의] {results.Count}개 중 {failedCount}개 항목에서 주의 또는 제한 사항이 감지되었습니다.");
+                }
             }
             catch (Exception ex)
             {
@@ -778,8 +811,16 @@ namespace WinPurifyPro.ViewModels
                             roboPsi.ArgumentList.Add(arg);
                         }
                         using var roboProc = Process.Start(roboPsi);
-                        roboProc?.WaitForExit(30000);
-                        int rc = roboProc?.ExitCode ?? 16;
+                        if (roboProc == null)
+                        {
+                            return (false, "Robocopy 프로세스를 시작할 수 없습니다.");
+                        }
+                        if (!roboProc.WaitForExit(30000))
+                        {
+                            try { roboProc.Kill(); } catch { }
+                            return (false, "Robocopy 복원 시간 초과 (30초)");
+                        }
+                        int rc = roboProc.ExitCode;
                         if (rc >= 8)
                         {
                             return (false, $"Robocopy 복원 오류 (ExitCode: {rc})");
@@ -852,7 +893,10 @@ namespace WinPurifyPro.ViewModels
                     psi.ArgumentList.Add(arg);
                 }
                 using var proc = Process.Start(psi);
-                proc?.WaitForExit(15000);
+                if (proc != null && !proc.WaitForExit(15000))
+                {
+                    try { proc.Kill(); } catch { }
+                }
             }
             catch { }
         }

@@ -30,6 +30,14 @@ namespace WinPurifyPro
                 {
                     EnsureVisibleAndForeground();
                 };
+
+                Closed += (s, e) =>
+                {
+                    if (DataContext is CommanderViewModel vm)
+                    {
+                        vm.StopBackgroundTimers();
+                    }
+                };
             }
             catch (System.Exception ex)
             {
@@ -76,9 +84,14 @@ namespace WinPurifyPro
 
         private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            if (e.ClickCount == 2)
+            {
+                WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                return;
+            }
             if (e.ButtonState == MouseButtonState.Pressed)
             {
-                DragMove();
+                try { DragMove(); } catch { }
             }
         }
 
@@ -102,7 +115,9 @@ namespace WinPurifyPro
             if (DataContext is CommanderViewModel vm)
             {
                 string ip = TxtCustomIp.Text;
-                vm.AddCustomNode(ip);
+                string? group = TxtCustomGroup?.Text;
+                string? mac = TxtCustomMac?.Text;
+                vm.AddCustomNode(ip, group, mac);
             }
         }
 
@@ -110,7 +125,14 @@ namespace WinPurifyPro
         {
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+                if (e.Uri != null && (e.Uri.Scheme == System.Uri.UriSchemeHttp || e.Uri.Scheme == System.Uri.UriSchemeHttps))
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = e.Uri.AbsoluteUri,
+                        UseShellExecute = true
+                    });
+                }
                 e.Handled = true;
             }
             catch { }

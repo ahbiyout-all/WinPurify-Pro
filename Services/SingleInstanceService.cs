@@ -146,10 +146,13 @@ namespace WinPurifyPro.Services
                         {
                             if (proc.Id == currentPid) continue;
 
-                            string title = proc.MainWindowTitle;
-                            if (string.IsNullOrEmpty(title) || !title.Contains("Commander", StringComparison.OrdinalIgnoreCase))
+                            if (proc.MainWindowHandle != IntPtr.Zero)
                             {
-                                return true;
+                                string title = proc.MainWindowTitle;
+                                if (!string.IsNullOrEmpty(title) && !title.Contains("Commander", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    return true;
+                                }
                             }
                         }
                         catch { }

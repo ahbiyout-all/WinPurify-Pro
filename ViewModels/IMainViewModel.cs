@@ -15,10 +15,12 @@ namespace WinPurifyPro.ViewModels
         double RamUsagePercent { get; }
         int SelectedCount { get; }
         bool IsBusy { get; }
+        bool IsRiskConfirmModalOpen { get; }
         bool IsTraySettingsModalOpen { get; set; }
         ICommand OpenScheduleModalCommand { get; }
         ICommand OpenLogFolderCommand { get; }
         ICommand OpenUpdateModalCommand { get; }
+        Task RequestOptimizeWithWarningAsync();
         Task OptimizeSelectedAsync();
         Task ScanAllAsync();
         Task RunQuickMaintenanceAsync();

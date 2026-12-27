@@ -46,10 +46,24 @@ namespace WinPurifyPro.Services
             {
                 try
                 {
-                    string safeName = string.Join("_", profile.Name.Split(Path.GetInvalidFileNameChars()));
+                    string rawName = (profile?.Name ?? string.Empty).Trim();
+                    if (string.IsNullOrWhiteSpace(rawName)) return false;
+                    string safeName = string.Join("_", rawName.Split(Path.GetInvalidFileNameChars())).Trim(' ', '.');
+                    if (string.IsNullOrWhiteSpace(safeName)) safeName = $"profile_{DateTime.UtcNow:yyyyMMddHHmmss}";
+                    if (!Directory.Exists(ProfilesDir)) Directory.CreateDirectory(ProfilesDir);
                     string file = Path.Combine(ProfilesDir, $"{safeName}.json");
                     string json = JsonSerializer.Serialize(profile, Options);
-                    File.WriteAllText(file, json);
+                    string tempPath = $"{file}.{Guid.NewGuid():N}.tmp";
+                    try
+                    {
+                        File.WriteAllText(tempPath, json);
+                        File.Move(tempPath, file, overwrite: true);
+                    }
+                    catch
+                    {
+                        try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                        throw;
+                    }
                     return true;
                 }
                 catch
@@ -70,9 +84,13 @@ namespace WinPurifyPro.Services
 
                     foreach (var file in Directory.GetFiles(ProfilesDir, "*.json"))
                     {
-                        string json = File.ReadAllText(file);
-                        var profile = JsonSerializer.Deserialize<CustomProfile>(json, Options);
-                        if (profile != null) list.Add(profile);
+                        try
+                        {
+                            string json = File.ReadAllText(file);
+                            var profile = JsonSerializer.Deserialize<CustomProfile>(json, Options);
+                            if (profile != null) list.Add(profile);
+                        }
+                        catch { }
                     }
                 }
                 catch { }

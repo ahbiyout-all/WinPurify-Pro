@@ -151,65 +151,88 @@ namespace WinPurifyPro.Services
             }
         }
 
-        public static bool SaveCustomModule(ModuleManifestDto newModule)
+        private static readonly object CustomModulesLock = new();
+
+        private static void WriteAtomicUtf8(string filePath, string content)
         {
+            string tempPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
             try
             {
-                string? dir = Path.GetDirectoryName(CustomModulesFilePath);
-                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
-                {
-                    Directory.CreateDirectory(dir);
-                }
-
-                var existing = new List<ModuleManifestDto>();
-                if (File.Exists(CustomModulesFilePath))
-                {
-                    string raw = File.ReadAllText(CustomModulesFilePath);
-                    existing = JsonSerializer.Deserialize<List<ModuleManifestDto>>(raw, new JsonSerializerOptions
-                    {
-                        PropertyNameCaseInsensitive = true
-                    }) ?? new List<ModuleManifestDto>();
-                }
-
-                if (string.IsNullOrWhiteSpace(newModule.Id))
-                {
-                    newModule.Id = $"custom-{Guid.NewGuid():N}".Substring(0, 15);
-                }
-
-                existing.RemoveAll(m => string.Equals(m.Id, newModule.Id, StringComparison.OrdinalIgnoreCase));
-                existing.Add(newModule);
-
-                string updatedJson = JsonSerializer.Serialize(existing, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(CustomModulesFilePath, updatedJson);
-                return true;
+                File.WriteAllText(tempPath, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                File.Move(tempPath, filePath, overwrite: true);
             }
             catch
             {
-                return false;
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                throw;
+            }
+        }
+
+        public static bool SaveCustomModule(ModuleManifestDto newModule)
+        {
+            lock (CustomModulesLock)
+            {
+                try
+                {
+                    string? dir = Path.GetDirectoryName(CustomModulesFilePath);
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                    }
+
+                    var existing = new List<ModuleManifestDto>();
+                    if (File.Exists(CustomModulesFilePath))
+                    {
+                        string raw = File.ReadAllText(CustomModulesFilePath);
+                        existing = JsonSerializer.Deserialize<List<ModuleManifestDto>>(raw, new JsonSerializerOptions
+                        {
+                            PropertyNameCaseInsensitive = true
+                        }) ?? new List<ModuleManifestDto>();
+                    }
+
+                    if (string.IsNullOrWhiteSpace(newModule.Id))
+                    {
+                        newModule.Id = $"custom-{Guid.NewGuid():N}".Substring(0, 15);
+                    }
+
+                    existing.RemoveAll(m => string.Equals(m.Id, newModule.Id, StringComparison.OrdinalIgnoreCase));
+                    existing.Add(newModule);
+
+                    string updatedJson = JsonSerializer.Serialize(existing, new JsonSerializerOptions { WriteIndented = true });
+                    WriteAtomicUtf8(CustomModulesFilePath, updatedJson);
+                    return true;
+                }
+                catch
+                {
+                    return false;
+                }
             }
         }
 
         public static bool RemoveCustomModule(string id)
         {
-            try
+            lock (CustomModulesLock)
             {
-                if (!File.Exists(CustomModulesFilePath)) return false;
-                string raw = File.ReadAllText(CustomModulesFilePath);
-                var existing = JsonSerializer.Deserialize<List<ModuleManifestDto>>(raw, new JsonSerializerOptions
+                try
                 {
-                    PropertyNameCaseInsensitive = true
-                }) ?? new List<ModuleManifestDto>();
+                    if (!File.Exists(CustomModulesFilePath)) return false;
+                    string raw = File.ReadAllText(CustomModulesFilePath);
+                    var existing = JsonSerializer.Deserialize<List<ModuleManifestDto>>(raw, new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true
+                    }) ?? new List<ModuleManifestDto>();
 
-                int removed = existing.RemoveAll(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
-                if (removed > 0)
-                {
-                    File.WriteAllText(CustomModulesFilePath, JsonSerializer.Serialize(existing, new JsonSerializerOptions { WriteIndented = true }));
+                    int removed = existing.RemoveAll(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
+                    if (removed > 0)
+                    {
+                        WriteAtomicUtf8(CustomModulesFilePath, JsonSerializer.Serialize(existing, new JsonSerializerOptions { WriteIndented = true }));
+                    }
+                    return removed > 0;
                 }
-                return removed > 0;
-            }
-            catch
-            {
-                return false;
+                catch
+                {
+                    return false;
+                }
             }
         }
 

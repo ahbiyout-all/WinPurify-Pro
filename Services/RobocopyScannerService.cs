@@ -8,7 +8,7 @@ namespace WinPurifyPro.Services
 {
     public static class RobocopyScannerService
     {
-        public static string ResolveEnvironmentPath(string rawPath)
+        public static string ResolveEnvironmentPath(string rawPath, bool trimTrailingWildcard = true)
         {
             if (string.IsNullOrWhiteSpace(rawPath)) return string.Empty;
 
@@ -26,7 +26,7 @@ namespace WinPurifyPro.Services
             path = path.Replace("%ProgramData%", Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), StringComparison.OrdinalIgnoreCase);
             path = Environment.ExpandEnvironmentVariables(path);
 
-            return path.TrimEnd('\\', '*', ' ');
+            return trimTrailingWildcard ? path.TrimEnd('\\', '*', ' ') : path;
         }
 
         public static async Task<long> GetFolderSizeFastAsync(string rawPath)
@@ -61,8 +61,16 @@ namespace WinPurifyPro.Services
                     using var process = Process.Start(psi);
                     if (process == null) return GetFallbackDirectorySize(targetDir);
 
-                    string output = process.StandardOutput.ReadToEnd();
-                    process.WaitForExit(3000);
+                    var stdoutTask = process.StandardOutput.ReadToEndAsync();
+                    var stderrTask = process.StandardError.ReadToEndAsync();
+                    if (!process.WaitForExit(3000))
+                    {
+                        try { process.Kill(); } catch { }
+                        return GetFallbackDirectorySize(targetDir);
+                    }
+
+                    Task.WaitAll(new Task[] { stdoutTask, stderrTask }, 500);
+                    string output = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
 
                     // 1. Regex match for English Bytes summary (Bytes : <digits>)
                     var match = Regex.Match(output, @"Bytes\s*:\s*(\d+)", RegexOptions.IgnoreCase);
@@ -78,20 +86,21 @@ namespace WinPurifyPro.Services
                         return locBytes;
                     }
 
-                    // 3. Language-Agnostic Column Token Fallback
-                    // Robocopy summary line format: [Label] : [Dirs] [Files] [Bytes] [Other]
+                    // 3. Language-Agnostic Byte Row Fallback
+                    // Robocopy byte summary row format: Bytes : <totalBytes> <copied> <skipped> ...
                     var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                     foreach (var line in lines)
                     {
-                        if (line.Contains(":") && (line.Contains("Total") || line.Contains("합계") || line.Contains("合計")))
+                        if (line.Contains(":") &&
+                            (line.IndexOf("Bytes", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                             line.Contains("바이트") ||
+                             line.Contains("バイト") ||
+                             line.IndexOf("Octets", StringComparison.OrdinalIgnoreCase) >= 0))
                         {
-                            var tokens = line.Split(new[] { ' ', '\t', ':' }, StringSplitOptions.RemoveEmptyEntries);
-                            foreach (var token in tokens)
+                            var colonNumberMatch = Regex.Match(line, @":\s*(\d+)");
+                            if (colonNumberMatch.Success && long.TryParse(colonNumberMatch.Groups[1].Value, out long parsedVal) && parsedVal >= 0)
                             {
-                                if (long.TryParse(token, out long parsedVal) && parsedVal > 1000)
-                                {
-                                    return parsedVal;
-                                }
+                                return parsedVal;
                             }
                         }
                     }

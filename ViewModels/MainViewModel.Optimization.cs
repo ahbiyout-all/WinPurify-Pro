@@ -28,7 +28,7 @@ namespace WinPurifyPro.ViewModels
                             IsDefaultProfileWarningModalOpen = true;
                             return;
                         }
-                        OnPropertyChanged(nameof(SelectedCount));
+                        NotifyPreflightChanged();
                         CalculateTotalReclaimable();
                     }
                 };
@@ -117,7 +117,7 @@ namespace WinPurifyPro.ViewModels
                 item.SequenceNumber = seq++;
                 FilteredTasks.Add(item);
             }
-            OnPropertyChanged(nameof(SelectedCount));
+            NotifyPreflightChanged();
         }
 
         private void SetSelection(bool select)
@@ -131,7 +131,7 @@ namespace WinPurifyPro.ViewModels
                 t.IsSelected = select;
             }
             CalculateTotalReclaimable();
-            OnPropertyChanged(nameof(SelectedCount));
+            NotifyPreflightChanged();
         }
 
         private void ApplyPreset(RiskLevel maxRisk)
@@ -146,8 +146,8 @@ namespace WinPurifyPro.ViewModels
                 t.IsSelected = (t.Risk <= maxRisk);
             }
             CalculateTotalReclaimable();
-            OnPropertyChanged(nameof(SelectedCount));
-            AddLog($"[프리셋] {maxRisk} 등급 이하 항목 자동 선택 완료 (선택: {SelectedCount}개)");
+            NotifyPreflightChanged();
+            AddLog($"[프리셋] {maxRisk} 등급 이하 항목 자동 선택 완료 (선택: {SelectedCount}개 | {PreflightSummaryText})");
         }
 
         private void ApplyPerformanceProfile()
@@ -162,8 +162,8 @@ namespace WinPurifyPro.ViewModels
                 t.IsSelected = (t.Category == TaskCategory.System || t.Category == TaskCategory.Storage || t.Category == TaskCategory.Update) && (t.Risk <= RiskLevel.Deep);
             }
             CalculateTotalReclaimable();
-            OnPropertyChanged(nameof(SelectedCount));
-            AddLog($"[프로필 적용] 성능/작업실 유지보수 프로필 활성화 (선택: {SelectedCount}개 모듈)");
+            NotifyPreflightChanged();
+            AddLog($"[프로필 적용] 성능/작업실 유지보수 프로필 활성화 (선택: {SelectedCount}개 모듈 | {PreflightSummaryText})");
         }
 
         private void ApplyPrivacyProfile()
@@ -178,8 +178,8 @@ namespace WinPurifyPro.ViewModels
                 t.IsSelected = (t.Category == TaskCategory.Privacy || t.Category == TaskCategory.Browser || t.Category == TaskCategory.Security);
             }
             CalculateTotalReclaimable();
-            OnPropertyChanged(nameof(SelectedCount));
-            AddLog($"[프로필 적용] Deep Privacy Profile 활성화 (선택: {SelectedCount}개 모듈)");
+            NotifyPreflightChanged();
+            AddLog($"[프로필 적용] Deep Privacy Profile 활성화 (선택: {SelectedCount}개 모듈 | {PreflightSummaryText})");
         }
 
         private void ApplyZeroTraceProfile()
@@ -201,6 +201,8 @@ namespace WinPurifyPro.ViewModels
                 if (t.Category == TaskCategory.Storage)
                 {
                     bool isZeroTraceStorage = t.Id.Contains("recycle-bin") ||
+                                              t.Id.Contains("wer-crash") ||
+                                              t.Id.Contains("crash-dumps") ||
                                               t.Id.Contains("crash-memory") ||
                                               t.Id.Contains("wer-reports") ||
                                               t.Id.Contains("temp") ||
@@ -214,8 +216,8 @@ namespace WinPurifyPro.ViewModels
                 t.IsSelected = false;
             }
             CalculateTotalReclaimable();
-            OnPropertyChanged(nameof(SelectedCount));
-            AddLog($"[프로필 적용] Zero-Trace 안티포렌식 초기화 프로필 활성화 ({SelectedCount}개 사용자 흔적/자격증명/세션 모듈 집중 선별)");
+            NotifyPreflightChanged();
+            AddLog($"[프로필 적용] Zero-Trace 안티포렌식 초기화 프로필 활성화 ({SelectedCount}개 모듈 | {PreflightSummaryText})");
         }
 
         public async Task ScanAllAsync()
@@ -514,7 +516,8 @@ namespace WinPurifyPro.ViewModels
             IsBusy = true;
             StatusText = "세이프포인트 복원(Undo Rollback) 실행 중...";
             string shortSafepointId = LastSafepoint.Id.Length > 8 ? LastSafepoint.Id.Substring(0, 8) : LastSafepoint.Id;
-            AddLog($"[Rollback] 스냅샷({shortSafepointId}) 복원 개시...");
+            int regCount = LastSafepoint.BackupRegFiles.Count;
+            AddLog($"[Rollback] 스냅샷({shortSafepointId}, .reg {regCount}건) 복원 개시... (삭제된 파일·세션은 복구 제외)");
 
             try
             {
@@ -522,8 +525,8 @@ namespace WinPurifyPro.ViewModels
 
                 if (success)
                 {
-                    StatusText = "세이프포인트 복원 성공 (1-Click Undo 완료)";
-                    AddLog("[Rollback 완료] 백업된 레지스트리 및 시스템 설정이 원래대로 복원되었습니다.");
+                    StatusText = $"세이프포인트 복원 성공 (레지스트리 {regCount}건 Undo 완료)";
+                    AddLog($"[Rollback 완료] 백업된 레지스트리({regCount}건) 및 시스템 설정이 원래대로 복원되었습니다.");
                     SystemTrayService.Instance.ShowTrayNotification("↩️ 세이프포인트 복원 성공", "레지스트리 및 시스템 설정이 복원되었습니다.", TrayNotificationType.Success);
                 }
                 else

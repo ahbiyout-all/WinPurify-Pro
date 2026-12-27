@@ -42,6 +42,7 @@ namespace WinPurifyPro.Services
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool GlobalMemoryStatusEx([In, Out] MEMORYSTATUSEX lpBuffer);
 
+        private static readonly object CpuCounterLock = new();
         private static PerformanceCounter? _cpuCounter;
         private static bool _counterFailed = false;
 
@@ -82,18 +83,24 @@ namespace WinPurifyPro.Services
                 // 2. CPU Usage with Safety Guard
                 try
                 {
-                    if (!_counterFailed && _cpuCounter != null)
+                    lock (CpuCounterLock)
                     {
-                        metrics.CpuUsagePercent = Math.Round(_cpuCounter.NextValue(), 1);
-                    }
-                    else
-                    {
-                        metrics.CpuUsagePercent = 5.0; // Safe estimation fallback
+                        if (!_counterFailed && _cpuCounter != null)
+                        {
+                            metrics.CpuUsagePercent = Math.Round(_cpuCounter.NextValue(), 1);
+                        }
+                        else
+                        {
+                            metrics.CpuUsagePercent = 5.0; // Safe estimation fallback
+                        }
                     }
                 }
                 catch
                 {
-                    _counterFailed = true;
+                    lock (CpuCounterLock)
+                    {
+                        _counterFailed = true;
+                    }
                     metrics.CpuUsagePercent = 5.0;
                 }
 

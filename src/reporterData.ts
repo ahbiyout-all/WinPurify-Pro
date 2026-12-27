@@ -317,6 +317,20 @@ export async function createQuickMaintenanceExecutionReport(durationMs: number):
   return base;
 }
 
+function parseReadableBytes(raw?: string): number {
+  if (!raw) return 0;
+  const match = String(raw).trim().match(/([\d.]+)\s*(TB|GB|MB|KB|B)/i);
+  if (!match) return 0;
+  const val = parseFloat(match[1]);
+  if (!Number.isFinite(val) || val <= 0) return 0;
+  const unit = match[2].toUpperCase();
+  if (unit === 'TB') return Math.round(val * 1024 * 1024 * 1024 * 1024);
+  if (unit === 'GB') return Math.round(val * 1024 * 1024 * 1024);
+  if (unit === 'MB') return Math.round(val * 1024 * 1024);
+  if (unit === 'KB') return Math.round(val * 1024);
+  return Math.round(val);
+}
+
 export async function createFleetExecutionReport(
   results: FleetHandoverNodeResult[],
   policyLabel: string,
@@ -329,7 +343,7 @@ export async function createFleetExecutionReport(
     status: r.isCleanVerified ? (dryRunOnly ? '드라이런 완료' : '검증 완료') : '확인 필요',
     engineOrScope: r.transportProtocol,
     durationMs: r.executionTimeMs,
-    estimatedBytes: 2400 * 1024 * 1024,
+    estimatedBytes: parseReadableBytes(r.reclaimedText),
     detailNote: r.message
   }));
 
@@ -568,9 +582,9 @@ export function buildExecutionReportMarkdown(report: ExecutionReportRecord, appV
     `- **생성 시각**: \`${report.generatedAt}\` · **소요 시간**: \`${formatDurationCompact(report.durationMs)}\``,
     `- **대상 PC / 실행 계정**: \`${report.machineName}\` / \`${report.operatorUser}\``,
     `- **적용 정책·범위**: \`${report.policyOrScope}\``,
-    report.optionsSummary ? `- **실행 옵션**: ${report.optionsSummary}` : '',
-    report.safepointId ? `- **Safepoint 백업 ID**: \`${report.safepointId}\`` : '',
-    report.provisionedAccountName ? `- **생성된 인수인계 계정**: \`${report.provisionedAccountName}\`` : '',
+    ...(report.optionsSummary ? [`- **실행 옵션**: ${report.optionsSummary}`] : []),
+    ...(report.safepointId ? [`- **Safepoint 백업 ID**: \`${report.safepointId}\``] : []),
+    ...(report.provisionedAccountName ? [`- **생성된 인수인계 계정**: \`${report.provisionedAccountName}\``] : []),
     `- **SHA-256 무결성 다이제스트**: \`${report.verificationDigest}\``,
     '',
     '## 요약 지표',
@@ -581,15 +595,16 @@ export function buildExecutionReportMarkdown(report: ExecutionReportRecord, appV
     '## 항목별 처리 상세 내역',
     '| 대상 항목 | 분류 | 상태 | 엔진/정책 | 크기 | 상세/경로 |',
     '|---|---|---|---|---:|---|'
-  ].filter(Boolean);
+  ];
+
+  const safeMdCell = (val: unknown) =>
+    String(val ?? '-').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
 
   if (report.items.length === 0) {
     lines.push('| (기록된 세부 항목 없음) | - | - | - | 0 MB | - |');
   } else {
     for (const item of report.items) {
-      const t = String(item.title || '-').replace(/\|/g, '\\|');
-      const d = String(item.detailNote || '-').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
-      lines.push(`| ${t} | ${item.category} | ${item.status} | ${item.engineOrScope} | ${formatBytesReadable(item.estimatedBytes)} | ${d} |`);
+      lines.push(`| ${safeMdCell(item.title)} | ${safeMdCell(item.category)} | ${safeMdCell(item.status)} | ${safeMdCell(item.engineOrScope)} | ${safeMdCell(formatBytesReadable(item.estimatedBytes))} | ${safeMdCell(item.detailNote)} |`);
     }
   }
 

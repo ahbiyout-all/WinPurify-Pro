@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       version_tag:
-        description: 'Release Version Tag (e.g. v4.77.6)'
+        description: 'Release Version Tag (e.g. v4.80.17)'
         required: false
-        default: 'v4.77.6'
+        default: 'v4.80.17'
 
 permissions:
   contents: write
@@ -53,6 +53,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "npm ci failed with exit code $LASTEXITCODE" }
           npm run validate:xaml
           if ($LASTEXITCODE -ne 0) { throw "npm run validate:xaml failed with exit code $LASTEXITCODE" }
+          npm run test:safety
+          if ($LASTEXITCODE -ne 0) { throw "npm run test:safety failed with exit code $LASTEXITCODE" }
           npm run build
           if ($LASTEXITCODE -ne 0) { throw "npm run build failed with exit code $LASTEXITCODE" }
 

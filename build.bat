@@ -6,7 +6,7 @@ cd /d "%~dp0"
 :: ---------------------------------------------------------------------
 :: 0. Detect Application Version from docs/PATCH_NOTES.md or sync-version.js
 :: ---------------------------------------------------------------------
-set "APP_VERSION=4.77.6"
+set "APP_VERSION=4.80.17"
 if exist "sync-version.js" (
     where node.exe >nul 2>&1
     if not errorlevel 1 (
@@ -59,29 +59,34 @@ if defined DETECTED_DOTNET_VER (
 set "TARGET_FRAMEWORK=net8.0-windows"
 set "CLI_TFM_SET=0"
 set "CLI_DUAL=0"
+set "CLI_PROFILE="
 set "IS_SEQUENTIAL_DUAL=0"
 set "DUAL_STAGE=0"
 set "SKIP_XAML_CHECK=0"
 
 :ARG_PARSE_LOOP
 if "%~1"=="" goto :ARG_PARSE_DONE
-if /i "%~1"=="--net10" set "TARGET_FRAMEWORK=net10.0-windows" & set "CLI_TFM_SET=1"
-if /i "%~1"=="-net10"  set "TARGET_FRAMEWORK=net10.0-windows" & set "CLI_TFM_SET=1"
-if /i "%~1"=="/net10"  set "TARGET_FRAMEWORK=net10.0-windows" & set "CLI_TFM_SET=1"
-if /i "%~1"=="net10"   set "TARGET_FRAMEWORK=net10.0-windows" & set "CLI_TFM_SET=1"
-if /i "%~1"=="--net8"  set "TARGET_FRAMEWORK=net8.0-windows"  & set "CLI_TFM_SET=1"
-if /i "%~1"=="-net8"   set "TARGET_FRAMEWORK=net8.0-windows"  & set "CLI_TFM_SET=1"
-if /i "%~1"=="/net8"   set "TARGET_FRAMEWORK=net8.0-windows"  & set "CLI_TFM_SET=1"
-if /i "%~1"=="net8"    set "TARGET_FRAMEWORK=net8.0-windows"  & set "CLI_TFM_SET=1"
-if /i "%~1"=="--dual"       set "CLI_DUAL=1"
-if /i "%~1"=="-dual"        set "CLI_DUAL=1"
-if /i "%~1"=="dual"         set "CLI_DUAL=1"
-if /i "%~1"=="sequential"   set "CLI_DUAL=1"
-if /i "%~1"=="both"         set "CLI_DUAL=1"
-if /i "%~1"=="multi"        set "CLI_DUAL=1"
-if /i "%~1"=="d"            set "CLI_DUAL=1"
-if /i "%~1"=="--skip-xaml-check" set "SKIP_XAML_CHECK=1"
-if /i "%~1"=="-skipxaml"         set "SKIP_XAML_CHECK=1"
+set "ARG_MATCHED=0"
+if /i "%~1"=="--net10" (set "TARGET_FRAMEWORK=net10.0-windows" & set "CLI_TFM_SET=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="-net10"  (set "TARGET_FRAMEWORK=net10.0-windows" & set "CLI_TFM_SET=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="/net10"  (set "TARGET_FRAMEWORK=net10.0-windows" & set "CLI_TFM_SET=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="net10"   (set "TARGET_FRAMEWORK=net10.0-windows" & set "CLI_TFM_SET=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="--net8"  (set "TARGET_FRAMEWORK=net8.0-windows"  & set "CLI_TFM_SET=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="-net8"   (set "TARGET_FRAMEWORK=net8.0-windows"  & set "CLI_TFM_SET=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="/net8"   (set "TARGET_FRAMEWORK=net8.0-windows"  & set "CLI_TFM_SET=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="net8"    (set "TARGET_FRAMEWORK=net8.0-windows"  & set "CLI_TFM_SET=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="--dual"       (set "CLI_DUAL=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="-dual"        (set "CLI_DUAL=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="dual"         (set "CLI_DUAL=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="sequential"   (set "CLI_DUAL=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="both"         (set "CLI_DUAL=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="multi"        (set "CLI_DUAL=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="d"            (set "CLI_DUAL=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="--skip-xaml-check" (set "SKIP_XAML_CHECK=1" & set "ARG_MATCHED=1")
+if /i "%~1"=="-skipxaml"         (set "SKIP_XAML_CHECK=1" & set "ARG_MATCHED=1")
+if "!ARG_MATCHED!"=="0" (
+    if not defined CLI_PROFILE set "CLI_PROFILE=%~1"
+)
 shift
 goto :ARG_PARSE_LOOP
 
@@ -181,50 +186,69 @@ goto :SELECT_BUILD_PROFILE
 :DO_COMPILE_MSVC
 if not exist "main.cpp" goto :SELECT_BUILD_PROFILE
 echo [+] Compiling main.cpp with MSVC (x64 Release /O2 /MT)...
+set "DLL_BUILD_EXIT=1"
 if exist "version.rc" rc.exe /nologo version.rc >nul 2>&1
 if exist "version.res" (
     cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp version.res /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib credui.lib bcrypt.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
+    set "DLL_BUILD_EXIT=!errorlevel!"
     del /f /q "version.res" >nul 2>&1
 ) else (
     cl.exe /LD /O2 /MT /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE main.cpp /Fe"PurifyEngineCore.dll" advapi32.lib shell32.lib psapi.lib user32.lib ole32.lib oleaut32.lib ws2_32.lib iphlpapi.lib credui.lib bcrypt.lib /link /OUT:"PurifyEngineCore.dll" /NOLOGO
+    set "DLL_BUILD_EXIT=!errorlevel!"
 )
 if exist "main.obj" del /f /q "main.obj" >nul 2>&1
 if exist "main.exp" del /f /q "main.exp" >nul 2>&1
 if exist "main.lib" del /f /q "main.lib" >nul 2>&1
 if exist "PurifyEngineCore.exp" del /f /q "PurifyEngineCore.exp" >nul 2>&1
 if exist "PurifyEngineCore.lib" del /f /q "PurifyEngineCore.lib" >nul 2>&1
-if exist "PurifyEngineCore.dll" (
-    echo [SUCCESS] PurifyEngineCore.dll compiled successfully!
+if "!DLL_BUILD_EXIT!"=="0" (
+    if exist "PurifyEngineCore.dll" (
+        echo [SUCCESS] PurifyEngineCore.dll compiled successfully!
+    ) else (
+        echo [WARNING] MSVC compilation returned 0 but did not produce PurifyEngineCore.dll.
+    )
 ) else (
-    echo [WARNING] MSVC compilation did not produce PurifyEngineCore.dll.
+    echo [WARNING] MSVC compilation failed ^(Exit Code: !DLL_BUILD_EXIT!^). Falling back to C# built-in engine.
 )
 goto :SELECT_BUILD_PROFILE
 
 :DO_COMPILE_GCC
 if not exist "main.cpp" goto :SELECT_BUILD_PROFILE
 echo [+] Compiling main.cpp with MinGW GCC (x64 Release -O3)...
+set "DLL_BUILD_EXIT=1"
 if exist "version.rc" windres version.rc -O coff -o version.res >nul 2>&1
 if exist "version.res" (
     g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp version.res -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt -static -static-libgcc -static-libstdc++
+    set "DLL_BUILD_EXIT=!errorlevel!"
     del /f /q "version.res" >nul 2>&1
 ) else (
     g++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt -static -static-libgcc -static-libstdc++
+    set "DLL_BUILD_EXIT=!errorlevel!"
 )
-if exist "PurifyEngineCore.dll" (
-    echo [SUCCESS] PurifyEngineCore.dll compiled successfully with MinGW!
+if "!DLL_BUILD_EXIT!"=="0" (
+    if exist "PurifyEngineCore.dll" (
+        echo [SUCCESS] PurifyEngineCore.dll compiled successfully with MinGW!
+    ) else (
+        echo [WARNING] MinGW compilation returned 0 but did not produce PurifyEngineCore.dll.
+    )
 ) else (
-    echo [WARNING] MinGW compilation did not produce PurifyEngineCore.dll.
+    echo [WARNING] MinGW compilation failed ^(Exit Code: !DLL_BUILD_EXIT!^). Falling back to C# built-in engine.
 )
 goto :SELECT_BUILD_PROFILE
 
 :DO_COMPILE_CLANG
 if not exist "main.cpp" goto :SELECT_BUILD_PROFILE
 echo [+] Compiling main.cpp with LLVM Clang (x64 Release -O3)...
-clang++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi
-if exist "PurifyEngineCore.dll" (
-    echo [SUCCESS] PurifyEngineCore.dll compiled successfully with Clang!
+clang++ -shared -O3 -std=c++17 -DUNICODE -D_UNICODE main.cpp -o PurifyEngineCore.dll -ladvapi32 -lshell32 -lpsapi -luser32 -lole32 -loleaut32 -lws2_32 -liphlpapi -lcredui -lbcrypt
+set "DLL_BUILD_EXIT=!errorlevel!"
+if "!DLL_BUILD_EXIT!"=="0" (
+    if exist "PurifyEngineCore.dll" (
+        echo [SUCCESS] PurifyEngineCore.dll compiled successfully with Clang!
+    ) else (
+        echo [WARNING] Clang compilation returned 0 but did not produce PurifyEngineCore.dll.
+    )
 ) else (
-    echo [WARNING] Clang compilation did not produce PurifyEngineCore.dll.
+    echo [WARNING] Clang compilation failed ^(Exit Code: !DLL_BUILD_EXIT!^). Falling back to C# built-in engine.
 )
 goto :SELECT_BUILD_PROFILE
 
@@ -232,34 +256,34 @@ goto :SELECT_BUILD_PROFILE
 if not exist "WinPurifyPro.csproj" goto :ERROR_NO_CSPROJ
 call :SET_TFM_VARS
 
-:: Check CLI Arguments
+:: Check CLI Arguments (captured in :ARG_PARSE_LOOP before shifting)
 if "%CLI_DUAL%"=="1" goto :BUILD_DUAL_SEQUENTIAL
-if /i "%~1"=="dual" goto :BUILD_DUAL_SEQUENTIAL
-if /i "%~1"=="sequential" goto :BUILD_DUAL_SEQUENTIAL
-if /i "%~1"=="both" goto :BUILD_DUAL_SEQUENTIAL
-if /i "%~1"=="multi" goto :BUILD_DUAL_SEQUENTIAL
-if /i "%~1"=="d" goto :BUILD_DUAL_SEQUENTIAL
-if "%~1"=="0" goto :BUILD_DUAL_SEQUENTIAL
+if /i "!CLI_PROFILE!"=="dual" goto :BUILD_DUAL_SEQUENTIAL
+if /i "!CLI_PROFILE!"=="sequential" goto :BUILD_DUAL_SEQUENTIAL
+if /i "!CLI_PROFILE!"=="both" goto :BUILD_DUAL_SEQUENTIAL
+if /i "!CLI_PROFILE!"=="multi" goto :BUILD_DUAL_SEQUENTIAL
+if /i "!CLI_PROFILE!"=="d" goto :BUILD_DUAL_SEQUENTIAL
+if "!CLI_PROFILE!"=="0" goto :BUILD_DUAL_SEQUENTIAL
 
-if /i "%~1"=="single" goto :BUILD_SINGLE_FILE
-if /i "%~1"=="singlefile" goto :BUILD_SINGLE_FILE
-if /i "%~1"=="installer" goto :BUILD_INSTALLER_ONLY
-if /i "%~1"=="setup" goto :BUILD_INSTALLER_ONLY
-if /i "%~1"=="unpacked" goto :BUILD_UNPACKED_ONLY
-if /i "%~1"=="standalone" goto :BUILD_STANDALONE
-if /i "%~1"=="standard" goto :BUILD_STANDARD
-if /i "%~1"=="commander" goto :BUILD_SINGLE_FILE
-if /i "%~1"=="commander-fx" goto :BUILD_SINGLE_FILE
-if /i "%~1"=="commander-framework" goto :BUILD_SINGLE_FILE
-if /i "%~1"=="commanderfx" goto :BUILD_SINGLE_FILE
-if /i "%~1"=="all" goto :BUILD_ALL
-if "%~1"=="1" goto :BUILD_SINGLE_FILE
-if "%~1"=="2" goto :BUILD_INSTALLER_ONLY
-if "%~1"=="3" goto :BUILD_STANDALONE
-if "%~1"=="4" goto :BUILD_STANDARD
-if "%~1"=="5" goto :BUILD_ALL
-if "%~1"=="6" goto :BUILD_UNPACKED_ONLY
-if "%~1"=="7" goto :BUILD_UNPACKED_ONLY
+if /i "!CLI_PROFILE!"=="single" goto :BUILD_SINGLE_FILE
+if /i "!CLI_PROFILE!"=="singlefile" goto :BUILD_SINGLE_FILE
+if /i "!CLI_PROFILE!"=="installer" goto :BUILD_INSTALLER_ONLY
+if /i "!CLI_PROFILE!"=="setup" goto :BUILD_INSTALLER_ONLY
+if /i "!CLI_PROFILE!"=="unpacked" goto :BUILD_UNPACKED_ONLY
+if /i "!CLI_PROFILE!"=="standalone" goto :BUILD_STANDALONE
+if /i "!CLI_PROFILE!"=="standard" goto :BUILD_STANDARD
+if /i "!CLI_PROFILE!"=="commander" goto :BUILD_SINGLE_FILE
+if /i "!CLI_PROFILE!"=="commander-fx" goto :BUILD_SINGLE_FILE
+if /i "!CLI_PROFILE!"=="commander-framework" goto :BUILD_SINGLE_FILE
+if /i "!CLI_PROFILE!"=="commanderfx" goto :BUILD_SINGLE_FILE
+if /i "!CLI_PROFILE!"=="all" goto :BUILD_ALL
+if "!CLI_PROFILE!"=="1" goto :BUILD_SINGLE_FILE
+if "!CLI_PROFILE!"=="2" goto :BUILD_INSTALLER_ONLY
+if "!CLI_PROFILE!"=="3" goto :BUILD_STANDALONE
+if "!CLI_PROFILE!"=="4" goto :BUILD_STANDARD
+if "!CLI_PROFILE!"=="5" goto :BUILD_ALL
+if "!CLI_PROFILE!"=="6" goto :BUILD_UNPACKED_ONLY
+if "!CLI_PROFILE!"=="7" goto :BUILD_UNPACKED_ONLY
 
 echo.
 echo ---------------------------------------------------------------------
@@ -621,9 +645,21 @@ echo [*] [PRE-BUILD HOOK] Executing validate-xaml.ps1
 echo     Validating ResourceDictionary Keys, Hierarchy, and Syntax...
 echo =====================================================================
 
-node "%~dp0validate-xaml.js" "%~dp0."
-if errorlevel 1 (
-    echo [ERROR] Pre-build XAML hook failed!
+where node.exe >nul 2>&1
+if not errorlevel 1 (
+    node "%~dp0validate-xaml.js" "%~dp0."
+    if errorlevel 1 (
+        echo [ERROR] Pre-build XAML hook failed!
+        exit /b 1
+    )
+) else if exist "%~dp0validate-xaml.ps1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0validate-xaml.ps1" -TargetDir "%~dp0."
+    if errorlevel 1 (
+        echo [ERROR] Pre-build XAML hook ^(PowerShell^) failed!
+        exit /b 1
+    )
+) else (
+    echo [ERROR] Neither node.exe nor validate-xaml.ps1 was found for pre-build XAML validation.
     exit /b 1
 )
 set "XAML_HOOK_ALREADY_RUN=1"

@@ -886,6 +886,7 @@ extern "C" {
                 HANDLE hFind = FindFirstFileW(pattern.c_str(), &fd);
                 if (hFind != INVALID_HANDLE_VALUE) {
                     do {
+                        if (fd.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) continue;
                         std::wstring path = expCache + L"\\" + fd.cFileName;
                         SetFileAttributesW(path.c_str(), FILE_ATTRIBUTE_NORMAL);
                         DeleteFileW(path.c_str());
@@ -1031,8 +1032,24 @@ extern "C" {
                     lowerTarget.find(L"autocad") != std::wstring::npos) {
                     shouldDelete = true;
                 }
-            } else if (filter == L"browser" || filter == L"edge" || filter == L"chrome") {
-                if (lowerTarget.find(filter) != std::wstring::npos ||
+            } else if (filter == L"edge") {
+                if (lowerTarget.find(L"edge") != std::wstring::npos ||
+                    lowerTarget.find(L"msedge") != std::wstring::npos ||
+                    lowerTarget.find(L"microsoftedge") != std::wstring::npos) {
+                    shouldDelete = true;
+                }
+            } else if (filter == L"chrome") {
+                if (lowerTarget.find(L"chrome") != std::wstring::npos ||
+                    lowerTarget.find(L"google") != std::wstring::npos) {
+                    shouldDelete = true;
+                }
+            } else if (filter == L"browser") {
+                if (lowerTarget.find(L"browser") != std::wstring::npos ||
+                    lowerTarget.find(L"chrome") != std::wstring::npos ||
+                    lowerTarget.find(L"edge") != std::wstring::npos ||
+                    lowerTarget.find(L"firefox") != std::wstring::npos ||
+                    lowerTarget.find(L"whale") != std::wstring::npos ||
+                    lowerTarget.find(L"brave") != std::wstring::npos ||
                     lowerTarget.find(L"http") != std::wstring::npos) {
                     shouldDelete = true;
                 }
@@ -1226,7 +1243,12 @@ extern "C" {
                     cmd += L"rd /s /q \"" + std::wstring(localAppData) + L"\\Dropbox\" >nul 2>&1 & ";
                 }
                 if (hasAppData) {
-                    cmd += L"rd /s /q \"" + std::wstring(appData) + L"\\Notion\\Local Storage\" >nul 2>&1 & ";
+                    std::wstring notionBase = std::wstring(appData) + L"\\Notion";
+                    cmd += L"rd /s /q \"" + notionBase + L"\\Local Storage\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + notionBase + L"\\Session Storage\" >nul 2>&1 & ";
+                    cmd += L"rd /s /q \"" + notionBase + L"\\Partitions\" >nul 2>&1 & ";
+                    cmd += L"del /f /q \"" + notionBase + L"\\Cookies*\" >nul 2>&1 & ";
+                    cmd += L"del /f /q \"" + notionBase + L"\\Network\\Cookies*\" >nul 2>&1 & ";
                 }
                 cmd += L"exit /b 0";
                 bool ok = ExecuteProcessSilent(L"", cmd, 6000);
@@ -1292,17 +1314,22 @@ extern "C" {
     // ------------------------------------------------------------------------
     static bool ParseMacAddressInternal(const char* macStr, unsigned char* outMac) {
         if (!macStr || !outMac) return false;
-        int values[6];
-        int count = 0;
-        if (strchr(macStr, ':')) {
-            count = sscanf_s(macStr, "%x:%x:%x:%x:%x:%x", &values[0], &values[1], &values[2], &values[3], &values[4], &values[5]);
-        } else if (strchr(macStr, '-')) {
-            count = sscanf_s(macStr, "%x-%x-%x-%x-%x-%x", &values[0], &values[1], &values[2], &values[3], &values[4], &values[5]);
-        } else if (strlen(macStr) == 12) {
-            count = sscanf_s(macStr, "%2x%2x%2x%2x%2x%2x", &values[0], &values[1], &values[2], &values[3], &values[4], &values[5]);
+        char hexOnly[13];
+        size_t hexLen = 0;
+        for (const char* p = macStr; *p != '\0'; ++p) {
+            unsigned char ch = (unsigned char)*p;
+            if (ch == ':' || ch == '-' || ch == '.' || ch == ' ' || ch == '\t') continue;
+            if (!isxdigit(ch) || hexLen >= 12) return false;
+            hexOnly[hexLen++] = (char)ch;
         }
+        if (hexLen != 12) return false;
+        hexOnly[12] = '\0';
+
+        int values[6];
+        int count = sscanf_s(hexOnly, "%2x%2x%2x%2x%2x%2x", &values[0], &values[1], &values[2], &values[3], &values[4], &values[5]);
         if (count != 6) return false;
         for (int i = 0; i < 6; ++i) {
+            if (values[i] < 0 || values[i] > 255) return false;
             outMac[i] = (unsigned char)values[i];
         }
         return true;

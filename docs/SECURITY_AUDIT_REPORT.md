@@ -1,9 +1,9 @@
 # 🛡️ WinPurify Pro - 종합 보안 점검 및 아키텍처 강화 보고서
 # (Security Audit & Vulnerability Assessment Report)
 
-> **문서 버전**: `v4.77.6`  
-> **최종 점검 일자**: 2026-12-18  
-> **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `ResultsReporterService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`, `AutoSchedulerService`, `SingleInstanceService`), 원격 에이전트(`RemoteAgentService`, `RemoteCommanderManager`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 UI/개발 서버(`index.tsx`, `ResultsReporterModal.tsx`, `dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
+> **문서 버전**: `v4.80.17`  
+> **최종 점검 일자**: 2026-12-27  
+> **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `ResultsReporterService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`, `AutoSchedulerService`, `SingleInstanceService`, `IsolatedWorkerService`, `ProcessSafetyHelper`), 원격 에이전트(`RemoteAgentService`, `RemoteCommanderManager`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 UI/개발 서버(`index.tsx`, `ResultsReporterModal.tsx`, `dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
 > **개발 총괄**: AhBiYout  
 > **소속회사**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
 > **공식 링크**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
@@ -12,7 +12,7 @@
 
 ## 📌 1. 개요 및 점검 목적 (Executive Summary)
 
-WinPurify Pro(`v4.77.6`)는 PC 양도·초기화를 위한 **이전 사용자 프로필·연결 끊김 세션 자동 로그오프 및 로그인/볼트/VPN/OS 추적 완전 소거(Clean Handover)** 기능과 **분리 보조 워커(`--worker-exec`) + Windows Job-Breakaway/Process-Group 격리 실행 아키텍처(`IsolatedWorkerService`)**, **명령 실행 전 자체 종료·트리 종료·`.net` 캐시 파괴 차단 가드**, **사전 준비 상태 진단(5종 체크) · 사후 청정도 스코어링**, Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, **최소 권한 SID ACL + `LocalSystem` 차단 기반 Default 프로필 복제/롤백**, **WPF·Central Commander·웹 전반의 고위험 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web UI 전 영역에 대한 심층 감사 결과와 적용된 방어 체계를 기록합니다.
+WinPurify Pro(`v4.80.17`)는 PC 양도·초기화를 위한 **이전 사용자 프로필·연결 끊김 세션 자동 로그오프 및 로그인/볼트/VPN/OS 추적 완전 소거(Clean Handover)** 기능과 **분리 보조 워커(`--worker-exec`) + Windows Job-Breakaway/Process-Group 격리 실행 아키텍처(`IsolatedWorkerService`)**, **명령 실행 전 자체 종료·트리 종료·`.net` 캐시 파괴 차단 가드**, **사전 준비 상태 진단(5종 체크) · 사후 청정도 스코어링**, Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, **최소 권한 SID ACL + `LocalSystem` 차단 기반 Default 프로필 복제/롤백**, **WPF·Central Commander·웹 전반의 고위험 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web UI 전 영역에 대한 심층 감사 결과와 `v4.80.17`에서 추가 반영된 17차 정합성·리소스 수명·단일행 SHA-256 사이드카 자산 검증 강화 내역을 기록합니다.
 
 ---
 
@@ -91,6 +91,39 @@ WinPurify Pro(`v4.77.6`)는 PC 양도·초기화를 위한 **이전 사용자 �
   - **`.NET` 단일 파일 추출 캐시(`.net`) & Temp 자기 보호 통일 (`v4.77.2`)**: C++ `ExecuteQuickMaintenance(3)`, C# 폴백, `FreshHandoverService.IsPathProtected`, `modules.manifest.json`(`seq 35~36`) 및 `TaskDataSeeder.cs`에서 `.net` 캐시, `WinPurify*` 업데이트/로그 파일 및 실행 경로 삭제를 차단하고 `SystemTrayService`의 `TaskbarCreated` 트레이 복구 및 비동기 타이머/메뉴 `try/catch`를 보강했습니다.
   - **Win32 WTS 3중 검증 세션 로그오프**: `WTSEnumerateSessionsW` · `WTSQuerySessionInformationW` · `WTSLogoffSession`을 사용해 `SessionId != currentSessionId`, `State == WTSDisconnected`, 타인 사용자 여부를 실행 직전까지 재검증해 활성 데스크톱 세션의 오인 로그오프를 방지합니다.
   - **C++ Restart Manager 방어**: `UnlockAndForceDeleteFile` 및 `case 16` 선행 종료에서도 조상 PID, `WinPurify*`, `RmCritical(1000)`, `RmService(3)`, `QueryFullProcessImageNameW` 전체 경로 및 핵심 OS/셸/IDE 이미지를 필터링해 잠금 해제 중 호스트 앱 종료를 막았습니다.
+
+### ✅ 11. 심층 자아성찰 감사 — 원격 챌린지·CMD 지연 확장·조상 PID·자격증명/스케줄러 보강 (`v4.80.13`)
+- **적용 위치**: `Services/RemoteCommanderManager.cs`, `Services/RemoteTlsServer.cs`, `Services/RemoteAgentService.cs`, `Services/ProcessSafetyHelper.cs`, `Services/IsolatedWorkerService.cs`, `Services/AccountCredentialPurgeService.cs`, `Services/AutoSchedulerService.cs`, `ViewModels/MainViewModel.Diagnostics.cs`, `ViewModels/CommanderViewModel.cs`
+- **구현 내용**:
+  - **고위험 원격 명령 중복 실행 차단 & TOFU 캐시 일관성 (`RemoteCommanderManager.cs`, `CommanderViewModel.cs`)**: `SendSignedCommandAsync`에서 챌린지 전송 후 비-401 HTTP 응답 수신 시 비챌린지 경로로 떨어져 중복 실행되던 경로를 차단하고, 신뢰 초기화(`ResetNodeTrustCommand`) 시 디스크와 메모리 캐시(`_expectedThumbprints`)를 동시 초기화합니다.
+  - **HTTP 불완전 본문 거부 & CMD 런타임 지연 확장 (`RemoteTlsServer.cs`, `RemoteAgentService.cs`)**: `Content-Length` 미달 소켓 조기 종료를 `400 Bad Request`로 거부하고, `ProfileSync`/`ProfileRestore`의 `cmd.exe` 오류 검사를 `/v:on` + `!ERRORLEVEL!`·`!CPERR!` 런타임 평가로 교정했으며 `QuickMaintenance`/`FlushDns`/`ZeroTraceReset` 반환 코드 검사를 추가했습니다.
+  - **다단계 재귀 조상 PID 보호 & 워커 종료 동기화 (`ProcessSafetyHelper.cs`, `IsolatedWorkerService.cs`)**: `AddPidWithAncestors`를 `ParentByPid` 기반 최대 64홉 재귀 조상 보호로 확장하고 워커 취소 시 `WaitForSingleObject(..., 300)` 대기를 추가해 IPC 정리를 안전화했습니다.
+  - **자격증명/스케줄러/커맨더 정확성 보강**: `cmdkey /list` 콜론 보존 파싱, 타깃별 스캔 예외 가드, 카카오톡 Roaming 경로 통일, 부팅 지연 `0~15분` 일치(`00{safeDelay:D2}:00`), `RunScheduleNowAsync` 미등록/실패 알림 교정, 커맨더 텔레메트리 병렬 프로브 및 오프라인 상태·로그 내보내기 폴백을 완료했습니다.
+
+### ✅ 12. 14차 심층 자아성찰 감사 — 자격증명 필터 격리·TLS 수명 동기화·Robocopy 소용량 파싱·커맨더 옵션 전파 (`v4.80.14`)
+- **적용 위치**: `main.cpp`, `Services/RemoteTlsServer.cs`, `Services/RobocopyScannerService.cs`, `Services/RemoteCommanderManager.cs`, `ViewModels/CommanderViewModel.cs`, `Services/FreshHandoverService.cs`, `Services/GitHubUpdateService.cs`, `ViewModels/MainViewModel.Diagnostics.cs`, `src/components/HandoverFleetModal.tsx`, `index.tsx`
+- **구현 내용**:
+  - **네이티브 자격증명 필터 격리 & 아이콘 캐시 정션 가드 (`main.cpp`)**: `PurifyWindowsCredentialsByFilter`에서 `edge`/`chrome` 단독 필터 지정 시 `http` 키워드까지 광범위 삭제되던 결함을 분리(`edge`=`edge`/`msedge`/`microsoftedge`, `chrome`=`chrome`/`google`, `browser`=전체 브라우저+`http`)하고, `FlushIconAndFontCacheNative`에 `FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT` 가드를 적용했습니다.
+  - **TLS 수명 락 동기화 & 커맨더 핸드오버 옵션 전파 (`RemoteTlsServer.cs`, `RemoteCommanderManager.cs`, `CommanderViewModel.cs`)**: `RemoteTlsServer` `Start`/`Stop`/`Dispose`를 `_lifecycleLock`으로 동기화해 `_cts` 및 `_listener`를 결정적으로 취소·해제하며, `BatchFreshHandoverAsync` 및 `ExecuteFreshHandoverForNodesAsync`가 `LogoffDisconnectedSessions`와 `CreateSystemRestorePoint` 옵션을 원격 에이전트로 누락 없이 전달하도록 교정했습니다.
+  - **Temp 정션 보호 · 바이트 행 파싱 · 리소스/타이머/웹 동기화**: `FreshHandoverService`의 `C:\Windows\Temp` 정리 루프가 중첩 정션/보호 경로 검사를 유지하도록 `ForceDeleteDirectory`를 사용하게 교정했고, `RobocopyScannerService` Step 3 바이트 행(`>= 0`) 정밀 추출, `GitHubUpdateService` `Process` `using` 해제, `EnsureRemoteActionCloseTimer()` 단일 타이머 재사용 및 웹 `HandoverFleetModal` `defaultCustomPresetId` 승계를 반영했습니다.
+
+### ✅ 13. 15차 심층 자아성찰 감사 — 원격 프리셋·거짓 성공 차단·스케줄러 Special 격리·트레이 NIN_SELECT (`v4.80.15`)
+- **적용 위치**: `Services/RemoteAgentService.cs`, `Services/AutoSchedulerService.cs`, `Services/SystemTrayService.cs`, `ViewModels/MainViewModel.cs`, `ViewModels/MainViewModel.Diagnostics.cs`, `MainWindow.xaml`, `index.tsx`
+- **구현 내용**:
+  - **원격 프리셋·결과 정합성 (`RemoteAgentService.cs`)**: `/api/v1/batch/apply-preset`에서 `Privacy`/`ZeroTrace` 프리셋이 `Safe`로 fallback 실행되던 결함을 교정하고, `/account-purge`(대상 0건 또는 전체 실패)와 `/browser-factory-reset`(`lockedRemaining.Count > 0`)의 거짓 성공 응답을 차단해 정확한 `FailureDiagnosis`를 반환합니다.
+  - **무인 스케줄러 `Special` 차단 & 트레이/UI 동기화 (`AutoSchedulerService.cs`, `SystemTrayService.cs`, `MainViewModel.cs`)**: 무인 스케줄러(`all`/`deep` 포함)에서 파괴적 `TaskCategory.Special` 모듈 실행을 차단하고 WPF/웹 스케줄러 UI(`일반 전체 39개`, `Update` 필터)와 일치시켰으며, 트레이 `NIN_SELECT`/`NIN_KEYSELECT`·종료 디스패처 가드 및 `CanConfirmStartUpdate`/`IsCurrentReleaseSkipped` 알림을 보강했습니다.
+
+### ✅ 14. 16차 심층 자아성찰 감사 — 헤드리스 CLI·워커 `DispatcherSynchronizationContext` 데드락 & `LiveSafepoint` 교착 차단 (`v4.80.16`)
+- **적용 위치**: `App.xaml.cs`, `Services/IsolatedWorkerService.cs`, `Services/MultiEngineDispatcher.cs`, `Services/AutoSchedulerService.cs`, `Services/LiveSafepointService.cs`, `Services/FreshHandoverService.cs`
+- **구현 내용**:
+  - **헤드리스 진입점 스레드풀 오프로딩 (`App.xaml.cs`)**: `OnStartup`의 `--schedule-run`/`--silent`/`--automated-run`, `--handover-auto`/`--zero-trace`, `--worker-exec` 동기 대기를 `Task.Run(() => ...).GetAwaiter().GetResult()`로 격리해 `Dispatcher` 메시지 루프 시작 전 UI 컨텍스트 캡처로 인한 영구 교착(35초 `WORKER_TIMEOUT` 및 무인 CLI 정지)을 차단했습니다.
+  - **`LiveSafepointService.CreateSnapshot()` 교착 해결 & `.ConfigureAwait(false)` 전수 보강**: `CreateSnapshot()`의 내부 비동기 호출을 `Task.Run`으로 오프로딩하고 `IsolatedWorkerService`, `MultiEngineDispatcher`, `AutoSchedulerService`, `LiveSafepointService`, `FreshHandoverService`의 모든 내부 `await`에 `.ConfigureAwait(false)`를 일괄 적용했습니다.
+
+### ✅ 15. 17차 심층 자아성찰 감사 — 진단 결과 정합성·TLS 소켓 수명·단일행 SHA-256 자산 검증·Notion 세션 일원화 (`v4.80.17`)
+- **적용 위치**: `ViewModels/MainViewModel.Diagnostics.cs`, `Services/RemoteTlsServer.cs`, `Services/GitHubUpdateService.cs`, `Services/AccountCredentialPurgeService.cs`, `Services/FreshHandoverService.cs`, `Services/MultiEngineDispatcher.cs`, `main.cpp`, `index.tsx`, `sync-version.js`
+- **구현 내용**:
+  - **진단 결과·TLS 수락 소켓·단일행 SHA-256 자산명 교차 검증**: 셀프 진단 실패 항목 존재 시에도 `"전수 통과"`를 표시하던 결함을 실제 통과/주의 건수 집계로 수정하고, TLS 수락 후 `Task.Run` 취소 타이밍에 따른 `TcpClient` 누수를 차단했으며, 1행 `.sha256` 사이드카 파일에서 자산 파일명이 불일치할 경우 Fail-Closed로 거부하도록 보강했습니다.
+  - **Notion 세션 스캔/소거 일치·CLI 인용·웹 잔여 계정 카운트**: C# 계정 정화/Clean Handover/C++ `case 13` 전반에서 Notion Electron 세션 저장소(`Local Storage`, `Session Storage`, `Partitions`, `Cookies`, `Network\Cookies`) 기준으로 스캔·삭제를 일원화하고 `cmd.exe /s /c` 인용 및 웹 검증 요약 `remainingPrevProfiles` 계산을 교정했습니다.
 
 ---
 

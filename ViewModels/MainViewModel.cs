@@ -556,6 +556,7 @@ namespace WinPurifyPro.ViewModels
                     _isUpdateAvailable = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(CanStartUpdate));
+                    OnPropertyChanged(nameof(CanConfirmStartUpdate));
                 }
             }
         }
@@ -564,7 +565,15 @@ namespace WinPurifyPro.ViewModels
         public string LatestReleaseVersion
         {
             get => _latestReleaseVersion;
-            set { if (_latestReleaseVersion != value) { _latestReleaseVersion = value; OnPropertyChanged(); } }
+            set
+            {
+                if (_latestReleaseVersion != value)
+                {
+                    _latestReleaseVersion = value;
+                    OnPropertyChanged();
+                    OnPropertyChanged(nameof(IsCurrentReleaseSkipped));
+                }
+            }
         }
 
         private string _releaseTitle = "";
@@ -865,6 +874,7 @@ namespace WinPurifyPro.ViewModels
                         app.Resources["BorderCardItem"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3D4756"));
                         app.Resources["TextPrimary"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F1F5F9"));
                         app.Resources["TextSecondary"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#CBD5E1"));
+                        app.Resources["TextMuted"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#94A3B8"));
                         app.Resources["AccentCyan"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#38BDF8"));
                         app.Resources["AccentGreen"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4ADE80"));
                         app.Resources["AccentAmber"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FBBF24"));
@@ -879,6 +889,7 @@ namespace WinPurifyPro.ViewModels
                         app.Resources["BorderCardItem"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E2E8F0"));
                         app.Resources["TextPrimary"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0F172A"));
                         app.Resources["TextSecondary"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#334155"));
+                        app.Resources["TextMuted"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#64748B"));
                         app.Resources["AccentCyan"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0284C7"));
                         app.Resources["AccentGreen"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#15803D"));
                         app.Resources["AccentAmber"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#B45309"));
@@ -893,6 +904,7 @@ namespace WinPurifyPro.ViewModels
                         app.Resources["BorderCardItem"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#E6DFD3"));
                         app.Resources["TextPrimary"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2D241E"));
                         app.Resources["TextSecondary"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4A3F37"));
+                        app.Resources["TextMuted"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#7A6B5E"));
                         app.Resources["AccentCyan"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#0369A1"));
                         app.Resources["AccentGreen"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#166534"));
                         app.Resources["AccentAmber"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#92400E"));
@@ -908,6 +920,7 @@ namespace WinPurifyPro.ViewModels
                         app.Resources["BorderCardItem"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E293B"));
                         app.Resources["TextPrimary"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F8FAFC"));
                         app.Resources["TextSecondary"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#94A3B8"));
+                        app.Resources["TextMuted"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#64748B"));
                         app.Resources["AccentCyan"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#38BDF8"));
                         app.Resources["AccentGreen"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4ADE80"));
                         app.Resources["AccentAmber"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FBBF24"));
@@ -1081,10 +1094,18 @@ namespace WinPurifyPro.ViewModels
                     _lastSafepoint = value;
                     OnPropertyChanged();
                     OnPropertyChanged(nameof(HasSafepoint));
+                    OnPropertyChanged(nameof(SafepointStatusSummary));
+                    OnPropertyChanged(nameof(SafepointTooltipText));
                 }
             }
         }
         public bool HasSafepoint => LastSafepoint != null;
+        public string SafepointStatusSummary => LastSafepoint == null
+            ? "스냅샷 대기 중 (정화 실행 시 자동 생성)"
+            : $"#{LastSafepoint.Id.Substring(0, Math.Min(6, LastSafepoint.Id.Length))} · {LastSafepoint.Timestamp:HH:mm:ss} · .reg {LastSafepoint.BackupRegFiles.Count}건";
+        public string SafepointTooltipText => LastSafepoint == null
+            ? "아직 생성된 Live Safepoint가 없습니다. 정화 실행 직전에 레지스트리 스냅샷이 자동으로 저장됩니다."
+            : $"스냅샷 ID: {LastSafepoint.Id}\n생성 시각: {LastSafepoint.Timestamp:yyyy-MM-dd HH:mm:ss}\n백업된 레지스트리 파일: {LastSafepoint.BackupRegFiles.Count}건\n※ 삭제된 파일·브라우저 세션·자격증명은 레지스트리 롤백으로 복구되지 않습니다.";
 
         public object? ActiveModuleCategoryHighlight => IsModulesWorkspace ? (_selectedCategory ?? (object)"All") : "__NONE__";
 
@@ -1209,6 +1230,29 @@ namespace WinPurifyPro.ViewModels
         }
 
         public int SelectedCount => AllTasks.Count(t => t.IsSelected);
+        public int PreflightSafeCount => AllTasks.Count(t => t.IsSelected && t.Risk == RiskLevel.Safe && t.Category != TaskCategory.Special);
+        public int PreflightDeepCount => AllTasks.Count(t => t.IsSelected && t.Risk == RiskLevel.Deep && t.Category != TaskCategory.Special);
+        public int PreflightCriticalCount => AllTasks.Count(t => t.IsSelected && (t.Risk == RiskLevel.Risky || t.Category == TaskCategory.Special));
+        public int PreflightRequiresAdminCount => AllTasks.Count(t => t.IsSelected && t.RequiresAdmin);
+        public string PreflightSummaryText => SelectedCount == 0
+            ? "사전 안전 점검: 선택된 모듈이 없습니다 (--worker-exec 격리 · 보호 PID 가드 대기 중)"
+            : $"사전 점검 · 안전 {PreflightSafeCount} · 심층 {PreflightDeepCount} · 고위험/특수 {PreflightCriticalCount} · 관리자 필요 {PreflightRequiresAdminCount}개 · 격리: --worker-exec";
+        public string PreflightRiskBadgeText => PreflightCriticalCount > 0
+            ? $"CRITICAL ({PreflightCriticalCount})"
+            : PreflightDeepCount > 0
+                ? $"DEEP ({PreflightDeepCount})"
+                : SelectedCount > 0 ? "SAFE" : "IDLE";
+
+        private void NotifyPreflightChanged()
+        {
+            OnPropertyChanged(nameof(SelectedCount));
+            OnPropertyChanged(nameof(PreflightSafeCount));
+            OnPropertyChanged(nameof(PreflightDeepCount));
+            OnPropertyChanged(nameof(PreflightCriticalCount));
+            OnPropertyChanged(nameof(PreflightRequiresAdminCount));
+            OnPropertyChanged(nameof(PreflightSummaryText));
+            OnPropertyChanged(nameof(PreflightRiskBadgeText));
+        }
         public int TotalTasksCount => AllTasks.Count;
         public int AllTasksCount => AllTasks.Count;
         public int PrivacyTasksCount => AllTasks.Count(t => t.Category == TaskCategory.Privacy);

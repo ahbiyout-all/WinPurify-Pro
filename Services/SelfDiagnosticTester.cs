@@ -88,8 +88,15 @@ namespace WinPurifyPro.Services
                         CreateNoWindow = true
                     };
                     using var proc = Process.Start(psi);
-                    proc?.WaitForExit(2000);
-                    robocopyOk = (proc != null);
+                    if (proc != null)
+                    {
+                        bool exited = proc.WaitForExit(2000);
+                        if (!exited)
+                        {
+                            try { proc.Kill(); } catch { }
+                        }
+                        robocopyOk = exited;
+                    }
                 }
                 catch { }
 

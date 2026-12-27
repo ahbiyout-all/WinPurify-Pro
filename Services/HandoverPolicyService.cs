@@ -58,47 +58,68 @@ namespace WinPurifyPro.Services
                         Directory.CreateDirectory(dir);
                     }
                     string json = JsonSerializer.Serialize(rules.ToList(), new JsonSerializerOptions { WriteIndented = true });
-                    File.WriteAllText(file, json, Encoding.UTF8);
+                    WriteAtomicUtf8(file, json);
                 }
                 catch { }
             }
         }
 
+        private static void WriteAtomicUtf8(string filePath, string content)
+        {
+            string tempPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(tempPath, content, Encoding.UTF8);
+                File.Move(tempPath, filePath, overwrite: true);
+            }
+            catch
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                throw;
+            }
+        }
+
         public static List<HandoverExclusionRule> AddExclusion(string ruleType, string rawValue, string label)
         {
-            var list = LoadExclusions();
-            if (string.IsNullOrWhiteSpace(rawValue)) return list;
-
-            string cleanVal = ruleType.Equals("PathPrefix", StringComparison.OrdinalIgnoreCase)
-                ? NormalizePathSafe(rawValue)
-                : rawValue.Trim();
-
-            if (string.IsNullOrWhiteSpace(cleanVal)) return list;
-
-            bool exists = list.Any(r =>
-                r.RuleType.Equals(ruleType, StringComparison.OrdinalIgnoreCase) &&
-                r.Value.Equals(cleanVal, StringComparison.OrdinalIgnoreCase));
-
-            if (!exists)
+            lock (SyncLock)
             {
-                list.Add(new HandoverExclusionRule
+                var list = LoadExclusions();
+                if (string.IsNullOrWhiteSpace(rawValue)) return list;
+
+                string cleanVal = ruleType.Equals("PathPrefix", StringComparison.OrdinalIgnoreCase)
+                    ? NormalizePathSafe(rawValue)
+                    : rawValue.Trim();
+
+                if (string.IsNullOrWhiteSpace(cleanVal)) return list;
+
+                bool exists = list.Any(r =>
+                    r.RuleType.Equals(ruleType, StringComparison.OrdinalIgnoreCase) &&
+                    r.Value.Equals(cleanVal, StringComparison.OrdinalIgnoreCase));
+
+                if (!exists)
                 {
-                    RuleType = ruleType,
-                    Value = cleanVal,
-                    Label = string.IsNullOrWhiteSpace(label) ? cleanVal : label.Trim(),
-                    CreatedAt = DateTime.Now
-                });
-                SaveExclusions(list);
+                    list.Add(new HandoverExclusionRule
+                    {
+                        RuleType = ruleType,
+                        Value = cleanVal,
+                        Label = string.IsNullOrWhiteSpace(label) ? cleanVal : label.Trim(),
+                        CreatedAt = DateTime.Now
+                    });
+                    SaveExclusions(list);
+                }
+                return list;
             }
-            return list;
         }
 
         public static List<HandoverExclusionRule> RemoveExclusion(string ruleId)
         {
-            var list = LoadExclusions();
-            list.RemoveAll(r => r.Id.Equals(ruleId, StringComparison.OrdinalIgnoreCase));
-            SaveExclusions(list);
-            return list;
+            lock (SyncLock)
+            {
+                var list = LoadExclusions();
+                list.RemoveAll(r => r.Id.Equals(ruleId, StringComparison.OrdinalIgnoreCase));
+                SaveExclusions(list);
+                return list;
+            }
         }
 
         private static string GetCustomPresetsFilePath()
@@ -144,7 +165,7 @@ namespace WinPurifyPro.Services
                         Directory.CreateDirectory(dir);
                     }
                     string json = JsonSerializer.Serialize(presets.ToList(), new JsonSerializerOptions { WriteIndented = true });
-                    File.WriteAllText(file, json, Encoding.UTF8);
+                    WriteAtomicUtf8(file, json);
                 }
                 catch { }
             }
@@ -168,53 +189,59 @@ namespace WinPurifyPro.Services
             string cleanDesc = string.Concat((rawDescription ?? string.Empty).Trim().Where(ch => !char.IsControl(ch)));
             if (cleanDesc.Length > 120) cleanDesc = cleanDesc.Substring(0, 120);
 
-            var list = LoadCustomPresets();
-            var existing = !string.IsNullOrWhiteSpace(existingId)
-                ? list.FirstOrDefault(p => p.Id.Equals(existingId, StringComparison.OrdinalIgnoreCase))
-                : list.FirstOrDefault(p => p.Name.Equals(cleanName, StringComparison.OrdinalIgnoreCase));
-
-            var domainList = selectedDomains.Distinct().ToList();
-            var artifactList = selectedArtifactIds
-                .Where(id => !string.IsNullOrWhiteSpace(id))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            if (existing != null)
+            lock (SyncLock)
             {
-                existing.Name = cleanName;
-                existing.Description = cleanDesc;
-                existing.RemovePreviousProfiles = removePreviousProfiles;
-                existing.SelectedDomains = domainList;
-                existing.SelectedArtifactIds = artifactList;
-                existing.ExecutionOptions = (executionOptions ?? new HandoverExecutionOptions()).Clone();
-                existing.UpdatedAt = DateTime.Now;
+                var list = LoadCustomPresets();
+                var existing = !string.IsNullOrWhiteSpace(existingId)
+                    ? list.FirstOrDefault(p => p.Id.Equals(existingId, StringComparison.OrdinalIgnoreCase))
+                    : list.FirstOrDefault(p => p.Name.Equals(cleanName, StringComparison.OrdinalIgnoreCase));
+
+                var domainList = selectedDomains.Distinct().ToList();
+                var artifactList = selectedArtifactIds
+                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (existing != null)
+                {
+                    existing.Name = cleanName;
+                    existing.Description = cleanDesc;
+                    existing.RemovePreviousProfiles = removePreviousProfiles;
+                    existing.SelectedDomains = domainList;
+                    existing.SelectedArtifactIds = artifactList;
+                    existing.ExecutionOptions = (executionOptions ?? new HandoverExecutionOptions()).Clone();
+                    existing.UpdatedAt = DateTime.Now;
+                    SaveCustomPresets(list);
+                    return (true, $"사용자 정의 프리셋 '{cleanName}'이(가) 업데이트되었습니다.", existing, LoadCustomPresets());
+                }
+
+                var created = new CustomHandoverPreset
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    Name = cleanName,
+                    Description = cleanDesc,
+                    RemovePreviousProfiles = removePreviousProfiles,
+                    SelectedDomains = domainList,
+                    SelectedArtifactIds = artifactList,
+                    ExecutionOptions = (executionOptions ?? new HandoverExecutionOptions()).Clone(),
+                    CreatedAt = DateTime.Now,
+                    UpdatedAt = DateTime.Now
+                };
+                list.Insert(0, created);
                 SaveCustomPresets(list);
-                return (true, $"사용자 정의 프리셋 '{cleanName}'이(가) 업데이트되었습니다.", existing, LoadCustomPresets());
+                return (true, $"사용자 정의 프리셋 '{cleanName}'이(가) 저장되었습니다.", created, LoadCustomPresets());
             }
-
-            var created = new CustomHandoverPreset
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Name = cleanName,
-                Description = cleanDesc,
-                RemovePreviousProfiles = removePreviousProfiles,
-                SelectedDomains = domainList,
-                SelectedArtifactIds = artifactList,
-                ExecutionOptions = (executionOptions ?? new HandoverExecutionOptions()).Clone(),
-                CreatedAt = DateTime.Now,
-                UpdatedAt = DateTime.Now
-            };
-            list.Insert(0, created);
-            SaveCustomPresets(list);
-            return (true, $"사용자 정의 프리셋 '{cleanName}'이(가) 저장되었습니다.", created, LoadCustomPresets());
         }
 
         public static List<CustomHandoverPreset> DeleteCustomPreset(string presetId)
         {
-            var list = LoadCustomPresets();
-            list.RemoveAll(p => p.Id.Equals(presetId, StringComparison.OrdinalIgnoreCase));
-            SaveCustomPresets(list);
-            return list;
+            lock (SyncLock)
+            {
+                var list = LoadCustomPresets();
+                list.RemoveAll(p => p.Id.Equals(presetId, StringComparison.OrdinalIgnoreCase));
+                SaveCustomPresets(list);
+                return list;
+            }
         }
 
         public static CustomHandoverPreset? FindCustomPresetByName(string? nameOrId)

@@ -19,8 +19,11 @@ export interface FleetTargetNode {
   ip: string;
   tlsPort?: number;
   group: string;
+  mac?: string;
   online: boolean;
   selected: boolean;
+  lastStatus?: 'idle' | 'ok' | 'fail';
+  safetyBlockCount?: number;
 }
 
 interface HandoverFleetModalProps {
@@ -29,6 +32,7 @@ interface HandoverFleetModalProps {
   onClose: () => void;
   nodes: FleetTargetNode[];
   defaultPreset: HandoverPresetMode;
+  defaultCustomPresetId?: string | null;
   customPresets?: CustomHandoverPreset[];
   clusterKey: string;
   onOpenFullCommander: () => void;
@@ -42,6 +46,7 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
   onClose,
   nodes,
   defaultPreset,
+  defaultCustomPresetId = null,
   customPresets = [],
   clusterKey,
   onOpenFullCommander,
@@ -61,6 +66,9 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<FleetHandoverNodeResult[]>([]);
   const [fleetRiskAck, setFleetRiskAck] = useState(false);
+  const [nodeSearch, setNodeSearch] = useState('');
+  const [groupFilter, setGroupFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'online' | 'offline' | 'failed'>('all');
 
   const applyPolicySelection = (nextKey: string, initialLanSafeDefault = false) => {
     setSelectedPolicyKey(nextKey);
@@ -101,14 +109,21 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
 
   useEffect(() => {
     if (isOpen && !wasOpenRef.current) {
-      applyPolicySelection(defaultPreset, true);
+      const initialPolicyKey =
+        defaultCustomPresetId && customPresets.some(p => p.id === defaultCustomPresetId)
+          ? `custom:${defaultCustomPresetId}`
+          : defaultPreset;
+      applyPolicySelection(initialPolicyKey, true);
       setDryRunOnly(false);
       setFleetRiskAck(false);
       setSelectedIds(new Set(nodes.filter(n => n.online && n.selected).map(n => n.id)));
+      setNodeSearch('');
+      setGroupFilter('all');
+      setStatusFilter('all');
       setResults([]);
     }
     wasOpenRef.current = isOpen;
-  }, [isOpen, defaultPreset, nodes]);
+  }, [isOpen, defaultPreset, defaultCustomPresetId, customPresets, nodes]);
 
   useEffect(() => {
     setFleetRiskAck(false);
@@ -176,6 +191,26 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
     }
     return selectedPolicyKey;
   }, [selectedPolicyKey, customPresets]);
+
+  const groupOptions = useMemo(
+    () => Array.from(new Set(nodes.map(n => (n.group || 'Default').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko')),
+    [nodes]
+  );
+
+  const filteredNodes = useMemo(() => {
+    const q = nodeSearch.trim().toLowerCase();
+    return nodes.filter(n => {
+      if (groupFilter !== 'all' && (n.group || 'Default') !== groupFilter) return false;
+      if (statusFilter === 'online' && !n.online) return false;
+      if (statusFilter === 'offline' && n.online) return false;
+      if (statusFilter === 'failed' && n.lastStatus !== 'fail') return false;
+      if (q) {
+        const hay = `${n.name} ${n.ip} ${n.group} ${n.mac || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [nodes, nodeSearch, groupFilter, statusFilter]);
 
   if (!isOpen) return null;
 
@@ -400,16 +435,45 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
 
           {/* Target Node Checklist */}
           <div className={`border rounded-lg overflow-hidden ${tokens.rowBorder}`}>
-            <div className={`px-4 py-2 border-b flex items-center justify-between ${tokens.rowBorder} ${tokens.surfaceSub}`}>
-              <span className="text-xs font-semibold">배포 대상 LAN PC ({selectedIds.size}/{nodes.length}대 선택)</span>
-              <div className="flex items-center gap-1.5">
+            <div className={`px-4 py-2 border-b flex flex-wrap items-center justify-between gap-2 ${tokens.rowBorder} ${tokens.surfaceSub}`}>
+              <span className="text-xs font-semibold">
+                배포 대상 LAN PC ({selectedIds.size}/{nodes.length}대 선택 · 표시 {filteredNodes.length}대)
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  type="text"
+                  value={nodeSearch}
+                  onChange={e => setNodeSearch(e.target.value)}
+                  placeholder="이름/IP/MAC 검색"
+                  className={`px-2 py-1 rounded border text-[11px] w-36 focus:outline-none ${tokens.input}`}
+                />
+                <select
+                  value={groupFilter}
+                  onChange={e => setGroupFilter(e.target.value)}
+                  className={`px-2 py-1 rounded border text-[11px] focus:outline-none cursor-pointer ${tokens.input}`}
+                >
+                  <option value="all">전체 그룹</option>
+                  {groupOptions.map(g => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+                <select
+                  value={statusFilter}
+                  onChange={e => setStatusFilter(e.target.value as 'all' | 'online' | 'offline' | 'failed')}
+                  className={`px-2 py-1 rounded border text-[11px] focus:outline-none cursor-pointer ${tokens.input}`}
+                >
+                  <option value="all">전체 상태</option>
+                  <option value="online">온라인</option>
+                  <option value="offline">오프라인</option>
+                  <option value="failed">실패/점검</option>
+                </select>
                 <button
                   type="button"
                   disabled={isRunning}
-                  onClick={() => setSelectedIds(new Set(nodes.filter(n => n.online).map(n => n.id)))}
+                  onClick={() => setSelectedIds(new Set(filteredNodes.filter(n => n.online).map(n => n.id)))}
                   className={`px-2.5 py-1 rounded border text-[11px] font-medium cursor-pointer ${tokens.btnSecondary}`}
                 >
-                  온라인 전체 선택
+                  표시 온라인 선택
                 </button>
                 <button
                   type="button"
@@ -423,7 +487,11 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
             </div>
 
             <div className="max-h-48 overflow-y-auto divide-y divide-slate-800/30">
-              {nodes.map(n => (
+              {filteredNodes.length === 0 ? (
+                <div className={`px-4 py-6 text-center text-xs ${tokens.muted}`}>
+                  현재 필터 조건에 일치하는 PC 노드가 없습니다.
+                </div>
+              ) : filteredNodes.map(n => (
                 <label
                   key={n.id}
                   className={`px-4 py-2 flex items-center justify-between gap-3 text-xs cursor-pointer border-b last:border-b-0 ${tokens.rowBorder}`}
@@ -438,9 +506,12 @@ export const HandoverFleetModal: React.FC<HandoverFleetModalProps> = ({
                     />
                     <span className="font-semibold truncate">{n.name}</span>
                     <span className={`font-mono ${tokens.muted}`}>{n.ip}</span>
+                    {n.mac && (
+                      <span className={`font-mono text-[10px] ${tokens.muted}`}>{n.mac}</span>
+                    )}
                   </div>
                   <span className={`text-[11px] shrink-0 ${n.online ? tokens.accentGreen : tokens.muted}`}>
-                    {n.group} · {n.online ? 'ONLINE (TLS:9874)' : 'OFFLINE'}
+                    {n.group} · {n.online ? `ONLINE (TLS:${n.tlsPort || 9874})` : 'OFFLINE'}
                   </span>
                 </label>
               ))}

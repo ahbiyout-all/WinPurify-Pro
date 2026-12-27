@@ -21,7 +21,7 @@ namespace WinPurifyPro.Services
             get
             {
                 var ver = typeof(AppEnvironment).Assembly.GetName().Version;
-                return ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "4.77.6";
+                return ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "4.80.17";
             }
         }
 
@@ -231,38 +231,77 @@ namespace WinPurifyPro.Services
             }
         }
 
+        private static string NormalizeDirPath(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+            try
+            {
+                return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path.Trim().Trim('"')));
+            }
+            catch
+            {
+                return Path.TrimEndingDirectorySeparator(path.Trim().Trim('"'));
+            }
+        }
+
+        private static bool MatchesAppDirectory(string? candidateDir, string normalizedAppDir)
+        {
+            string normalizedCandidate = NormalizeDirPath(candidateDir);
+            return !string.IsNullOrEmpty(normalizedCandidate) &&
+                   string.Equals(normalizedCandidate, normalizedAppDir, StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool DetectInstalledEnvironment()
         {
             try
             {
                 // 1. 애플리케이션 실행 디렉토리에 installed.tag 존재 확인
                 string appDir = AppDomain.CurrentDomain.BaseDirectory;
+                string normalizedAppDir = NormalizeDirPath(appDir);
                 string tagPath = Path.Combine(appDir, "installed.tag");
                 if (File.Exists(tagPath))
                 {
                     return true;
                 }
 
-                // 2. Inno Setup Uninstall Registry 확인
+                // 2. Inno Setup Uninstall Registry 확인 (동일 설치 디렉터리에서 실행 중인 경우에만 설치 모드로 판정)
                 const string uninstallKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6904B914-A0E9-4BFA-BA5F-BCB0BEA7EF0F}_is1";
                 using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                 using (var key = hklm.OpenSubKey(uninstallKeyPath))
                 {
-                    if (key != null) return true;
+                    if (key != null && MatchesAppDirectory(key.GetValue("InstallLocation")?.ToString(), normalizedAppDir))
+                        return true;
                 }
 
                 using (var hkcu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
                 using (var key = hkcu.OpenSubKey(uninstallKeyPath))
                 {
-                    if (key != null) return true;
+                    if (key != null && MatchesAppDirectory(key.GetValue("InstallLocation")?.ToString(), normalizedAppDir))
+                        return true;
                 }
 
-                // 3. WinPurifyAgentService 윈도우 서비스 등록 여부 확인
+                // 3. WinPurifyAgentService 윈도우 서비스 ImagePath가 현재 실행 디렉터리를 가리키는 경우에만 설치 모드로 판정
                 const string serviceKeyPath = @"SYSTEM\CurrentControlSet\Services\" + ServiceName;
                 using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
                 using (var key = hklm.OpenSubKey(serviceKeyPath))
                 {
-                    if (key != null) return true;
+                    string? imagePath = key?.GetValue("ImagePath")?.ToString();
+                    if (!string.IsNullOrWhiteSpace(imagePath))
+                    {
+                        string exeOnly = imagePath.Trim();
+                        if (exeOnly.StartsWith("\"", StringComparison.Ordinal))
+                        {
+                            int endQuote = exeOnly.IndexOf('"', 1);
+                            exeOnly = endQuote > 1 ? exeOnly.Substring(1, endQuote - 1) : exeOnly.Trim('"');
+                        }
+                        else
+                        {
+                            int spaceIdx = exeOnly.IndexOf(' ');
+                            if (spaceIdx > 0) exeOnly = exeOnly.Substring(0, spaceIdx);
+                        }
+                        if (MatchesAppDirectory(Path.GetDirectoryName(exeOnly), normalizedAppDir))
+                            return true;
+                    }
                 }
             }
             catch

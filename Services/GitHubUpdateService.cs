@@ -163,7 +163,16 @@ namespace WinPurifyPro.Services
                     Directory.CreateDirectory(dir);
                 }
                 string json = JsonSerializer.Serialize(prefs, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(path, json);
+                string tmpPath = $"{path}.{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    File.WriteAllText(tmpPath, json);
+                    File.Move(tmpPath, path, overwrite: true);
+                }
+                finally
+                {
+                    if (File.Exists(tmpPath)) { try { File.Delete(tmpPath); } catch { } }
+                }
             }
             catch { }
         }
@@ -432,7 +441,7 @@ namespace WinPurifyPro.Services
                 if (!Regex.IsMatch(normalizedExpected, "^[0-9a-f]{64}$"))
                 {
                     TryDeleteFile(partialPath);
-                    LoggerService.Instance.LogMain($"[GitHub Update 차단] 공식 SHA-256 다이제스트 누락으로Fail-Closed 차단 (Actual={actualSha256})");
+                    LoggerService.Instance.LogMain($"[GitHub Update 차단] 공식 SHA-256 다이제스트 누락으로 Fail-Closed 차단 (Actual={actualSha256})");
                     return new SelfUpdateResult
                     {
                         Success = false,
@@ -473,18 +482,19 @@ namespace WinPurifyPro.Services
                         : "무결성 검증 통과 · 설치 마법사를 시작합니다..."
                 });
 
+                bool canPromptUac = Environment.UserInteractive && !AppEnvironment.IsServiceMode;
                 var psi = new ProcessStartInfo
                 {
                     FileName = installerPath,
                     Arguments = installerArgs,
-                    UseShellExecute = true,
-                    Verb = "runas"
+                    UseShellExecute = canPromptUac,
+                    Verb = canPromptUac ? "runas" : string.Empty
                 };
 
-                Process? proc;
+                Process? startedProc;
                 try
                 {
-                    proc = Process.Start(psi);
+                    startedProc = Process.Start(psi);
                 }
                 catch (System.ComponentModel.Win32Exception wex) when (wex.NativeErrorCode == 1223)
                 {
@@ -499,6 +509,7 @@ namespace WinPurifyPro.Services
                     };
                 }
 
+                using Process? proc = startedProc;
                 if (proc == null)
                 {
                     return new SelfUpdateResult
@@ -523,6 +534,8 @@ namespace WinPurifyPro.Services
                 _ = Task.Run(async () =>
                 {
                     await Task.Delay(900);
+                    try { SystemTrayService.DisposeIfCreated(); } catch { }
+                    try { LoggerService.ShutdownIfCreated(); } catch { }
                     Environment.Exit(0);
                 });
 
@@ -621,8 +634,11 @@ namespace WinPurifyPro.Services
                         }
                     }
 
-                    // Do not guess a random hash if a multi-entry manifest lacks the requested asset name
-                    if (lines.Length > 1) return null;
+                    // If the sidecar line carries an explicit filename, do not accept a mismatched asset hash
+                    if (lines.Length > 1 || Regex.IsMatch(lines[0], @"^([0-9a-fA-F]{64})\s+\*?(.+)$"))
+                    {
+                        return null;
+                    }
                 }
 
                 var match = Regex.Match(lines[0], @"\b([0-9a-fA-F]{64})\b");

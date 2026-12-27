@@ -63,6 +63,7 @@ namespace WinPurifyPro.Services
 
         #endregion
 
+        private static readonly object _statusLock = new object();
         private static IntPtr _statusHandle = IntPtr.Zero;
         private static SERVICE_STATUS _serviceStatus;
         private static ManualResetEventSlim? _stopEvent;
@@ -141,7 +142,7 @@ namespace WinPurifyPro.Services
             catch (Exception ex)
             {
                 LogServiceError("에이전트 서비스 시작 실패: " + ex.Message);
-                UpdateStatus(SERVICE_STOPPED, 0);
+                UpdateStatus(SERVICE_STOPPED, 0, 0, 1064); // ERROR_EXCEPTION_IN_SERVICE
                 return;
             }
 
@@ -173,19 +174,22 @@ namespace WinPurifyPro.Services
             }
         }
 
-        private static void UpdateStatus(int currentState, int waitHint, int controlsAccepted = 0)
+        private static void UpdateStatus(int currentState, int waitHint, int controlsAccepted = 0, int win32ExitCode = 0)
         {
-            if (_statusHandle == IntPtr.Zero) return;
+            lock (_statusLock)
+            {
+                if (_statusHandle == IntPtr.Zero) return;
 
-            _serviceStatus.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
-            _serviceStatus.dwCurrentState = currentState;
-            _serviceStatus.dwControlsAccepted = controlsAccepted;
-            _serviceStatus.dwWin32ExitCode = 0;
-            _serviceStatus.dwServiceSpecificExitCode = 0;
-            _serviceStatus.dwCheckPoint = 0;
-            _serviceStatus.dwWaitHint = waitHint;
+                _serviceStatus.dwServiceType = SERVICE_WIN32_OWN_PROCESS;
+                _serviceStatus.dwCurrentState = currentState;
+                _serviceStatus.dwControlsAccepted = controlsAccepted;
+                _serviceStatus.dwWin32ExitCode = win32ExitCode;
+                _serviceStatus.dwServiceSpecificExitCode = 0;
+                _serviceStatus.dwCheckPoint = 0;
+                _serviceStatus.dwWaitHint = waitHint;
 
-            SetServiceStatus(_statusHandle, ref _serviceStatus);
+                SetServiceStatus(_statusHandle, ref _serviceStatus);
+            }
         }
 
         /// <summary>
@@ -296,6 +300,7 @@ namespace WinPurifyPro.Services
                 }
                 if (!proc.WaitForExit(timeoutMs))
                 {
+                    try { proc.Kill(); } catch { }
                     LogServiceError($"sc.exe {label ?? arguments} 시간 초과({timeoutMs}ms)");
                     return false;
                 }

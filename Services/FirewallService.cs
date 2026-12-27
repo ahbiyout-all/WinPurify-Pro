@@ -156,7 +156,10 @@ namespace WinPurifyPro.Services
             };
 
             using var proc = Process.Start(psi);
-            proc?.WaitForExit(3000);
+            if (proc != null && !proc.WaitForExit(3000))
+            {
+                try { proc.Kill(); } catch { }
+            }
         }
     }
 }

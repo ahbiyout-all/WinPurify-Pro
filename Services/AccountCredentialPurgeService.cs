@@ -327,6 +327,8 @@ namespace WinPurifyPro.Services
                     int detectedCount = 0;
                     var details = new List<string>();
 
+                    try
+                    {
                     switch (target.Id)
                     {
                         case "microsoft":
@@ -417,9 +419,9 @@ namespace WinPurifyPro.Services
 
                         case "kakaotalk":
                             var kakaoUsers = Path.Combine(localAppData, "Kakao", "KakaoTalk", "users");
-                            var kakaoApp = Path.Combine(appData, "Kakao");
+                            var kakaoApp = Path.Combine(appData, "Kakao", "KakaoTalk");
                             if (Directory.Exists(kakaoUsers)) details.Add("사용자 계정 프로필 폴더");
-                            if (Directory.Exists(kakaoApp)) details.Add("Kakao 세션 캐시");
+                            if (Directory.Exists(kakaoApp)) details.Add("KakaoTalk Roaming 세션 캐시");
                             detectedCount = (Directory.Exists(kakaoUsers) ? 1 : 0) + (Directory.Exists(kakaoApp) ? 1 : 0);
                             break;
 
@@ -481,7 +483,14 @@ namespace WinPurifyPro.Services
                             if (Directory.Exists(Path.Combine(localAppData, "Google", "DriveFS"))) { details.Add("Google Drive"); driveCount++; }
                             if (Directory.Exists(Path.Combine(localAppData, "Microsoft", "OneDrive", "settings"))) { details.Add("OneDrive"); driveCount++; }
                             if (Directory.Exists(Path.Combine(localAppData, "Dropbox"))) { details.Add("Dropbox"); driveCount++; }
-                            if (Directory.Exists(Path.Combine(appData, "Notion"))) { details.Add("Notion"); driveCount++; }
+                            var notionDir = Path.Combine(appData, "Notion");
+                            bool hasNotionSession =
+                                Directory.Exists(Path.Combine(notionDir, "Local Storage")) ||
+                                Directory.Exists(Path.Combine(notionDir, "Session Storage")) ||
+                                Directory.Exists(Path.Combine(notionDir, "Partitions")) ||
+                                File.Exists(Path.Combine(notionDir, "Cookies")) ||
+                                File.Exists(Path.Combine(notionDir, "Network", "Cookies"));
+                            if (hasNotionSession) { details.Add("Notion"); driveCount++; }
                             detectedCount = driveCount;
                             break;
 
@@ -544,6 +553,11 @@ namespace WinPurifyPro.Services
                             if (activeShares > 0) details.Add($"활성 SMB/네트워크 연결 {activeShares}건");
                             detectedCount = activeShares;
                             break;
+                    }
+                    }
+                    catch (Exception ex)
+                    {
+                        details.Add($"일부 경로 접근 제한: {ex.Message}");
                     }
 
                     target.IsDetected = (detectedCount > 0);
@@ -736,7 +750,14 @@ namespace WinPurifyPro.Services
                                 SafeDeleteDirectory(Path.Combine(localAppData, "Google", "DriveFS"));
                                 SafeDeleteDirectory(Path.Combine(localAppData, "Microsoft", "OneDrive", "settings"));
                                 SafeDeleteDirectory(Path.Combine(localAppData, "Dropbox"));
-                                SafeDeleteDirectory(Path.Combine(appData, "Notion", "Local Storage"));
+                                var notionRoot = Path.Combine(appData, "Notion");
+                                SafeDeleteDirectory(Path.Combine(notionRoot, "Local Storage"));
+                                SafeDeleteDirectory(Path.Combine(notionRoot, "Session Storage"));
+                                SafeDeleteDirectory(Path.Combine(notionRoot, "Partitions"));
+                                SafeDeleteFile(Path.Combine(notionRoot, "Cookies"));
+                                SafeDeleteFile(Path.Combine(notionRoot, "Cookies-journal"));
+                                SafeDeleteFile(Path.Combine(notionRoot, "Network", "Cookies"));
+                                SafeDeleteFile(Path.Combine(notionRoot, "Network", "Cookies-journal"));
                                 totalPurged++;
                                 break;
 
@@ -877,16 +898,28 @@ namespace WinPurifyPro.Services
                     using var proc = Process.Start(psi);
                     if (proc != null)
                     {
-                        string output = proc.StandardOutput.ReadToEnd();
-                        proc.WaitForExit(3000);
-                        var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                        foreach (var line in lines)
+                        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                        if (!proc.WaitForExit(3000))
                         {
-                            if (line.Contains("대상:", StringComparison.OrdinalIgnoreCase) ||
-                                line.Contains("Target:", StringComparison.OrdinalIgnoreCase))
+                            try { proc.Kill(); } catch { }
+                        }
+                        else
+                        {
+                            Task.WhenAny(stdoutTask, Task.Delay(500)).GetAwaiter().GetResult();
+                            string output = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
+                            var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                            foreach (var line in lines)
                             {
-                                var parts = line.Split(':');
-                                if (parts.Length >= 2) list.Add(parts[1].Trim());
+                                if (line.Contains("대상:", StringComparison.OrdinalIgnoreCase) ||
+                                    line.Contains("Target:", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    int colonIdx = line.IndexOf(':');
+                                    if (colonIdx >= 0 && colonIdx + 1 < line.Length)
+                                    {
+                                        string parsedTarget = line.Substring(colonIdx + 1).Trim();
+                                        if (!string.IsNullOrEmpty(parsedTarget)) list.Add(parsedTarget);
+                                    }
+                                }
                             }
                         }
                     }
@@ -1047,7 +1080,10 @@ namespace WinPurifyPro.Services
                     }
                 }
                 using var p = Process.Start(psi);
-                p?.WaitForExit(4000);
+                if (p != null && !p.WaitForExit(4000))
+                {
+                    try { p.Kill(); } catch { }
+                }
             }
             catch { }
         }
@@ -1088,8 +1124,15 @@ namespace WinPurifyPro.Services
                 };
                 using var proc = Process.Start(psi);
                 if (proc == null) return 0;
-                string output = proc.StandardOutput.ReadToEnd();
-                proc.WaitForExit(2500);
+                var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                var stderrTask = proc.StandardError.ReadToEndAsync();
+                if (!proc.WaitForExit(2500))
+                {
+                    try { proc.Kill(); } catch { }
+                    return 0;
+                }
+                Task.WhenAny(Task.WhenAll(stdoutTask, stderrTask), Task.Delay(500)).GetAwaiter().GetResult();
+                string output = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
                 var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 return lines.Count(l => l.Contains(@"\\", StringComparison.Ordinal));
             }

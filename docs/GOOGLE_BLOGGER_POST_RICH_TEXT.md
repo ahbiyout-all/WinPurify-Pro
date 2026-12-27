@@ -1,13 +1,13 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.77.6  
-> **생성 일자**: 2026-12-12  
+> **최신 버전**: v4.80.17  
+> **생성 일자**: 2026-12-27  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.77.6 - 새 사용자 환경 초기화 대폭 강화(사전 준비 진단·타인 세션 자동 로그오프·볼트/VPN/OS 추적 소거·청정도 스코어링·역할별 계정 프리셋), 8종 프리셋, 51개 정선 모듈, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
+WinPurify Pro v4.80.17 - 17차 심층 자아성찰 감사(진단 결과 집계·TLS 소켓 수명·SHA-256 사이드카 파일명 바인딩·Notion 정밀 소거 교정)·플릿 인벤토리 영속 저장·WOL 감시, 8종 프리셋, 51개 정선 모듈, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
 
 ---
 
@@ -17,15 +17,28 @@ WinPurify Pro v4.77.6 - 새 사용자 환경 초기화 대폭 강화(사전 준�
 
 .NET 런타임 지연과 불필요한 셸 호출을 줄이기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, Win32 네이티브 API 기반의 빠른 파일·잠금 프로세스·자격증명 정화 속도를 제공합니다.
 
-최신 **v4.77.0**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **51개 정선 모듈** 위에 **새 사용자 환경 초기화(Clean Handover) 전면 강화(사전 준비 상태 실시간 진단 5종 게이트, 연결 끊김 타인 세션 자동 로그오프, 선택적 VSS 시스템 복원 지점, 패스워드 볼트/VPN·New Outlook/Windows Web Vault·썸네일/PSReadLine 추적 소거, 사후 청정도 스코어 0~100, 역할별 빠른 프리셋 4종 새 계정 마법사)**, **고위험 작업 확인 게이트**, **특수 기능(`Special`) 12종**, **사용자 확인 기반 셀프 업데이트**, **8종 업무 상황별 프리셋 + 사용자 정의 프리셋**까지 완벽하게 동기화했습니다.
+최신 **v4.80.17**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **51개 정선 모듈** 위에 **Central Commander 플릿 인벤토리 영속화·CSV/JSON 입출력·인라인 노드 편집·Opt-In 자동 갱신·WOL 복귀 감시**, **1~17차 심층 자아성찰 보안·안정성 감사(시스템 진단 실패 오표시 교정, TLS 1.3 수락 루프 소켓 누수 차단, `.sha256` 사이드카 파일명 바인딩 검증, `cmd.exe /s /c` 인자 파싱 교정, Notion 스캔/소거 정밀 정렬, 헤드리스 CLI·워커 데드락 해소)**, **고위험 작업 확인 게이트**, **특수 기능(`Special`) 12종**, **사용자 확인 기반 셀프 업데이트**, **8종 업무 상황별 프리셋 + 사용자 정의 프리셋**까지 완벽하게 동기화했습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.77.6 주요 개선 하이라이트
-* **🛡️ 분리 보조 워커(`--worker-exec`) & 프로세스 그룹/Job Breakaway 격리 (`v4.77.6`)**:
-  * 최적화·정화 태스크를 독립 워커 프로세스와 OS 격리 플래그(`CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB`)로 실행해 메인 앱 동반 종료를 원천 차단하고, 사전 안전 차단(`SELF_KILL_BLOCKED`)과 WPF·Central Commander 단계별 실행 로그 및 오류 진단을 추가했습니다.
+### ✨ v4.80.17 주요 개선 하이라이트
+* **🛡️ 17차 심층 자아성찰 감사 & 진단·TLS·업데이터·Notion 소거 정밀 교정 (`v4.80.17`)**:
+  * 시스템 진단(`RunDiagnosticsAsync`) 실패 항목 존재 시에도 전수 통과로 표시되던 집계 오류를 실측 성공/실패 분기로 교정하고, `RemoteTlsServer` 수락 루프 취소 경쟁 시 `TcpClient` 누수를 차단했습니다.
+  * `GitHubUpdateService` 단일 행 `.sha256` 사이드카 파일명 불일치 거부, `MultiEngineDispatcher` `cmd.exe /s /c` 따옴표 해석 교정, WPF/C++ `Notion` 스캔·소거 대상 정렬 및 웹 핸드오버 잔여 프로필 실측 계산을 반영했습니다.
+* **🛡️ 16차 심층 자아성찰 감사 & 헤드리스/스냅샷 데드락 차단 (`v4.80.16`)**:
+  * WPF `OnStartup` 헤드리스 CLI(`--schedule-run`/`--silent`/`--handover-auto`/`--worker-exec`) 및 `LiveSafepointService.CreateSnapshot()`의 미가동 `DispatcherSynchronizationContext` 캡처 교착을 `Task.Run` 스레드풀 오프로딩으로 해소하고, `IsolatedWorkerService`·`MultiEngineDispatcher`·`AutoSchedulerService`·`FreshHandoverService` 전 내부 `await`에 `.ConfigureAwait(false)`를 적용했습니다.
+* **🛡️ 15차 심층 자아성찰 감사 & 실환경 결함 6종 수정 (`v4.80.15`)**:
+  * Central Commander `apply-preset`에서 `Privacy`/`ZeroTrace`가 `Safe`로 fallback 실행되던 결함을 교정하고, `account-purge` 대상 0건/전체 실패 및 `browser-factory-reset` 잠금 파일 잔존 시 거짓 `Success` 반환을 차단했습니다.
+  * `AutoSchedulerService` 무인 실행의 `all`/`deep` 등 모든 프리셋에서 파괴적 `Special` 모듈을 차단하고 WPF/웹 UI 카운트(`일반 전체 39개`, `Update` 필터)를 통일했으며, 트레이 `NIN_SELECT`/`NIN_KEYSELECT`·종료 가드 및 업데이트 바인딩 알림을 보강했습니다.
+* **🛡️ 14차 심층 자아성찰 감사 & 실환경 결함 8종 수정 (`v4.80.14`)**:
+  * 네이티브 `PurifyWindowsCredentialsByFilter`의 `edge`/`chrome` 단독 필터가 일반 `http` 자격증명까지 광범위 삭제하던 결함을 격리하고, `FlushIconAndFontCacheNative`에 디렉터리·정션 가드를 추가했습니다.
+  * `RemoteTlsServer` `_lifecycleLock` 기반 `CancellationTokenSource` 취소·해제 동기화, `RobocopyScannerService` 바이트 요약 행(`>= 0`) 파싱, `BatchFreshHandoverAsync`의 `LogoffDisconnectedSessions`·`CreateSystemRestorePoint` 옵션 전파, Windows Temp 정션 안전 삭제, 업데이터 핸들·타이머 재사용 및 웹 `HandoverFleetModal` 커스텀 프리셋 연동을 완료했습니다.
+* **🔍 Central Commander 플릿 영속화·편집·WOL 감시 & 1~13차 보안 하드닝 (`v4.78.1` ~ `v4.80.13`)**:
+  * 플릿 인벤토리 영속 저장(`commander_nodes.json`/`localStorage`), 수식 인젝션 방어 CSV/JSON 입출력, 다중 필터, 인라인 노드 편집, Opt-In 자동 갱신, WOL 온라인 복귀 감시, 트레이 고위험 확인 게이트·`HICON` 핸들 해제, DPAPI 저장 확인 후 평문 키 삭제, `cmd.exe` 비괄호 `if`·서비스 미재시작 교정, `build.bat`/`build_dll.bat`/`build.ps1` 빌드 파이프라인 정상화를 모두 반영했습니다.
+* **🛡️ 분리 보조 워커(`--worker-exec`) & 프로세스 그룹/Job Breakaway 격리 (`v4.77.5` ~ `v4.78.0`)**:
+  * 최적화·정화 태스크를 독립 워커 프로세스와 OS 격리 플래그(`CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB`)로 실행해 메인 앱 동반 종료를 원천 차단하고, 사전 안전 차단(`SELF_KILL_BLOCKED`), 실패 노드 전용 재시도·진단 CSV/JSON 내보내기·노드 준비 배지·WPF·Central Commander 단계별 실행 로그 및 오류 진단을 제공합니다.
 * **🧼 새 사용자 환경 초기화(Clean Handover) 정밀 강화 (`v4.77.0`)**:
   * **사전 준비 상태 실시간 진단 스트립 (`EvaluateHandoverReadiness`)**: 관리자 권한, 연결 끊김 타인 세션(`query user`/WTS 열거), 잔여 구 프로필 수, 볼트/원격 앱 락, SafePoint 안전옵션 등 5대 준비 상태를 `양호/경고/위험`으로 즉시 점검합니다.
   * **연결 끊김 타인 세션 자동 로그오프 & 선택적 VSS 복원 지점 (`10대 실행 옵션`)**: 파일/레지스트리 하이브(`NTUSER.DAT`) 점유를 유발하는 disconnected 세션을 실행 전 자동 로그오프하고 필요 시 원클릭 VSS 복원 지점을 생성합니다.
@@ -145,11 +158,11 @@ WinPurify Pro v4.77.6 - 새 사용자 환경 초기화 대폭 강화(사전 준�
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.77.6`
-* **어셈블리 버전**: `4.77.6.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.77.6)
+* **공식 애플리케이션 버전**: `v4.80.17`
+* **어셈블리 버전**: `4.80.17.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.80.17)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File, `--commander` 통합 단일 EXE)
-* **릴리스 일자**: 2026년 12월 12일
+* **릴리스 일자**: 2026년 12월 27일
 
 ---
 
@@ -176,6 +189,14 @@ WinPurify Pro v4.77.6 - 새 사용자 환경 초기화 대폭 강화(사전 준�
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.80.17 (2026-12-27)**: 17차 심층 자아성찰 감사 — 진단 결과 실측 집계 교정, `RemoteTlsServer` 수락 루프 `TcpClient` 누수 차단, `.sha256` 사이드카 파일명 바인딩 검증, `cmd.exe /s /c` 인자 파싱 교정, WPF/C++ Notion 스캔·소거 대상 정렬, 웹 잔여 프로필 실측 계산 및 스모크/빌더 버전 동기화.
+* **v4.80.16 (2026-12-26)**: 16차 심층 자아성찰 감사 및 데드락 해결 — WPF `OnStartup` 헤드리스 CLI(`--schedule-run`/`--silent`/`--handover-auto`/`--worker-exec`)와 `LiveSafepointService.CreateSnapshot()` `DispatcherSynchronizationContext` 교착을 `Task.Run` 오프로딩으로 해소하고 핵심 Service(`.ConfigureAwait(false)`) 전수 보강.
+* **v4.80.15 (2026-12-26)**: 15차 심층 자아성찰 감사 및 오류 6종 수정 — 원격 `apply-preset`의 `Privacy`/`ZeroTrace` 오실행 교정, `account-purge`/`browser-factory-reset` 거짓 성공 차단, `AutoSchedulerService` 무인 스케줄러 `Special` 차단 및 WPF/웹 카운트(`일반 전체 39개`) 통일, 트레이 `NIN_SELECT`/종료 가드 및 업데이트 바인딩 알림 반영.
+* **v4.80.14 (2026-12-26)**: 14차 심층 자아성찰 감사 및 오류 8종 수정 — Edge/Chrome 자격증명 `http` 오삭제 격리·아이콘 캐시 정션 가드, TLS 수명 락 동기화, Robocopy 바이트 행 정밀 파싱, 원격 `BatchFreshHandoverAsync` `LogoffDisconnectedSessions`/`CreateSystemRestorePoint` 전파, Windows Temp 정션 안전 삭제, 업데이터 핸들·타이머 정리 및 웹 플릿 모달 커스텀 프리셋 연동.
+* **v4.80.1 ~ v4.80.13 (2026-12-26)**: 트레이 고위험 확인 게이트·`HICON` 해제, 커맨더 단일 노드 배치 잠금·텔레메트리 동기화, DPAPI 키 보존, 포터블/설치 모드 판별·`SeShutdownPrivilege` 검증, `cmd.exe` 비괄호 `if`·서비스 미재시작 교정, `build.bat`/`build_dll.bat`/`build.ps1` 빌드 파이프라인 정상화 등 전 영역 1~13차 심층 점검 완료.
+* **v4.79.0 ~ v4.80.0 (2026-12-25)**: Central Commander 플릿 인벤토리 영속 저장, 수식 인젝션 방어 CSV/JSON 입출력, 다중 필터·일괄 WOL/그룹 지정, 인라인 노드 편집 모달, Opt-In 자동 갱신(15~120초) 및 WOL 온라인 복귀 감시.
+* **v4.77.5 ~ v4.78.1 (2026-12-18 ~ 2026-12-24)**: 분리 보조 워커(`--worker-exec`) & Job Breakaway 격리, 실패 노드 전용 재시도·진단 CSV/JSON 내보내기, 원격 챌린지 중복 차단, 다단계 조상 PID 보호, 읽기 전용 Windows 스모크 테스트 도입.
+* **v4.77.1 ~ v4.77.4 (2026-12-12 ~ 2026-12-13)**: 자체·조상 프로세스 트리 및 활성 세션 3중 WTS 보호, 트리 종료(`Kill(true)`) 전면 폐기, `.net` 추출 캐시 보호 및 `WINPURIFY_PROTECTED_PIDS` 전파.
 * **v4.77.0 (2026-12-12)**: 새 사용자 환경 초기화(Clean Handover) 대폭 강화 — 사전 준비 상태 실시간 진단 5종, 연결 끊김 타인 세션 열거·자동 로그오프, 선택적 VSS 복원 지점, 패스워드 볼트/VPN·New Outlook/Web Vault·썸네일/PSReadLine 추적 소거, 사후 청정도 스코어(0~100), 역할별 빠른 프리셋 4종 새 계정 마법사 및 CLI/원격/웹/문서 전수 동기화.
 * **v4.76.8 (2026-12-11)**: 전수 자아성찰 감사 수정(위험 체크박스 `CanExecute` 재평가, `All` 카테고리 활성 하이라이트, Light/Beige 테마 고대비, 모달 체크박스 줄바꿈, 단일 노드 배치 잠금, `async void` 예외 보호 & 51모듈/CI/문서 전수 동기화).
 * **v4.76.7 (2026-12-11)**: WPF·Central Commander·웹 UI 고위험·파괴적 작업 통합 경고 모달 및 명시적 위험 인지 체크박스 확인 게이트 전면 도입.

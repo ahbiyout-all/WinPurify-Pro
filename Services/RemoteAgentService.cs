@@ -137,21 +137,29 @@ namespace WinPurifyPro.Services
 
         public void StopAgent()
         {
-            if (!_isRunning) return;
+            bool wasRunning = _isRunning;
+            if (!wasRunning && _cts == null && _tlsServer == null && _udpDiscoveryListener == null) return;
 
             try
             {
-                _cts?.Cancel();
-                _tlsServer?.Stop();
-                _tlsServer?.Dispose();
+                try { _cts?.Cancel(); } catch { }
+                try { _tlsServer?.Stop(); } catch { }
+                try { _tlsServer?.Dispose(); } catch { }
                 _tlsServer = null;
-                _udpDiscoveryListener?.Close();
+                try { _udpDiscoveryListener?.Close(); } catch { }
+                try { _udpDiscoveryListener?.Dispose(); } catch { }
+                _udpDiscoveryListener = null;
             }
             catch { }
             finally
             {
+                try { _cts?.Dispose(); } catch { }
+                _cts = null;
                 _isRunning = false;
-                LogOccurred?.Invoke("[RemoteAgent] 원격 관제 에이전트 중지됨");
+                if (wasRunning)
+                {
+                    LogOccurred?.Invoke("[RemoteAgent] 원격 관제 에이전트 중지됨");
+                }
             }
         }
 
@@ -340,7 +348,24 @@ namespace WinPurifyPro.Services
                         return resp;
                     }
 
-                    var pairReq = JsonSerializer.Deserialize<StudioPairRequestDto>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    StudioPairRequestDto? pairReq = null;
+                    if (!string.IsNullOrWhiteSpace(body))
+                    {
+                        try
+                        {
+                            pairReq = JsonSerializer.Deserialize<StudioPairRequestDto>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        }
+                        catch (JsonException)
+                        {
+                            resp.StatusCode = 400;
+                            resp.JsonBody = JsonSerializer.Serialize(new StudioPairResponseDto
+                            {
+                                Success = false,
+                                Message = "유효하지 않은 페어링 요청 JSON 형식입니다."
+                            });
+                            return resp;
+                        }
+                    }
                     if (pairReq == null || !ClusterSecurityVault.VerifyAndConsumePairingPin(pairReq.PairingPin))
                     {
                         LogOccurred?.Invoke($"[RemoteAgent 페어링 거부] 잘못되었거나 만료된 6자리 PIN ({clientIp})");
@@ -368,9 +393,26 @@ namespace WinPurifyPro.Services
 
                 if (httpMethod == "POST" && path.StartsWith("/api/v1/batch/"))
                 {
-                    var batchReq = string.IsNullOrWhiteSpace(body)
-                        ? null
-                        : JsonSerializer.Deserialize<BatchCommandRequest>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    BatchCommandRequest? batchReq = null;
+                    if (!string.IsNullOrWhiteSpace(body))
+                    {
+                        try
+                        {
+                            batchReq = JsonSerializer.Deserialize<BatchCommandRequest>(body, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        }
+                        catch (JsonException)
+                        {
+                            resp.StatusCode = 400;
+                            resp.JsonBody = JsonSerializer.Serialize(new CommandResponseDto
+                            {
+                                Success = false,
+                                Message = "유효하지 않은 배치 명령 JSON 형식입니다.",
+                                ExecutionTimeMs = 0,
+                                TransportProtocol = "TLS 1.3/HTTPS"
+                            });
+                            return resp;
+                        }
+                    }
 
                     var authResult = RemoteAuthValidator.VerifySecurityToken(
                         batchReq,
@@ -570,7 +612,14 @@ namespace WinPurifyPro.Services
                         int r3 = NativeEngineService.TryExecuteQuickMaintenance(3);
                         response.StepLogs.Add($"[TempPurge] Code={r3}");
                         sw.Stop();
-                        response.Message = "통합 고속 정화 완료 (휴지통/DNS/Temp 일괄 실행됨)";
+                        response.Success = (r1 > 0 || r2 > 0 || r3 > 0);
+                        if (!response.Success)
+                        {
+                            response.FailureDiagnosis = "QUICK_MAINTENANCE_ALL_FAILED";
+                        }
+                        response.Message = response.Success
+                            ? "통합 고속 정화 완료 (휴지통/DNS/Temp 일괄 실행됨)"
+                            : "통합 고속 정화 실행 실패 또는 대상 없음 (Recycle/DNS/Temp 모두 Code=0)";
                         response.ExecutionDetails = $"RecycleBin: {r1}, DNS: {r2}, Temp: {r3}, Isolation: {response.IsolationMode}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     }
@@ -580,18 +629,33 @@ namespace WinPurifyPro.Services
                         sw.Stop();
                         string typeName = req.QuickType == 1 ? "휴지통 비우기" : req.QuickType == 2 ? "DNS 캐시 플러시" : "임시 파일 청소";
                         response.StepLogs.Add($"[{typeName}] Code={res}");
-                        response.Message = $"{typeName} 실행 완료 (Code: {res})";
+                        response.Success = req.QuickType == 1 ? (res >= 0) : (res > 0);
+                        if (!response.Success)
+                        {
+                            response.FailureDiagnosis = $"QUICK_MAINTENANCE_TYPE_{req.QuickType}_FAILED";
+                        }
+                        response.Message = response.Success
+                            ? $"{typeName} 실행 완료 (Code: {res})"
+                            : $"{typeName} 실행 실패 (Code: {res})";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     }
-                    LogOccurred?.Invoke($"[RemoteAgent] 중앙 관제 콘솔 명령: 고속 유지보수 실행 (Type: {req.QuickType})");
+                    LogOccurred?.Invoke($"[RemoteAgent] 중앙 관제 콘솔 명령: 고속 유지보수 실행 (Type: {req.QuickType}, Success: {response.Success})");
                 }
                 else if (path.EndsWith("/dns-flush") || string.Equals(req.CommandType, "FlushDns", StringComparison.OrdinalIgnoreCase))
                 {
                     int res = NativeEngineService.TryExecuteQuickMaintenance(2);
                     sw.Stop();
-                    response.Message = "DNS 캐시 플러시 및 네트워크 소켓 갱신 완료";
+                    response.StepLogs.Add($"[DNS] Code={res}");
+                    response.Success = res > 0;
+                    if (!response.Success)
+                    {
+                        response.FailureDiagnosis = "DNS_FLUSH_FAILED";
+                    }
+                    response.Message = response.Success
+                        ? "DNS 캐시 플러시 및 네트워크 소켓 갱신 완료"
+                        : $"DNS 캐시 플러시 실패 (Code: {res})";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
-                    LogOccurred?.Invoke("[RemoteAgent] 중앙 관제 콘솔 명령: DNS 캐시 플러시 완료");
+                    LogOccurred?.Invoke($"[RemoteAgent] 중앙 관제 콘솔 명령: DNS 캐시 플러시 (Code: {res})");
                 }
                 else if (path.EndsWith("/apply-preset") || string.Equals(req.CommandType, "ApplyPreset", StringComparison.OrdinalIgnoreCase))
                 {
@@ -609,6 +673,39 @@ namespace WinPurifyPro.Services
                              t.Category == TaskCategory.Storage ||
                              t.Category == TaskCategory.Update) &&
                             t.Risk <= RiskLevel.Deep).ToList();
+                    }
+                    else if (preset.Equals("Privacy", StringComparison.OrdinalIgnoreCase))
+                    {
+                        preset = "Privacy";
+                        targetTasks = allTasks.Where(t =>
+                            t.Category != TaskCategory.Special &&
+                            (t.Category == TaskCategory.Privacy ||
+                             t.Category == TaskCategory.Browser ||
+                             t.Category == TaskCategory.Security)).ToList();
+                    }
+                    else if (preset.Equals("ZeroTrace", StringComparison.OrdinalIgnoreCase))
+                    {
+                        preset = "ZeroTrace";
+                        targetTasks = allTasks.Where(t =>
+                        {
+                            if (t.Category == TaskCategory.Special) return false;
+                            if (t.Category == TaskCategory.Privacy ||
+                                t.Category == TaskCategory.Browser ||
+                                t.Category == TaskCategory.Security)
+                            {
+                                return true;
+                            }
+                            if (t.Category == TaskCategory.Storage)
+                            {
+                                string lid = (t.Id ?? string.Empty).ToLowerInvariant();
+                                return lid.Contains("recycle-bin") || lid.Contains("wer-crash") ||
+                                       lid.Contains("crash-dumps") || lid.Contains("crash-memory") ||
+                                       lid.Contains("wer-reports") || lid.Contains("temp") ||
+                                       lid.Contains("hiberfil") || lid.Contains("wsearch-edb") ||
+                                       lid.Contains("prefetch");
+                            }
+                            return false;
+                        }).ToList();
                     }
                     else if (preset.Equals("Deep", StringComparison.OrdinalIgnoreCase))
                     {
@@ -698,7 +795,7 @@ namespace WinPurifyPro.Services
                     int day = ((req.ScheduleDay % 7) + 7) % 7;
                     int hour = Math.Clamp(req.ScheduleHour, 0, 23);
                     int minute = Math.Clamp(req.ScheduleMinute, 0, 59);
-                    int delayMins = Math.Clamp(req.ScheduleStartupDelayMinutes, 0, 9);
+                    int delayMins = Math.Clamp(req.ScheduleStartupDelayMinutes, 0, 15);
                     string profile = AutoSchedulerService.NormalizeScheduleProfile(req.ScheduleProfile ?? req.PresetName);
 
                     var config = new ScheduleConfig
@@ -789,16 +886,30 @@ namespace WinPurifyPro.Services
                         AccountCredentialPurgeService.ApplyScenarioPreset(targets, preset);
                     }
 
+                    int selectedCount = targets.Count(t => t.IsSelected);
                     bool terminate = req.TerminateProcessesBeforePurge;
-                    int purgedCount = await AccountCredentialPurgeService.PurgeTargetsAsync(targets, terminate, msg =>
-                    {
-                        LogOccurred?.Invoke(msg);
-                        if (response.StepLogs.Count < 40) response.StepLogs.Add(msg);
-                    });
+                    int purgedCount = selectedCount > 0
+                        ? await AccountCredentialPurgeService.PurgeTargetsAsync(targets, terminate, msg =>
+                        {
+                            LogOccurred?.Invoke(msg);
+                            if (response.StepLogs.Count < 40) response.StepLogs.Add(msg);
+                        })
+                        : 0;
 
                     sw.Stop();
-                    response.Message = $"통합 계정 & 세션 토큰 정화 완료 ({purgedCount}개 타깃 로그아웃 및 토큰 파쇄, 시나리오: {preset})";
-                    response.ExecutionDetails = $"Scenario: {preset}, PurgedTargets: {purgedCount}, PreTerminate: {terminate}, Isolation: {response.IsolationMode}";
+                    response.Success = selectedCount > 0 && purgedCount > 0;
+                    if (!response.Success)
+                    {
+                        response.FailureDiagnosis = selectedCount == 0 ? "ACCOUNT_PURGE_NO_MATCHING_TARGETS" : "ACCOUNT_PURGE_FAILED";
+                        response.Message = selectedCount == 0
+                            ? $"일치하는 계정 정화 대상이 선택되지 않았습니다 (시나리오: {preset})"
+                            : $"선택된 {selectedCount}개 타깃 정화 중 모든 항목이 실패했습니다 (시나리오: {preset})";
+                    }
+                    else
+                    {
+                        response.Message = $"통합 계정 & 세션 토큰 정화 완료 ({purgedCount}/{selectedCount}개 타깃 로그아웃 및 토큰 파쇄, 시나리오: {preset})";
+                    }
+                    response.ExecutionDetails = $"Scenario: {preset}, SelectedTargets: {selectedCount}, PurgedTargets: {purgedCount}, PreTerminate: {terminate}, Isolation: {response.IsolationMode}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
                 else if (path.EndsWith("/zero-trace-reset") || string.Equals(req.CommandType, "ZeroTraceReset", StringComparison.OrdinalIgnoreCase))
@@ -810,6 +921,7 @@ namespace WinPurifyPro.Services
                     int r3 = NativeEngineService.TryExecuteQuickMaintenance(3);
                     response.StepLogs.Add($"[TempPurge] Code={r3}");
 
+                    bool clipDone = false;
                     try
                     {
                         var psi = new ProcessStartInfo("powershell.exe")
@@ -822,8 +934,16 @@ namespace WinPurifyPro.Services
                         psi.ArgumentList.Add("-Command");
                         psi.ArgumentList.Add("Clear-History; Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue; [System.Windows.Forms.Clipboard]::Clear()");
                         using var p = Process.Start(psi);
-                        bool done = p != null && p.WaitForExit(2000);
-                        response.StepLogs.Add($"[Clipboard/History] Completed={done}");
+                        if (p != null && !p.WaitForExit(2000))
+                        {
+                            try { p.Kill(); } catch { }
+                            clipDone = false;
+                        }
+                        else
+                        {
+                            clipDone = p != null && p.ExitCode == 0;
+                        }
+                        response.StepLogs.Add($"[Clipboard/History] Completed={clipDone}");
                     }
                     catch (Exception clipEx)
                     {
@@ -831,8 +951,15 @@ namespace WinPurifyPro.Services
                     }
 
                     sw.Stop();
-                    response.Message = "Zero-Trace 초기화 완료 (임시파일/휴지통/DNS/클립보드/히스토리 전면 소거)";
-                    response.ExecutionDetails = $"Recycle: {r1}, DNS: {r2}, Temp: {r3}, Isolation: {response.IsolationMode}";
+                    response.Success = (r1 > 0 || r2 > 0 || r3 > 0 || clipDone);
+                    if (!response.Success)
+                    {
+                        response.FailureDiagnosis = "ZERO_TRACE_RESET_FAILED";
+                    }
+                    response.Message = response.Success
+                        ? "Zero-Trace 초기화 완료 (임시파일/휴지통/DNS/클립보드/히스토리 전면 소거)"
+                        : "Zero-Trace 초기화 일부 실패 또는 실행 불가 (권한/경로 확인 필요)";
+                    response.ExecutionDetails = $"Recycle: {r1}, DNS: {r2}, Temp: {r3}, ClipDone: {clipDone}, Isolation: {response.IsolationMode}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }
                 else if (path.EndsWith("/fresh-handover") || string.Equals(req.CommandType, "FreshHandover", StringComparison.OrdinalIgnoreCase))
@@ -958,7 +1085,7 @@ namespace WinPurifyPro.Services
                             ? $@"if not exist ""{defaultBackupDir}"" (robocopy ""{defaultUserDir}"" ""{defaultBackupDir}"" /E /ZB /R:1 /W:1 >nul 2>&1 & copy /y ""{defaultUserDir}\NTUSER.DAT"" ""{defaultBackupDir}\NTUSER.DAT"" >nul 2>&1) & "
                             : string.Empty;
 
-                        string cmdArgs = $@"/c ""{backupStep}reg save HKCU ""%TEMP%\winpurify_ntuser.dat"" /y && attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""%TEMP%\winpurify_ntuser.dat"" ""{defaultUserDir}\NTUSER.DAT"" & set ""CPERR=%ERRORLEVEL%"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" 2>nul & del /f /q ""%TEMP%\winpurify_ntuser.dat"" 2>nul & robocopy ""%APPDATA%\Microsoft\Windows\Themes"" ""{defaultUserDir}\AppData\Roaming\Microsoft\Windows\Themes"" /E /ZB /R:1 /W:1 >nul 2>&1 & icacls ""{defaultUserDir}"" /grant ""*S-1-5-18:(OI)(CI)F"" /grant ""*S-1-5-32-544:(OI)(CI)F"" /grant ""*S-1-5-32-545:(OI)(CI)RX"" /inheritance:e /T /C /Q >nul 2>&1 & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""*S-1-5-18:F"" /grant ""*S-1-5-32-544:F"" /grant ""*S-1-5-32-545:R"" /inheritance:e /C /Q >nul 2>&1 & exit /b %CPERR%""";
+                        string cmdArgs = $@"/v:on /c ""{backupStep}reg save HKCU ""%TEMP%\winpurify_ntuser.dat"" /y & set ""REGERR=!ERRORLEVEL!"" & (if !REGERR! NEQ 0 exit /b !REGERR!) & attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""%TEMP%\winpurify_ntuser.dat"" ""{defaultUserDir}\NTUSER.DAT"" & set ""CPERR=!ERRORLEVEL!"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" 2>nul & del /f /q ""%TEMP%\winpurify_ntuser.dat"" 2>nul & robocopy ""%APPDATA%\Microsoft\Windows\Themes"" ""{defaultUserDir}\AppData\Roaming\Microsoft\Windows\Themes"" /E /ZB /R:1 /W:1 >nul 2>&1 & icacls ""{defaultUserDir}"" /grant ""*S-1-5-18:(OI)(CI)F"" /grant ""*S-1-5-32-544:(OI)(CI)F"" /grant ""*S-1-5-32-545:(OI)(CI)RX"" /inheritance:e /T /C /Q >nul 2>&1 & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""*S-1-5-18:F"" /grant ""*S-1-5-32-544:F"" /grant ""*S-1-5-32-545:R"" /inheritance:e /C /Q >nul 2>&1 & exit /b !CPERR!""";
 
                         var psi = new ProcessStartInfo
                         {
@@ -970,6 +1097,10 @@ namespace WinPurifyPro.Services
 
                         using var p = Process.Start(psi);
                         bool exited = p != null && p.WaitForExit(30000);
+                        if (p != null && !exited)
+                        {
+                            try { p.Kill(); } catch { }
+                        }
                         int exitCode = (p != null && exited) ? p.ExitCode : -1;
                         sw.Stop();
 
@@ -998,7 +1129,7 @@ namespace WinPurifyPro.Services
                     }
                     else
                     {
-                        string cmdArgs = $@"/c ""robocopy ""{defaultBackupDir}"" ""{defaultUserDir}"" /E /IS /IT /ZB /R:1 /W:1 >nul 2>&1 & attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""{backupNtuser}"" ""{defaultUserDir}\NTUSER.DAT"" & set ""CPERR=%ERRORLEVEL%"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" 2>nul & icacls ""{defaultUserDir}"" /grant ""*S-1-5-18:(OI)(CI)F"" /grant ""*S-1-5-32-544:(OI)(CI)F"" /grant ""*S-1-5-32-545:(OI)(CI)RX"" /inheritance:e /T /C /Q >nul 2>&1 & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""*S-1-5-18:F"" /grant ""*S-1-5-32-544:F"" /grant ""*S-1-5-32-545:R"" /inheritance:e /C /Q >nul 2>&1 & exit /b %CPERR%""";
+                        string cmdArgs = $@"/v:on /c ""robocopy ""{defaultBackupDir}"" ""{defaultUserDir}"" /E /IS /IT /ZB /R:1 /W:1 >nul 2>&1 & attrib -h -s -r ""{defaultUserDir}\NTUSER.DAT"" 2>nul & copy /y ""{backupNtuser}"" ""{defaultUserDir}\NTUSER.DAT"" & set ""CPERR=!ERRORLEVEL!"" & attrib +h +s ""{defaultUserDir}\NTUSER.DAT"" 2>nul & icacls ""{defaultUserDir}"" /grant ""*S-1-5-18:(OI)(CI)F"" /grant ""*S-1-5-32-544:(OI)(CI)F"" /grant ""*S-1-5-32-545:(OI)(CI)RX"" /inheritance:e /T /C /Q >nul 2>&1 & icacls ""{defaultUserDir}\NTUSER.DAT"" /grant ""*S-1-5-18:F"" /grant ""*S-1-5-32-544:F"" /grant ""*S-1-5-32-545:R"" /inheritance:e /C /Q >nul 2>&1 & exit /b !CPERR!""";
 
                         var psi = new ProcessStartInfo
                         {
@@ -1010,6 +1141,10 @@ namespace WinPurifyPro.Services
 
                         using var p = Process.Start(psi);
                         bool exited = p != null && p.WaitForExit(30000);
+                        if (p != null && !exited)
+                        {
+                            try { p.Kill(); } catch { }
+                        }
                         int exitCode = (p != null && exited) ? p.ExitCode : -1;
                         sw.Stop();
 
@@ -1109,7 +1244,21 @@ namespace WinPurifyPro.Services
 
                     FreshHandoverService.RefreshShellIcons();
                     sw.Stop();
-                    response.Message = $"브라우저 공장 초기화 완료 ({string.Join(", ", killedList)})";
+                    if (lockedRemaining.Count > 0)
+                    {
+                        response.Success = false;
+                        response.FailureDiagnosis = "BROWSER_FACTORY_RESET_LOCKED_FILES";
+                        response.Message = $"브라우저 공장 초기화 부분 실패 ({string.Join(", ", killedList)} · 미삭제 잠금 항목 {lockedRemaining.Count}건)";
+                        if (response.StepLogs.Count < 60)
+                        {
+                            response.StepLogs.Add($"[WARN] 잠금으로 인해 미삭제된 경로 {lockedRemaining.Count}건: {string.Join("; ", lockedRemaining.Take(5))}");
+                        }
+                    }
+                    else
+                    {
+                        response.Success = killedList.Count > 0;
+                        response.Message = $"브라우저 공장 초기화 완료 ({string.Join(", ", killedList)})";
+                    }
                     response.ExecutionDetails = $"Targets: {string.Join(", ", cleanedList)}, RemainingLocked: {lockedRemaining.Count}, Isolation: {response.IsolationMode}, SafetyBlocks: {response.SafetyBlocks.Count}";
                     response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                 }

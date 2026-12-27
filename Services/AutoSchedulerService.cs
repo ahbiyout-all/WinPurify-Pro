@@ -176,7 +176,7 @@ namespace WinPurifyPro.Services
                     string safeModules = SanitizeCustomModuleIds(config.CustomModuleIds);
                     int safeHour = Math.Clamp(config.Hour, 0, 23);
                     int safeMinute = Math.Clamp(config.Minute, 0, 59);
-                    int safeDelay = Math.Clamp(config.StartupDelayMinutes, 0, 9);
+                    int safeDelay = Math.Clamp(config.StartupDelayMinutes, 0, 15);
                     int safeDay = ((config.DayOfWeek % 7) + 7) % 7;
 
                     string options = $"--silent --schedule-run --profile {safeProfile}";
@@ -202,7 +202,7 @@ namespace WinPurifyPro.Services
                             args = $"/Create /TN \"{TaskName}\" /TR \"\\\"{exePath}\\\" {options}\" /SC ONSTART /RL HIGHEST /F";
                             if (safeDelay > 0)
                             {
-                                string delayStr = $"000{safeDelay:D1}:00";
+                                string delayStr = $"00{safeDelay:D2}:00";
                                 args += $" /DELAY {delayStr}";
                             }
                             break;
@@ -213,12 +213,18 @@ namespace WinPurifyPro.Services
                             args = $"/Create /TN \"{TaskName}\" /TR \"\\\"{exePath}\\\" {options}\" /SC ONLOGON /RL HIGHEST /F";
                             if (safeDelay > 0)
                             {
-                                string delayStr = $"000{safeDelay:D1}:00";
+                                string delayStr = $"00{safeDelay:D2}:00";
                                 args += $" /DELAY {delayStr}";
                             }
                             break;
 
                         case "INTERVAL":
+                            if (string.Equals(config.IntervalUnit, "MINUTES", StringComparison.OrdinalIgnoreCase))
+                            {
+                                goto case "INTERVAL_MINUTES";
+                            }
+                            goto case "INTERVAL_HOURS";
+
                         case "INTERVAL_HOURS":
                             // 특정 시간 간격 실행 (/SC HOURLY /MO N)
                             int moHours = Math.Clamp(config.IntervalHours, 1, 24);
@@ -277,7 +283,7 @@ namespace WinPurifyPro.Services
                 {
                     return false;
                 }
-            });
+            }).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -295,12 +301,12 @@ namespace WinPurifyPro.Services
                 AutoTrimRam = false,
                 CreateSafepoint = true
             };
-            return await RegisterAdvancedTaskAsync(config);
+            return await RegisterAdvancedTaskAsync(config).ConfigureAwait(false);
         }
 
         public static async Task<bool> RegisterWeeklyTaskAsync(int dayOfWeek, int hour, int minute, string profile = "safe", bool autoTrimRam = false)
         {
-            return await RegisterTaskAsync("WEEKLY", dayOfWeek, hour, minute, profile, false);
+            return await RegisterTaskAsync("WEEKLY", dayOfWeek, hour, minute, profile, false).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -372,7 +378,7 @@ namespace WinPurifyPro.Services
                 {
                     return false;
                 }
-            });
+            }).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -396,8 +402,15 @@ namespace WinPurifyPro.Services
                     using var proc = Process.Start(psi);
                     if (proc == null) return (false, "N/A", "N/A", "Not Found");
 
-                    string output = proc.StandardOutput.ReadToEnd();
-                    proc.WaitForExit(3000);
+                    var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                    if (!proc.WaitForExit(3000))
+                    {
+                        try { proc.Kill(); } catch { }
+                        return (false, "N/A", "N/A", "조회 시간 초과");
+                    }
+
+                    Task.WhenAny(stdoutTask, Task.Delay(500)).GetAwaiter().GetResult();
+                    string output = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : string.Empty;
 
                     if (proc.ExitCode != 0 || string.IsNullOrWhiteSpace(output))
                     {
@@ -434,7 +447,7 @@ namespace WinPurifyPro.Services
                 {
                     return (false, "N/A", "N/A", "조회 실패");
                 }
-            });
+            }).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -470,7 +483,7 @@ namespace WinPurifyPro.Services
                 {
                     return false;
                 }
-            });
+            }).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -528,7 +541,7 @@ namespace WinPurifyPro.Services
                 {
                     try
                     {
-                        var snapRes = await LiveSafepointService.CreateSnapshotDetailedAsync("AutoScheduler Scheduled Maintenance");
+                        var snapRes = await LiveSafepointService.CreateSnapshotDetailedAsync("AutoScheduler Scheduled Maintenance").ConfigureAwait(false);
                         sb.AppendLine($"[Safepoint] Snapshot Created: {snapRes.Success} (Elapsed: {snapRes.ElapsedMs}ms)");
                     }
                     catch (Exception ex)
@@ -556,14 +569,17 @@ namespace WinPurifyPro.Services
                     switch (profile)
                     {
                         case "all":
-                            targetTasks = allTasks;
+                            targetTasks = allTasks.Where(t => t.Category != TaskCategory.Special).ToList();
                             break;
                         case "deep":
-                            targetTasks = allTasks.Where(t => t.Risk == RiskLevel.Safe || t.Risk == RiskLevel.Deep).ToList();
+                            targetTasks = allTasks.Where(t =>
+                                t.Category != TaskCategory.Special &&
+                                (t.Risk == RiskLevel.Safe || t.Risk == RiskLevel.Deep)).ToList();
                             break;
                         case "performance":
                         case "gaming":
                             targetTasks = allTasks.Where(t =>
+                                t.Category != TaskCategory.Special &&
                                 (t.Category == TaskCategory.System ||
                                  t.Category == TaskCategory.Storage ||
                                  t.Category == TaskCategory.Update) &&
@@ -571,11 +587,43 @@ namespace WinPurifyPro.Services
                             ).ToList();
                             break;
                         case "privacy":
-                            targetTasks = allTasks.Where(t => t.Category == TaskCategory.Privacy || t.Category == TaskCategory.Browser).ToList();
+                            targetTasks = allTasks.Where(t =>
+                                t.Category != TaskCategory.Special &&
+                                (t.Category == TaskCategory.Privacy ||
+                                 t.Category == TaskCategory.Browser ||
+                                 t.Category == TaskCategory.Security)).ToList();
+                            break;
+                        case "zerotrace":
+                            targetTasks = allTasks.Where(t =>
+                            {
+                                if (t.Category == TaskCategory.Special) return false;
+                                if (t.Category == TaskCategory.Privacy ||
+                                    t.Category == TaskCategory.Browser ||
+                                    t.Category == TaskCategory.Security)
+                                {
+                                    return true;
+                                }
+                                if (t.Category == TaskCategory.Storage)
+                                {
+                                    string lid = (t.Id ?? string.Empty).ToLowerInvariant();
+                                    return lid.Contains("recycle-bin") || lid.Contains("wer-crash") ||
+                                           lid.Contains("crash-dumps") || lid.Contains("crash-memory") ||
+                                           lid.Contains("wer-reports") || lid.Contains("temp") ||
+                                           lid.Contains("hiberfil") || lid.Contains("wsearch-edb") ||
+                                           lid.Contains("prefetch");
+                                }
+                                return false;
+                            }).ToList();
+                            break;
+                        case "custom":
+                            // 사용자 정의 프로필에 유효한 모듈 ID가 없으면 의도치 않은 Safe 전체 정화를 방지하기 위해 건너뜀
+                            sb.AppendLine("[Warning] Profile 'CUSTOM' specified without valid module IDs. Skipping execution to prevent unintended cleanup.");
                             break;
                         case "safe":
                         default:
-                            targetTasks = allTasks.Where(t => t.Risk == RiskLevel.Safe).ToList();
+                            targetTasks = allTasks.Where(t =>
+                                t.Category != TaskCategory.Special &&
+                                t.Risk == RiskLevel.Safe).ToList();
                             break;
                     }
                     sb.AppendLine($"[Target Scope] Profile '{profile.ToUpperInvariant()}' Mode ({targetTasks.Count} modules)");
@@ -595,7 +643,7 @@ namespace WinPurifyPro.Services
                 {
                     try
                     {
-                        var res = await MultiEngineDispatcher.ExecuteTaskAsync(task, cts.Token);
+                        var res = await MultiEngineDispatcher.ExecuteTaskAsync(task, cts.Token).ConfigureAwait(false);
                         string traceTrail = res.Traces.Count > 0
                             ? string.Join(" → ", res.Traces.Select(tr => $"{tr.EngineName}({(tr.Succeeded ? "OK" : $"E:{tr.ExitCode}")},{tr.DurationMs}ms)"))
                             : res.UsedMode.ToString();

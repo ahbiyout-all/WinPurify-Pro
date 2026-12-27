@@ -31,6 +31,7 @@ namespace WinPurifyPro.Services
         private readonly X509Certificate2 _certificate;
         private readonly string _thumbprint;
         private readonly Func<string, string, NameValueCollection, string, string, bool, Task<ApiDispatchResponse>> _handler;
+        private readonly object _lifecycleLock = new();
         private TcpListener? _listener;
         private CancellationTokenSource? _cts;
 
@@ -51,22 +52,42 @@ namespace WinPurifyPro.Services
 
         public void Start(CancellationToken externalToken)
         {
-            if (IsListening) return;
+            CancellationToken token;
+            lock (_lifecycleLock)
+            {
+                if (IsListening) return;
 
-            _cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
-            _listener = new TcpListener(IPAddress.Any, _port);
-            _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            _listener.Start();
-            IsListening = true;
+                try { _cts?.Cancel(); } catch { }
+                try { _cts?.Dispose(); } catch { }
+                try { _listener?.Stop(); } catch { }
 
-            _ = Task.Run(() => AcceptLoopAsync(_cts.Token));
+                _cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+                _listener = new TcpListener(IPAddress.Any, _port);
+                _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                _listener.Start();
+                IsListening = true;
+                token = _cts.Token;
+            }
+
+            _ = Task.Run(() => AcceptLoopAsync(token));
         }
 
         public void Stop()
         {
-            IsListening = false;
-            try { _cts?.Cancel(); } catch { }
-            try { _listener?.Stop(); } catch { }
+            CancellationTokenSource? cts;
+            TcpListener? listener;
+            lock (_lifecycleLock)
+            {
+                IsListening = false;
+                cts = _cts;
+                _cts = null;
+                listener = _listener;
+                _listener = null;
+            }
+
+            try { cts?.Cancel(); } catch { }
+            try { listener?.Stop(); } catch { }
+            try { cts?.Dispose(); } catch { }
         }
 
         private async Task AcceptLoopAsync(CancellationToken token)
@@ -76,7 +97,7 @@ namespace WinPurifyPro.Services
                 try
                 {
                     TcpClient client = await _listener.AcceptTcpClientAsync(token);
-                    _ = Task.Run(() => HandleClientAsync(client, token), token);
+                    _ = Task.Run(() => HandleClientAsync(client, token));
                 }
                 catch (OperationCanceledException) { break; }
                 catch (SocketException) { if (token.IsCancellationRequested) break; }
@@ -100,6 +121,10 @@ namespace WinPurifyPro.Services
 
                 try
                 {
+                    using var connCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    connCts.CancelAfter(TimeSpan.FromSeconds(15));
+                    var connToken = connCts.Token;
+
                     using var sslStream = new SslStream(client.GetStream(), false);
                     await sslStream.AuthenticateAsServerAsync(
                         new SslServerAuthenticationOptions
@@ -109,9 +134,9 @@ namespace WinPurifyPro.Services
                             EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
                             CertificateRevocationCheckMode = X509RevocationMode.NoCheck
                         },
-                        token);
+                        connToken);
 
-                    var (method, rawTarget, headers, body, parseErrorCode) = await ReadHttpRequestAsync(sslStream, token);
+                    var (method, rawTarget, headers, body, parseErrorCode) = await ReadHttpRequestAsync(sslStream, connToken);
                     if (parseErrorCode > 0)
                     {
                         string errMsg = parseErrorCode == 413 ? "Payload Too Large" : "Bad Request";
@@ -119,7 +144,7 @@ namespace WinPurifyPro.Services
                             sslStream,
                             new ApiDispatchResponse { StatusCode = parseErrorCode, JsonBody = $"{{\"error\":\"{errMsg}\"}}" },
                             headers["Origin"],
-                            token);
+                            connToken);
                         return;
                     }
                     if (string.IsNullOrEmpty(method)) return;
@@ -129,12 +154,12 @@ namespace WinPurifyPro.Services
 
                     if (method.Equals("OPTIONS", StringComparison.OrdinalIgnoreCase))
                     {
-                        await WriteHttpResponseAsync(sslStream, new ApiDispatchResponse { StatusCode = 200, JsonBody = string.Empty }, headers["Origin"], token);
+                        await WriteHttpResponseAsync(sslStream, new ApiDispatchResponse { StatusCode = 200, JsonBody = string.Empty }, headers["Origin"], connToken);
                         return;
                     }
 
                     var response = await _handler(method, path, headers, body, clientIp, true);
-                    await WriteHttpResponseAsync(sslStream, response, headers["Origin"], token);
+                    await WriteHttpResponseAsync(sslStream, response, headers["Origin"], connToken);
                 }
                 catch
                 {
@@ -198,11 +223,19 @@ namespace WinPurifyPro.Services
                     headers[key] = val;
                     if (key.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
                     {
-                        hasContentLength = true;
-                        if (!int.TryParse(val, out contentLength) || contentLength < 0)
+                        if (!int.TryParse(val, out int parsedLength) || parsedLength < 0)
                         {
                             invalidContentLength = true;
                         }
+                        else if (hasContentLength && parsedLength != contentLength)
+                        {
+                            invalidContentLength = true;
+                        }
+                        else
+                        {
+                            contentLength = parsedLength;
+                        }
+                        hasContentLength = true;
                     }
                 }
             }
@@ -236,6 +269,11 @@ namespace WinPurifyPro.Services
                     if (r <= 0) break;
                     offset += r;
                     remaining -= r;
+                }
+
+                if (offset < contentLength)
+                {
+                    return (method, target, headers, string.Empty, 400);
                 }
 
                 body = Encoding.UTF8.GetString(bodyBytes, 0, offset);
@@ -322,7 +360,6 @@ namespace WinPurifyPro.Services
         public void Dispose()
         {
             Stop();
-            _cts?.Dispose();
         }
     }
 }

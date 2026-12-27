@@ -86,7 +86,17 @@ namespace WinPurifyPro.Services
                     }
 
                     string json = JsonSerializer.Serialize(_records, new JsonSerializerOptions { WriteIndented = true });
-                    File.WriteAllText(_logFilePath, json);
+                    string tempPath = $"{_logFilePath}.{Guid.NewGuid():N}.tmp";
+                    try
+                    {
+                        File.WriteAllText(tempPath, json);
+                        File.Move(tempPath, _logFilePath, overwrite: true);
+                    }
+                    catch
+                    {
+                        try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                        throw;
+                    }
                 }
                 catch { }
             }

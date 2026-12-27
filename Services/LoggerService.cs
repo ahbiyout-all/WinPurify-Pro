@@ -21,6 +21,7 @@ namespace WinPurifyPro.Services
         private readonly AutoResetEvent _hasNewLogs = new AutoResetEvent(false);
         private readonly Thread _workerThread;
         private volatile bool _isRunning = true;
+        private int _shutdownStarted = 0;
         private readonly object _configLock = new object();
 
         private bool _autoSaveEnabled = true;
@@ -98,7 +99,11 @@ namespace WinPurifyPro.Services
             {
                 // 실패 시 임시 폴더 대체
                 string tempDir = Path.Combine(Path.GetTempPath(), "WinPurifyPro", "Logs");
-                if (!Directory.Exists(tempDir)) Directory.CreateDirectory(tempDir);
+                try
+                {
+                    if (!Directory.Exists(tempDir)) Directory.CreateDirectory(tempDir);
+                }
+                catch { }
                 return tempDir;
             }
         }
@@ -283,12 +288,20 @@ namespace WinPurifyPro.Services
             }
         }
 
+        public static void ShutdownIfCreated()
+        {
+            if (_instance.IsValueCreated)
+            {
+                _instance.Value.Shutdown();
+            }
+        }
+
         /// <summary>
         /// 애플리케이션 종료 처리
         /// </summary>
         public void Shutdown()
         {
-            if (!_isRunning) return;
+            if (Interlocked.Exchange(ref _shutdownStarted, 1) != 0) return;
             _isRunning = false;
             _hasNewLogs.Set();
             try

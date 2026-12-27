@@ -49,6 +49,15 @@ namespace WinPurifyPro
                     }
                 }, System.Windows.Threading.DispatcherPriority.Loaded);
             };
+
+            Closed += (s, e) =>
+            {
+                if (DataContext is MainViewModel vm)
+                {
+                    vm.StopBackgroundTimers();
+                }
+                try { SystemTrayService.DisposeIfCreated(); } catch { }
+            };
         }
 
         public void EnsureVisibleAndForeground()
@@ -86,11 +95,14 @@ namespace WinPurifyPro
         {
             try
             {
-                Process.Start(new ProcessStartInfo
+                if (e.Uri != null && (e.Uri.Scheme == Uri.UriSchemeHttp || e.Uri.Scheme == Uri.UriSchemeHttps))
                 {
-                    FileName = e.Uri.AbsoluteUri,
-                    UseShellExecute = true
-                });
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = e.Uri.AbsoluteUri,
+                        UseShellExecute = true
+                    });
+                }
                 e.Handled = true;
             }
             catch { }

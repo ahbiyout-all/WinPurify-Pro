@@ -34,7 +34,7 @@ namespace WinPurifyPro.Services
             // Always ensure local host node is present
             string localLanIp = RemoteAgentService.GetBestLocalIPv4Address();
             string localThumbprint = ClusterSecurityVault.GetLocalTlsThumbprint();
-            if (!discoveredNodes.Any(n => n.IpAddress == localLanIp || n.IpAddress == "127.0.0.1"))
+            if (!discoveredNodes.Any(n => string.Equals(n.IpAddress, localLanIp, StringComparison.OrdinalIgnoreCase) || string.Equals(n.IpAddress, "127.0.0.1", StringComparison.OrdinalIgnoreCase)))
             {
                 discoveredNodes.Insert(0, new RemoteNodeItem
                 {
@@ -73,11 +73,7 @@ namespace WinPurifyPro.Services
                 {
                     try
                     {
-                        var receiveTask = udp.ReceiveAsync();
-                        var completed = await Task.WhenAny(receiveTask, Task.Delay(timeoutMs, cts.Token));
-                        if (completed != receiveTask) break;
-
-                        var result = await receiveTask;
+                        var result = await udp.ReceiveAsync(cts.Token);
                         string message = Encoding.UTF8.GetString(result.Buffer);
                         if (!message.StartsWith("WINPURIFY_DISCOVER_PONG")) continue;
 
@@ -111,7 +107,7 @@ namespace WinPurifyPro.Services
                         string bestLocal = RemoteAgentService.GetBestLocalIPv4Address();
                         bool isLocalHost = (finalClientIp == "127.0.0.1" || finalClientIp == bestLocal);
 
-                        if (!discoveredNodes.Any(n => n.IpAddress == finalClientIp && n.TlsPort == tlsPort))
+                        if (!discoveredNodes.Any(n => string.Equals(n.IpAddress, finalClientIp, StringComparison.OrdinalIgnoreCase) && n.TlsPort == tlsPort))
                         {
                             discoveredNodes.Add(new RemoteNodeItem
                             {
@@ -169,7 +165,7 @@ namespace WinPurifyPro.Services
                                 string hostLabel = $"STUDIO-PC-{host:D3}";
                                 lock (discoveredNodes)
                                 {
-                                    if (!discoveredNodes.Any(n => n.IpAddress == candidateIp))
+                                    if (!discoveredNodes.Any(n => string.Equals(n.IpAddress, candidateIp, StringComparison.OrdinalIgnoreCase)))
                                     {
                                         discoveredNodes.Add(new RemoteNodeItem
                                         {

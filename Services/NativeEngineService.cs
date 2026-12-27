@@ -147,11 +147,16 @@ namespace WinPurifyPro.Services
                 }
                 using var proc = Process.Start(psi);
                 if (proc == null) return false;
+                proc.OutputDataReceived += (_, _) => { };
+                proc.ErrorDataReceived += (_, _) => { };
+                proc.BeginOutputReadLine();
+                proc.BeginErrorReadLine();
                 if (!proc.WaitForExit(timeoutMs))
                 {
                     try { proc.Kill(entireProcessTree: false); } catch { }
                     return false;
                 }
+                proc.WaitForExit(1000);
                 return proc.ExitCode == 0;
             }
             catch
@@ -441,7 +446,12 @@ namespace WinPurifyPro.Services
             // C# Socket Fallback
             try
             {
-                var cleanMac = macAddress.Replace(":", "").Replace("-", "");
+                var cleanMac = macAddress
+                    .Replace(":", "")
+                    .Replace("-", "")
+                    .Replace(".", "")
+                    .Replace(" ", "")
+                    .Replace("\t", "");
                 if (cleanMac.Length != 12) return false;
                 byte[] macBytes = new byte[6];
                 for (int i = 0; i < 6; i++)

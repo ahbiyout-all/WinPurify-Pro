@@ -3,13 +3,103 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.77.6`  
+> **현재 공식 버전**: `v4.80.17`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-27] v4.80.17 17차 심층 자아성찰 감사 — 셀프 진단 거짓 전수 통과·TLS 소켓 누수·단일행 SHA-256 파일명 불일치·Notion 세션 스캔/소거 불일치·웹 핸드오버 카운트 등 6종 수정
+1. **진단·네트워크·업데이터 정확성 (`ViewModels/MainViewModel.Diagnostics.cs`, `Services/RemoteTlsServer.cs`, `Services/GitHubUpdateService.cs`)**: 셀프 진단 실패 항목 존재 시에도 `"전수 통과"`를 출력하던 표시 오류를 실제 통과/주의 건수 집계로 교정하고, TLS 수락 소켓의 `Task.Run(..., token)` 취소 레이스 누수 차단 및 1행 SHA-256 사이드카 자산명 불일치 폴백 거부를 반영했습니다.
+2. **Notion 세션 정합성·CLI 인용·웹 핸드오버·버전 동기화 (`AccountCredentialPurgeService.cs`, `FreshHandoverService.cs`, `main.cpp`, `MultiEngineDispatcher.cs`, `index.tsx`, `sync-version.js`)**: Notion 세션 탐지·소거 경로(`Local Storage`/`Session Storage`/`Partitions`/`Cookies`/`Network\Cookies`) 일원화, `cmd.exe /s /c` 인용 안정화, 웹 핸드오버 검증 `remainingPrevProfiles` 동적 집계 및 `windows-smoke-test.ps1`/`build.ps1` 폴백 자동 버전 동기화를 완료하고 `/docs/` 전 문서를 `v4.80.17`로 갱신했습니다.
+
+### [2026-12-26] v4.80.16 16차 심층 자아성찰 감사 — 헤드리스 CLI·보조 워커 DispatcherSynchronizationContext 데드락·LiveSafepoint UI 블로킹 교착 해결 및 전체 Service .ConfigureAwait(false) 전수 보강
+1. **헤드리스 CLI & `LiveSafepointService` 데드락 원천 차단 (`App.xaml.cs`, `Services/LiveSafepointService.cs`)**: `OnStartup`의 `--schedule-run`/`--silent`/`--handover-auto`/`--worker-exec` 동기 대기 및 `LiveSafepointService.CreateSnapshot()`의 UI 스레드 대기 지점을 `Task.Run(...)`으로 스레드풀 오프로딩하여 미가동 `DispatcherSynchronizationContext` 캡처로 인한 영구 교착(35초 `WORKER_TIMEOUT` 및 무인 CLI/스냅샷 정지)을 완전히 해결했습니다.
+2. **핵심 백그라운드·워커·인수인계 파이프라인 `.ConfigureAwait(false)` 전수 적용 (`IsolatedWorkerService.cs`, `MultiEngineDispatcher.cs`, `AutoSchedulerService.cs`, `FreshHandoverService.cs`, `LiveSafepointService.cs`)**: 전체 비동기 내부 `await` 지점에 `.ConfigureAwait(false)`를 일괄 적용해 UI·콘솔·워커 어느 진입점에서도 컨텍스트 캡처 데드락이 발생하지 않도록 교정했으며 `/docs/` 전 문서와 버전을 `v4.80.16`으로 일괄 동기화했습니다.
+
+### [2026-12-26] v4.80.15 15차 심층 자아성찰 감사 — 원격 Privacy/ZeroTrace 오실행·계정/브라우저 초기화 거짓 성공·스케줄러 Special 무인실행 차단·트레이 NIN_SELECT 등 6종 수정
+1. **Central Commander 원격 에이전트 정합성 (`RemoteAgentService.cs`)**: `/api/v1/batch/apply-preset`에서 `Privacy`/`ZeroTrace`가 `Safe`로 fallback 되던 결함을 교정하고, `/account-purge`의 대상 0건/전체 실패 및 `/browser-factory-reset`의 잠금 파일 잔존(`lockedRemaining > 0`) 시 거짓 `Success=true` 반환을 차단(`FailureDiagnosis` 기록)했습니다.
+2. **자동 스케줄러 특수 모듈 격리 & 트레이/뷰모델 보강 (`AutoSchedulerService.cs`, `MainWindow.xaml`, `MainViewModel.Diagnostics.cs`, `MainViewModel.cs`, `SystemTrayService.cs`, `index.tsx`)**: 무인 스케줄러의 `all`/`deep` 등 모든 프리셋에서 `TaskCategory.Special`을 제외하고 `privacy`에 `Security` 포함·`zerotrace` 지원·WPF/웹 UI 카운트(`일반 전체 39개` 및 `Update` 필터)를 통일했으며, 트레이 `NIN_SELECT`/`NIN_KEYSELECT`·디스패처 종료 가드와 `CanConfirmStartUpdate`/`IsCurrentReleaseSkipped` 바인딩 알림을 추가한 뒤 `/docs/` 전 문서와 버전을 `v4.80.15`로 동기화했습니다.
+
+### [2026-12-26] v4.80.14 14차 심층 자아성찰 감사 — 자격증명 필터 격리·TLS 수명 동기화·Robocopy 소용량 파싱·커맨더 핸드오버 옵션 전파 등 8종 수정
+1. **네이티브/보안/스캐너 정밀화 (`main.cpp`, `RemoteTlsServer.cs`, `RobocopyScannerService.cs`, `FreshHandoverService.cs`)**: `PurifyWindowsCredentialsByFilter`의 `edge`/`chrome`/`browser` 필터와 `http` 매칭을 격리하고 `FlushIconAndFontCacheNative`에 디렉터리/정션 가드를 추가했습니다. `RemoteTlsServer` `_lifecycleLock` 기반 `CancellationTokenSource` 결정적 해제, `RobocopyScannerService` 바이트 요약 행(`>= 0`) 정밀 파싱, `FreshHandoverService` Windows Temp 정리 시 `ForceDeleteDirectory` 재귀 보호를 반영했습니다.
+2. **원격 옵션 전파·리소스/타이머·웹 동기화 (`RemoteCommanderManager.cs`, `CommanderViewModel.cs`, `GitHubUpdateService.cs`, `MainViewModel.Diagnostics.cs`, `HandoverFleetModal.tsx`, `index.tsx`)**: 플릿 핸드오버 실행 시 `LogoffDisconnectedSessions`/`CreateSystemRestorePoint` 전파 누락을 교정하고, 셀프 업데이터 `Process` `using` 해제, `_remoteActionCloseTimer` 단일 인스턴스 재사용, 웹 플릿 모달 `defaultCustomPresetId` 승계를 반영한 뒤 `/docs/` 전 문서와 버전을 `v4.80.14`로 일괄 동기화했습니다.
+
+### [2026-12-26] v4.80.13 13차 심층 점검 — 트레이 고위험 확인 가드·아이콘 핸들 해제·커맨더 하이퍼링크/단일 노드 동시성·텔레메트리 동기화 4종 수정
+1. **시스템 트레이 안전 가드·핸들 정리 (`SystemTrayService.cs`, `IMainViewModel.cs`)**: 트레이 `선택 항목 즉시 정화`가 `RequestOptimizeWithWarningAsync()`를 거치도록 교정해 고위험/심층 확인 모달 우회를 차단(확인 시 자동 창 복원)하고, `_ownsIconHandle` + `DestroyIcon()` 기반 네이티브 `HICON` 핸들 결정적 해제를 적용했습니다.
+2. **커맨더 링크 가드·단일 노드 동시성 (`CommanderMainWindow.xaml.cs`, `CommanderViewModel.cs`)**: 커맨더 하이퍼링크 `http`/`https` 스킴 검증, `ExecuteSingleNodeAsync()`의 `IsExecutingBatch` `try/catch/finally` 잠금 보호 및 `AppliedRules`/`TotalRules`/`LastSeen`/`TLS` 텔레메트리 동기화를 반영하고 `v4.80.13` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.12 12차 심층 점검 — DPAPI 키 보존·원격 에이전트 리소스/JSON 가드·HTTP 응답 해제·세이프포인트 격리·URI 스킴 검증 6종 수정
+1. **보안 금고·링크 방어 (`ClusterSecurityVault.cs`, `MainWindow.xaml.cs`)**: DPAPI 저장(`SaveClusterKey`) 성공 확인 후에만 레거시 평문 키 파일을 파기하도록 교정하고, 하이퍼링크 실행 전 `http`/`https` 스킴 검증을 추가했습니다.
+2. **원격 리소스·JSON·세이프포인트 격리 (`RemoteAgentService.cs`, `RemoteCommanderManager.cs`, `LiveSafepointService.cs`, `dev-server.js`)**: `StopAgent()`의 `_udpDiscoveryListener`/`_cts` 완전 해제, 페어링/배치 API 잘못된 JSON의 HTTP 400 응답, `HttpResponseMessage` `using` 해제, 손상 세이프포인트 파일별 예외 격리 및 개발 서버 `dotnet` 조회 5초 타임아웃을 반영하고 `v4.80.12` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.11 11차 심층 점검 — 포터블/설치 모드 오판 차단·SeShutdownPrivilege 검증·프로필 로더 격리·CPU 카운터 동기화·업데이트 종료 플러시 5종 수정
+1. **환경 감지·권한 검증 (`AppEnvironment.cs`, `SystemPowerService.cs`)**: `InstallLocation`/서비스 `ImagePath` 디렉터리 일치를 확인해 설치 PC 내 포터블 사본의 `IsInstalled` 오판을 차단하고, `AdjustTokenPrivileges` 후 `GetLastWin32Error() == 0` 검증을 추가했습니다.
+2. **안정성·종료 정리 (`ProfilePresetManager.cs`, `SystemDiagnosticsService.cs`, `GitHubUpdateService.cs`)**: 손상 프로필 JSON의 개별 예외 격리, `PerformanceCounter.NextValue()` 락 직렬화, 셀프 업데이트 강제 종료 전 트레이 정리/로그 플러시 및 로그 오타 교정을 반영한 뒤 `v4.80.11` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.10 10차 심층 점검 — 종료 시 트레이/로그 정리·DragMove 예외 가드·스케줄러 분 단위/빈 커스텀 보호 6종 수정
+1. **종료 정리 및 창 제어 안정화 (`App.xaml.cs`, `MainWindow.xaml.cs`, `CommanderMainWindow.xaml.cs`, `SystemTrayService.cs`, `LoggerService.cs`)**: `DisposeIfCreated()`/`ShutdownIfCreated()` 헬퍼 및 `Interlocked` 단일 종료 가드를 추가해 `OnExit`/`Closed`에서 트레이 잔존과 로그 유실을 방지하고, `CommanderMainWindow` `DragMove()` 예외 가드 및 더블클릭 최대화 토글을 적용했습니다.
+2. **자동 스케줄러 정합성 (`AutoSchedulerService.cs`, `MainViewModel.Diagnostics.cs`)**: `INTERVAL` + `MINUTES` 조합의 분 단위 등록 누락을 교정하고, 빈 `custom` 프로필의 `safe` 오실행 방지 및 0개 선택 저장 차단을 반영한 뒤 `v4.80.10` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.9 9차 심층 점검 — 네이티브 DLL 거짓 성공·세션 오로그오프 차단·비상 폴백 ID·파이프 무한 대기·세이프포인트 원자성 6종 수정
+1. **네이티브 DLL 빌드 검증 (`build_dll.bat`, `build.bat`)**: `cl.exe`/`g++`/`clang++` 직후 `!errorlevel!`을 즉시 캡처하고 종료 코드 `0`과 DLL 존재 여부를 함께 확인해 구버전 DLL 잔류 시 실패를 성공으로 오인하던 결함을 교정했습니다.
+2. **안전성·원자성·폴백 정합성 (`ProcessSafetyHelper.cs`, `NativeEngineService.cs`, `TaskDataSeeder.cs`, `LiveSafepointService.cs`)**: `SafeLogoffDisconnectedSession`의 `expectedUsername` 검증, `RunSilentCli` 종료 후 `WaitForExit(1000)` 제한, 비상 폴백 모듈 ID 통일(`stg-user-temp-data`, `sys-dns-cache-flush`), 세이프포인트 JSON 원자적 저장 및 PowerShell `$desc` 개행 정제를 적용하고 `v4.80.9` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.8 8차 심층 점검 — build.bat CLI 인자 유실/XAML 폴백·build.ps1 ISCC 인용·Zero-Trace 크래시 덤프 누락·플릿 TLS 포트 표시 6종 수정
+1. **빌드·패키징 파이프라인 (`build.bat`, `build.ps1`)**: `:ARG_PARSE_LOOP`의 `shift`로 인한 CLI 프로필 인자 유실(`CLI_PROFILE` 보존 및 `!CLI_PROFILE!` 분기), `node.exe` 미설치 환경 `validate-xaml.ps1` 폴백, `build.ps1` Inno Setup `/DMyAppVersion` 추가 및 전체 경로 인용을 수정했습니다.
+2. **프리셋·원격 모달 정합성 (`ViewModels/MainViewModel.Optimization.cs`, `src/components/PreflightStatusBar.tsx`, `index.tsx`, `src/components/HandoverFleetModal.tsx`)**: Zero-Trace 프로필의 `stg-wer-crash-dumps` 누락을 WPF/웹 3곳에서 동시 교정하고, 플릿 일괄 인수인계 모달의 온라인 배지가 실제 `tlsPort`를 표시하도록 수정했으며 `v4.80.8` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.7 7차 심층 점검 — dev-server 매핑/보안 차단·네이티브 MAC 검증·파이프 드레인·정책 동시성·마크다운 리포트 7종 수정
+1. **웹 개발 서버 및 리포트 정합성 (`dev-server.js`, `ResultsReporterService.cs`, `src/reporterData.ts`)**: `findTaskIdFromCommand()`의 구형 모듈 ID 4건을 실제 매니페스트 ID로 교정하고 정적 차단 목록에 `scripts/`·`build.js`·`validate-xaml.js`를 추가했습니다. WPF/웹 마크다운 표 전 열 이스케이프 및 웹 빈 줄 보존을 반영했습니다.
+2. **네이티브/관리 코드 안정성 및 동시성 (`main.cpp`, `NativeEngineService.cs`, `LoggerService.cs`, `HandoverPolicyService.cs`)**: `ParseMacAddressInternal` 옥텟 범위(`0~255`)·구분자 검증, `RunSilentCli` 비동기 파이프 드레인, C# WOL 폴백 MAC 정규화 통일, 로거 임시 디렉터리 생성 예외 가드, 인수인계 예외/프리셋 읽기-수정-쓰기 `SyncLock` 보호를 적용하고 `v4.80.7` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.6 `cmd.exe` 침묵 스킵·서비스 미재시작 치명 결함 및 외부 프로세스 데드락 10종 수정
+1. **`cmd.exe` 비괄호 `if` 및 매니페스트 수정 (`RemoteAgentService.cs`, `modules.manifest.json`)**: `ProfileSync`의 `reg save` 성공 시 후속 복사/ACL이 통째로 스킵되던 결함, `spc-sync-default-user-profile`의 파싱 시점 `%ERRORLEVEL%`/`%CPERR%` 결함, `CDPSvc`/`wuauserv`/`DoSvc`/`Spooler` 미재시작 결함을 괄호 가드 및 런타임 `&&`/`||` 체이닝으로 교정했습니다.
+2. **외부 프로세스 타임아웃 정리 및 원자적 저장 (`FreshHandoverService.cs`, `MainViewModel.Diagnostics.cs`, `RemoteAgentService.cs`, `SystemPowerService.cs`, `SelfDiagnosticTester.cs`, `GitHubUpdateService.cs`)**: `RunDirectProcessWithOutput` 비동기 드레인, 바로가기 스캐너 15초 타임아웃 레이스, 기본 프로필 복원(`robocopy`/`icacls`)·전원 제어 Tier 3·진단 프로브 타임아웃 종료 및 업데이트 설정 원자적 교체를 적용하고 `v4.80.6` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.5 설치 스크립트·자식 프로세스·보안 금고·리포터 심층 점검 및 결함 10종 수정
+1. **설치 방화벽·외부 프로세스 타임아웃 정리 (`installer.iss`, `AutoSchedulerService.cs`, `ProcessSafetyHelper.cs`, `AccountCredentialPurgeService.cs`, `LiveSafepointService.cs`, `SystemPowerService.cs`)**: `netsh` 방화벽 `program=` 이중 따옴표 오류를 교정했고, `schtasks`/`query`/`logoff`/`cmdkey`/`net use`/`reg`/`shutdown` 호출에 비동기 파이프 드레인, 타임아웃 `Kill()` 및 안전 반환 처리를 적용했습니다.
+2. **CLI 와일드카드·진단·보안 금고·리포터 정합성 (`RobocopyScannerService.cs`, `MultiEngineDispatcher.cs`, `RemoteAuthValidator.cs`, `ClusterSecurityVault.cs`, `src/reporterData.ts`)**: 커스텀 CLI 끝 `\*` 보존, 비숫자 타임스탬프의 `invalid_timestamp` 진단 분리, 보안 금고 파일 원자적 저장 및 `X509Certificate2` 해제, 세이프포인트 파일명 충돌 방지 및 대소문자 무시 `"reg delete"` 매칭, 웹 플릿 리포트 실용량(`reclaimedText`) 파싱을 반영하고 `v4.80.5` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.4 시작/서비스/탐색/스캐너 인프라 심층 점검 및 결함 6종 수정
+1. **헤드리스 예외·Robocopy 데드락·타임아웃 정리 (`App.xaml.cs`, `RobocopyScannerService.cs`, `FirewallService.cs`, `WindowsServiceHost.cs`)**: 비대화형 CLI/서비스/워커 모드에서 `MessageBox.Show` 대기 없이 로그 플러시 후 종료하도록 `IsHeadlessMode()` 가드를 추가했고, `robocopy` stdout/stderr 비동기 드레인 및 타임아웃 초과 시 `robocopy`/`netsh`/`sc` 단건 종료를 적용했습니다.
+2. **인스턴스 감지·UDP 탐색·SCM 동기화 (`SingleInstanceService.cs`, `HybridNodeDiscoveryService.cs`, `WindowsServiceHost.cs`)**: 백그라운드 서비스/워커를 GUI 앱으로 오판하던 `IsAppRunning()` 조건 교정, 취소 가능한 `udp.ReceiveAsync(cts.Token)` 및 대소문자 무시 IP 중복 체크, `UpdateStatus()` 락 및 시작 실패 시 Win32 오류 코드(`1064`) 보고를 반영하고 `v4.80.4` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.3 네이티브 P/Invoke·인수인계·빌드 스크립트 심층 점검 및 결함 5종 수정
+1. **계정 승격·빌드 스크립트 교정 (`FreshHandoverService.cs`, `build.bat`)**: `net localgroup <Administrators> /add` 종료 코드 검증으로 관리자 권한 부여 실패 시 실제 표준 사용자 상태·경고를 정확히 보고하도록 수정했고, `build.bat`의 Clang DLL 빌드 명령에 누락된 `-lcredui -lbcrypt` 링크 플래그를 추가했습니다.
+2. **프로필 파일명 정제 및 원자적 저장 (`ProfilePresetManager.cs`, `HandoverPolicyService.cs`, `RemoteExecutionAuditService.cs`)**: 공백/점(`"."`, `".."`) 전용 프로필명 정제와 함께 프로필·인수인계 제외 규칙/프리셋·원격 실행 감사 로그에 고유 GUID `.tmp` 원자적 교체를 적용하고 `v4.80.3` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.2 전체 모듈 심층 점검 및 결함 6종 수정
+1. **테마·트레이·타이머 안정성 (`App.xaml`, `MainViewModel.cs`, `MainViewModel.Diagnostics.cs`, `MainWindow.xaml.cs`, `SystemTrayService.cs`)**: 누락된 `TextMuted` `DynamicResource` 정의 및 4종 테마(`Dark/Gray/White/Beige`) 색상을 등록해 요약 문구 가독성을 복구했고, `MainWindow.Closed` 시 백그라운드 타이머(`_metricsTimer`, `_remoteActionCloseTimer`) 중지 및 트레이 `lParam.ToInt64()` 안전 마스킹을 적용했습니다.
+2. **TLS 타임아웃 및 원자적 저장 (`RemoteTlsServer.cs`, `ResultsReporterService.cs`, `CustomModuleService.cs`)**: `SslStream` 비동기 핸드셰이크/수신·송신에 연결별 15초 취소 타임아웃을 강제하고 중복·불일치 `Content-Length`를 `400`으로 거부했으며, 리포트 이력·커스텀 모듈 JSON을 고유 GUID 임시 파일 기반 원자적 교체로 보강하고 `v4.80.2` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-26] v4.80.1 Central Commander 기능 점검 및 실환경 버그 10종 수정 (WPF & Web 동기화)
+1. **저장소·동시성·레거시 포트 교정 (`FleetInventoryService.cs`, `CommanderViewModel.cs`)**: 로컬 호스트(`127.0.0.1`) 재시작 중복 방지, `RefreshAllTelemetryAsync()` `Interlocked` 재진입 가드, `SaveNodes()` GUID 고유 `.tmp` 교체, 레거시 기본 포트(`9190`/`9191`) → `9874` 통일, CSV 단일 포트 컬럼 정렬, `DiscoverNodesAsync()` `IP:TlsPort` 대소문자 무시 중복 판정을 적용했습니다.
+2. **IPv6/포트/MAC 검증 · 인증서 캐시 · WOL 폴링 · UI 정합성 (`RemoteCommanderManager.cs`, `CommanderMainWindow.xaml`, `src/fleetInventory.ts`, `index.tsx`)**: HTTPS URL IPv6 브래킷 처리, `TryParseHostPort`/`parseHostPort` 엄격 검증, 엔드포인트 변경 시 이전 인증서 핀/캐시 초기화, WOL 폴링 중 삭제·온라인 노드 제외 및 웹 타이머 churn 제거, Aero2 `ToggleButton` 명시적 `ControlTemplate`, 웹 빈 목록 복원 방지 및 JSON `null` 방어를 반영하고 `v4.80.1` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-25] v4.80.0 Central Commander 노드 정보 인라인 편집 모달 · 텔레메트리 자동 갱신 · WOL 온라인 복귀 감시 (WPF & Web 동기화)
+1. **인라인 노드 편집 모달 (`CommanderViewModel.cs`, `CommanderMainWindow.xaml`, `index.tsx`)**: 노드별 `✏️` 버튼 및 컨텍스트 메뉴를 통해 이름·IP/호스트·TLS 포트·그룹·MAC 주소를 편집하고, 중복 `IP:Port`·MAC 정규화·엔드포인트 변경 시 인증서 지문 초기화를 적용했습니다.
+2. **자동 갱신 & WOL 부팅 대기 감시 (`CommanderViewModel.cs`, `CommanderMainWindow.xaml.cs`, `index.tsx`)**: `15/30/60/120초` 주기 Opt-In 텔레메트리 자동 갱신(중복 스캔 스킵 + 창 종료 시 타이머 해제)과 WOL 후 3초 간격·최대 60초 온라인 복귀 폴링 배너/취소 컨트롤을 WPF와 웹 프리뷰에 동시 반영했습니다.
+
+### [2026-12-25] v4.79.0 Central Commander 플릿 인벤토리 영속 저장 · 다중 필터링 · CSV/JSON 입출력 · 일괄 WOL/그룹 지정 (WPF & Web 동기화)
+1. **영속 인벤토리 & 안전한 CSV/JSON 가져오기·내보내기 (`Services/FleetInventoryService.cs`, `src/fleetInventory.ts`)**: `%LocalAppData%\WinPurifyPro\commander_nodes.json` 원자적 저장 및 웹 `localStorage` 영속화, 비민감 메타데이터 전용 스키마, UTF-8 BOM + 수식 인젝션 방어 CSV, 5MB 제한·IP/포트/MAC 검증·`IP:TlsPort` 중복 병합 가져오기를 구현했습니다.
+2. **필터링 · 일괄 WOL · 일괄 그룹 지정 (`CommanderViewModel.cs`, `CommanderMainWindow.xaml`, `HandoverFleetModal.tsx`, `index.tsx`)**: 검색/그룹/상태 다중 필터(`FilteredRemoteNodes`), 동적 `ONLINE`/`OFFLINE` 및 `MAC` 배지, 오프라인 포함 일괄 Wake-on-LAN 및 재시도 허용, 일괄 그룹 지정, 선택적 그룹/MAC 수동 등록을 WPF와 웹 프리뷰에 동시 동기화했습니다.
+
+### [2026-12-24] v4.78.1 자아성찰 및 심층 감사 — 원격 챌린지·CMD 확장·자격증명·격리·스케줄러 실환경 결함 9종 수정
+1. **원격 챌린지·TLS·CMD 지연 확장 수정 (`RemoteCommanderManager.cs`, `RemoteTlsServer.cs`, `RemoteAgentService.cs`)**: `SendSignedCommandAsync` 비-401 응답 시 비챌린지 중복 재전송 차단, `ResetNodeTrustCommand` 시 인메모리 `_expectedThumbprints` 캐시 동기 초기화, `RemoteTlsServer` 불완전 본문 `400` 거부, `ProfileSync`/`ProfileRestore`의 `cmd /v:on` `!ERRORLEVEL!` 런타임 평가 교정 및 `QuickMaintenance`/`FlushDns`/`ZeroTraceReset` 반환 코드 검증을 반영했습니다.
+2. **격리 보호·자격증명 스캔·스케줄러·커맨더 UX 교정 (`ProcessSafetyHelper.cs`, `IsolatedWorkerService.cs`, `AccountCredentialPurgeService.cs`, `AutoSchedulerService.cs`, `MainViewModel.Diagnostics.cs`, `CommanderViewModel.cs`)**: 다단계 재귀 조상 PID 보호, 워커 취소 시 프로세스 종료 대기(`WaitForSingleObject`), `cmdkey /list` 전체 타깃 파싱 및 타깃별 스캔 예외 가드, 스케줄러 0~15분 부팅 지연 및 `RunScheduleNowAsync` 실패 알림 정확화, 커맨더 텔레메트리 병렬 프로브·오프라인 상태 반영·로그 폴백 경로 통일을 완료하고 `v4.78.1` 문서·버전을 전수 동기화했습니다.
+
+### [2026-12-19] v4.78.0 Central Commander 실패 노드 전용 재시도 · 진단 CSV/JSON 내보내기 · 노드 준비 배지 · 읽기 전용 Windows 스모크 테스트
+1. **실패 노드 전용 재시도 (`CommanderViewModel.cs`, `CommanderMainWindow.xaml`)**: 전 배치 명령이 실패 노드 추적(`RecordBatchOutcome`) 및 `overrideTargets` 재실행을 지원하며, **`🔁 실패 재시도 (N대)`** 버튼이 직전 명령·파라미터로 온라인 실패 노드만 안전하게 재시도합니다.
+2. **노드별 사전 안전·격리 준비 배지 (`RemoteCommanderModels.cs`, `CommanderMainWindow.xaml`)**: TLS 고정/TOFU, 인증 점검, 격리 모드, 안전 차단 건수, 최근 실패 진단을 종합한 `PreflightReadinessBadge`와 멀티라인 툴팁을 노드 카드에 추가했습니다.
+3. **진단 CSV/JSON 내보내기 & 읽기 전용 스모크 테스트 (`CommanderViewModel.cs`, `scripts/windows-smoke-test.ps1`)**: 수식 인젝션 방어 UTF-8 BOM CSV 및 JSON 내보내기 버튼과 무변경 Windows 실환경 검증 PowerShell 스크립트를 추가하고 전 문서를 `v4.78.0`으로 동기화했습니다.
+
+### [2026-12-19] v4.77.7 자동 안전성/CI 검증 파이프라인 · 사전 안전 점검 & 롤백 가시화 · Dry-Run Diff 및 웹-WPF 패리티
+1. **CI 자동 안전성 검증 (`scripts/safety-audit.js`, `package.json`, `.github/workflows/*.yml`)**: 51개 모듈 매니페스트, 안전 필터(0 blocked + 음성 셀프 테스트 5/5), C#/C++ 43개 파일 정적 보안 감사·중괄호 검증·버전 일관성 검사를 자동화하고, 적발된 `GitHubUpdateService.cs` Session 0 `runas` 누락을 즉시 수정했습니다.
+2. **사전 안전 점검 & 1-Click 롤백 상태 가시화 (`MainViewModel.cs`, `MainViewModel.Optimization.cs`, `MainWindow.xaml`, `PreflightStatusBar.tsx`)**: 실행 전 등급/관리자 권한 요약과 Safepoint ID·시각·`.reg` 건수 및 복구 제외 안내를 WPF와 웹 프리뷰에 동시 반영했습니다.
+3. **Dry-Run Diff 비교 & 웹-WPF 패리티 (`PreflightStatusBar.tsx`, `HandoverWorkspace.tsx`, `index.tsx`)**: 최적화 프리셋 변경 전후(추가/해제/유지/용량) 비교 모달, Fresh Handover `변경 전후(Diff)` 탭, 웹 `Deep` 프리셋의 `Risky` 제외 패리티 수정을 완료했습니다.
 
 ### [2026-12-18] v4.77.6 실환경 Windows 오동작·허위 성공·호환성 결함 10종 일괄 수정
 1. **원격 명령 허위 성공 제거 (`RemoteAgentService.cs`)**: `ApplyPreset`을 실제 모듈(`TaskDataSeeder` + `MultiEngineDispatcher`) 실행으로 교체하고, 미지원 명령에 `Success = false` (`UNSUPPORTED_COMMAND`)를 반환하도록 수정했습니다.

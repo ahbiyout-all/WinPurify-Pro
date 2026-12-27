@@ -135,14 +135,14 @@ namespace WinPurifyPro.Models
         public bool TlsEnabled
         {
             get => _tlsEnabled;
-            set { _tlsEnabled = value; OnPropertyChanged(); OnPropertyChanged(nameof(SecurityBadge)); }
+            set { _tlsEnabled = value; OnPropertyChanged(); OnPropertyChanged(nameof(SecurityBadge)); NotifyPreflightReadiness(); }
         }
 
         private string _tlsThumbprint = string.Empty;
         public string TlsThumbprint
         {
             get => _tlsThumbprint;
-            set { _tlsThumbprint = value; OnPropertyChanged(); OnPropertyChanged(nameof(SecurityBadge)); }
+            set { _tlsThumbprint = value; OnPropertyChanged(); OnPropertyChanged(nameof(SecurityBadge)); NotifyPreflightReadiness(); }
         }
 
         public string SecurityBadge => TlsEnabled
@@ -153,7 +153,7 @@ namespace WinPurifyPro.Models
         public string GroupName { get => _groupName; set { _groupName = value; OnPropertyChanged(); } }
 
         private bool _isOnline;
-        public bool IsOnline { get => _isOnline; set { _isOnline = value; OnPropertyChanged(); } }
+        public bool IsOnline { get => _isOnline; set { _isOnline = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
 
         private double _cpuUsage;
         public double CpuUsage { get => _cpuUsage; set { _cpuUsage = value; OnPropertyChanged(); } }
@@ -180,7 +180,12 @@ namespace WinPurifyPro.Models
         public string LastSeen { get => _lastSeen; set { _lastSeen = value; OnPropertyChanged(); } }
 
         private string _macAddress = string.Empty;
-        public string MacAddress { get => _macAddress; set { _macAddress = value; OnPropertyChanged(); } }
+        public string MacAddress
+        {
+            get => _macAddress;
+            set { _macAddress = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasMacAddress)); }
+        }
+        public bool HasMacAddress => !string.IsNullOrWhiteSpace(MacAddress);
 
         private uint _pingMs;
         public uint PingMs { get => _pingMs; set { _pingMs = value; OnPropertyChanged(); } }
@@ -192,18 +197,116 @@ namespace WinPurifyPro.Models
         public long HandshakeLatencyMs { get => _handshakeLatencyMs; set { _handshakeLatencyMs = value; OnPropertyChanged(); } }
 
         private string _lastAuthErrorPoint = "None";
-        public string LastAuthErrorPoint { get => _lastAuthErrorPoint; set { _lastAuthErrorPoint = value; OnPropertyChanged(); } }
+        public string LastAuthErrorPoint { get => _lastAuthErrorPoint; set { _lastAuthErrorPoint = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
 
         private string _lastAuthCategory = "None";
-        public string LastAuthCategory { get => _lastAuthCategory; set { _lastAuthCategory = value; OnPropertyChanged(); } }
+        public string LastAuthCategory { get => _lastAuthCategory; set { _lastAuthCategory = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
 
         private string _lastIsolationMode = string.Empty;
-        public string LastIsolationMode { get => _lastIsolationMode; set { _lastIsolationMode = value; OnPropertyChanged(); } }
+        public string LastIsolationMode { get => _lastIsolationMode; set { _lastIsolationMode = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
 
         private string _lastStepLogSummary = string.Empty;
-        public string LastStepLogSummary { get => _lastStepLogSummary; set { _lastStepLogSummary = value; OnPropertyChanged(); } }
+        public string LastStepLogSummary { get => _lastStepLogSummary; set { _lastStepLogSummary = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
 
         private int _lastSafetyBlockCount;
-        public int LastSafetyBlockCount { get => _lastSafetyBlockCount; set { _lastSafetyBlockCount = value; OnPropertyChanged(); } }
+        public int LastSafetyBlockCount { get => _lastSafetyBlockCount; set { _lastSafetyBlockCount = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
+
+        private string _lastFailureDiagnosis = string.Empty;
+        public string LastFailureDiagnosis { get => _lastFailureDiagnosis; set { _lastFailureDiagnosis = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
+
+        private string _lastBatchCommandType = string.Empty;
+        public string LastBatchCommandType { get => _lastBatchCommandType; set { _lastBatchCommandType = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
+
+        private bool? _lastBatchSucceeded;
+        public bool? LastBatchSucceeded { get => _lastBatchSucceeded; set { _lastBatchSucceeded = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
+
+        private string _lastSafetyBlocksSummary = string.Empty;
+        public string LastSafetyBlocksSummary { get => _lastSafetyBlocksSummary; set { _lastSafetyBlocksSummary = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
+
+        private string _lastRunTimestamp = string.Empty;
+        public string LastRunTimestamp { get => _lastRunTimestamp; set { _lastRunTimestamp = value; OnPropertyChanged(); NotifyPreflightReadiness(); } }
+
+        public string PreflightReadinessBadge
+        {
+            get
+            {
+                if (!IsOnline) return "⚪ 오프라인";
+                if (!string.IsNullOrWhiteSpace(LastAuthErrorPoint) && !LastAuthErrorPoint.Equals("None", StringComparison.OrdinalIgnoreCase))
+                    return "🔴 인증 점검";
+                if (LastBatchSucceeded == false) return "🔴 재시도 필요";
+                if (LastSafetyBlockCount > 0) return $"🟠 차단 {LastSafetyBlockCount}건";
+                if (!TlsEnabled) return "🟡 TLS 미고정";
+                if (!string.IsNullOrWhiteSpace(LastIsolationMode)) return $"🟢 준비 ({LastIsolationMode})";
+                if (string.IsNullOrWhiteSpace(TlsThumbprint)) return "🟡 TOFU 대기";
+                return "🟢 준비 (TLS)";
+            }
+        }
+
+        public string PreflightReadinessColor
+        {
+            get
+            {
+                if (!IsOnline) return "#94A3B8";
+                if (!string.IsNullOrWhiteSpace(LastAuthErrorPoint) && !LastAuthErrorPoint.Equals("None", StringComparison.OrdinalIgnoreCase))
+                    return "#FB7185";
+                if (LastBatchSucceeded == false) return "#FB7185";
+                if (LastSafetyBlockCount > 0) return "#FBBF24";
+                if (!TlsEnabled || string.IsNullOrWhiteSpace(TlsThumbprint)) return "#FACC15";
+                return "#34D399";
+            }
+        }
+
+        public string PreflightReadinessBg
+        {
+            get
+            {
+                if (!IsOnline) return "#1E293B";
+                if (!string.IsNullOrWhiteSpace(LastAuthErrorPoint) && !LastAuthErrorPoint.Equals("None", StringComparison.OrdinalIgnoreCase))
+                    return "#4C0519";
+                if (LastBatchSucceeded == false) return "#4C0519";
+                if (LastSafetyBlockCount > 0) return "#451A03";
+                if (!TlsEnabled || string.IsNullOrWhiteSpace(TlsThumbprint)) return "#422006";
+                return "#064E3B";
+            }
+        }
+
+        public string PreflightReadinessTooltip
+        {
+            get
+            {
+                var lines = new List<string>
+                {
+                    $"[{Name}] 사전 안전·격리 준비 상태: {PreflightReadinessBadge}",
+                    $"• 연결 상태: {(IsOnline ? "ONLINE" : "OFFLINE")} · 보안: {SecurityBadge}"
+                };
+
+                if (!string.IsNullOrWhiteSpace(LastAuthErrorPoint) && !LastAuthErrorPoint.Equals("None", StringComparison.OrdinalIgnoreCase))
+                {
+                    lines.Add($"• 인증 점검: {LastAuthErrorPoint} ({LastAuthCategory})");
+                }
+                lines.Add($"• 격리 모드: {(string.IsNullOrWhiteSpace(LastIsolationMode) ? "미확인 (실행 후 보고됨)" : LastIsolationMode)}");
+                lines.Add($"• 안전 차단: {LastSafetyBlockCount}건{(string.IsNullOrWhiteSpace(LastSafetyBlocksSummary) ? string.Empty : $" ({LastSafetyBlocksSummary})")}");
+
+                if (!string.IsNullOrWhiteSpace(LastBatchCommandType))
+                {
+                    string outcome = LastBatchSucceeded.HasValue ? (LastBatchSucceeded.Value ? "성공" : "실패") : "미실행";
+                    string ts = string.IsNullOrWhiteSpace(LastRunTimestamp) ? string.Empty : $" · {LastRunTimestamp}";
+                    lines.Add($"• 최근 명령: {LastBatchCommandType} [{outcome}]{ts}");
+                }
+                if (!string.IsNullOrWhiteSpace(LastFailureDiagnosis))
+                {
+                    lines.Add($"• 오류 진단: {LastFailureDiagnosis}");
+                }
+                return string.Join(Environment.NewLine, lines);
+            }
+        }
+
+        private void NotifyPreflightReadiness()
+        {
+            OnPropertyChanged(nameof(PreflightReadinessBadge));
+            OnPropertyChanged(nameof(PreflightReadinessColor));
+            OnPropertyChanged(nameof(PreflightReadinessBg));
+            OnPropertyChanged(nameof(PreflightReadinessTooltip));
+        }
     }
 }

@@ -66,7 +66,17 @@ namespace WinPurifyPro.Services
                         .Take(MaxStoredReports)
                         .ToList();
                     string json = JsonSerializer.Serialize(trimmed, new JsonSerializerOptions { WriteIndented = true });
-                    File.WriteAllText(file, json, Encoding.UTF8);
+                    string tempPath = $"{file}.{Guid.NewGuid():N}.tmp";
+                    try
+                    {
+                        File.WriteAllText(tempPath, json, Encoding.UTF8);
+                        File.Move(tempPath, file, overwrite: true);
+                    }
+                    catch
+                    {
+                        try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                        throw;
+                    }
                 }
                 catch { }
             }
@@ -629,11 +639,12 @@ namespace WinPurifyPro.Services
             }
             else
             {
+                static string SafeMdCell(string? raw) =>
+                    (raw ?? "-").Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ");
+
                 foreach (var item in report.Items)
                 {
-                    string safeTitle = (item.Title ?? "-").Replace("|", "\\|");
-                    string safeNote = (item.DetailNote ?? "-").Replace("|", "\\|").Replace("\r", " ").Replace("\n", " ");
-                    sb.AppendLine($"| {safeTitle} | {item.Category} | {item.Status} | {item.EngineOrScope} | {item.FormattedSize} | {safeNote} |");
+                    sb.AppendLine($"| {SafeMdCell(item.Title)} | {SafeMdCell(item.Category)} | {SafeMdCell(item.Status)} | {SafeMdCell(item.EngineOrScope)} | {SafeMdCell(item.FormattedSize)} | {SafeMdCell(item.DetailNote)} |");
                 }
             }
 

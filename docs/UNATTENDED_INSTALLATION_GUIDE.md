@@ -1,4 +1,4 @@
-# WinPurify Pro Enterprise Unattended Installation Guide (`v4.77.6`)
+# WinPurify Pro Enterprise Unattended Installation Guide (`v4.80.17`)
 
 This guide covers silent, non-interactive (unattended) deployment strategies for **WinPurify Pro** across small workshops and corporate fleet environments via IT automation tools such as Microsoft Intune, SCCM (MECM), Group Policy (GPO), PDQ Deploy, and Ansible.
 
@@ -16,7 +16,7 @@ This guide covers silent, non-interactive (unattended) deployment strategies for
 | **Clean Reinstall (Auto-Uninstall Previous)** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLEAN=1` | Silently removes any existing legacy version prior to installing the current version. |
 | **Portable / No-Service Install** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOSERVICE=1` | Bypasses background Windows Service registration even if firewall tasks are requested. |
 | **Auto-Launch Post-Install** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /AUTORUN=1` | Automatically launches `WinPurifyPro.exe` via elevated shell execution (`shellexec`) immediately after installation. |
-| **In-Place Self-Update Handoff** | `WinPurifyPro-Setup.exe /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SELFUPDATE=1 /AUTORUN=1` | Waits `1500ms` for the exiting client process to unlock handles, overwrites files in place, and relaunches `WinPurifyPro.exe --post-update`. |
+| **In-Place Self-Update Handoff** | `WinPurifyPro-Setup.exe /SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SELFUPDATE=1 /AUTORUN=1` | Waits `2200ms` for the exiting client process to unlock handles, overwrites files in place, and relaunches `WinPurifyPro.exe --post-update`. |
 | **No Desktop Icon** | `WinPurifyPro-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS="!desktopicon"` | Suppresses creation of the desktop shortcut icon. |
 | **Silent Uninstallation** | `"C:\Program Files\WinPurify Pro\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` | Removes the software and unregisters all services and firewall rules silently. |
 

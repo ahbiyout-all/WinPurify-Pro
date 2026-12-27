@@ -44,7 +44,7 @@ namespace WinPurifyPro
             {
                 new OptimizationTask
                 {
-                    Id = "sys-temp-cleanup",
+                    Id = "stg-user-temp-data",
                     Name = "시스템 임시 파일(Temp) 정화",
                     Description = "Windows 및 사용자 Temp 폴더 잔여 캐시 소거",
                     Category = TaskCategory.Storage,
@@ -58,7 +58,7 @@ namespace WinPurifyPro
                 },
                 new OptimizationTask
                 {
-                    Id = "sys-dns-flush",
+                    Id = "sys-dns-cache-flush",
                     Name = "DNS 캐시 플러시 및 소켓 갱신",
                     Description = "로컬 DNS 리졸버 캐시를 초기화하여 네트워크 응답성 복원",
                     Category = TaskCategory.System,

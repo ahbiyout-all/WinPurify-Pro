@@ -1,8 +1,8 @@
 # 🧠 WinPurify Pro - 순수 창작 Native DLL 코어 동작 원리 및 정밀 명세서
 # (Pure Original Native C++ Core Engine: Architecture, Mechanics & Diagnostics)
 
-> **문서 버전**: v4.77.6  
-> **갱신 일자**: 2026-12-12  
+> **문서 버전**: v4.80.17  
+> **갱신 일자**: 2026-12-26  
 > **대상 모듈**: `PurifyEngineCore.dll` (Pure Native C++ x64 Dynamic Link Library)  
 > **소스 파일**: `/main.cpp`, `/version.rc`, `/build_dll.bat`, `Services/NativeEngineService.cs`  
 > **개발 및 아키텍트**: WinPurify Pro (개발 총괄: AhBiYout)  
@@ -22,7 +22,7 @@ WinPurify Pro는 소규모 작업실·수리점의 단일 PC Clean Handover 및 
 1. **커널 백업 권한(`SeBackupPrivilege`/`SeRestorePrivilege`) 자동 활성화 & 복원 지점 커밋 (`v4.75.1`)**: `BackupRegistryHiveNative` 진입점에서 `RegSaveKeyExW` 원자적 하이브 백업이 권한 오류 없이 동작하도록 토큰 특권을 활성화하며, `CreateNativeRestorePoint`는 `BEGIN_SYSTEM_CHANGE (100)` 직후 동일 `llSequenceNumber`로 `END_SYSTEM_CHANGE (101)` 커밋을 완결합니다.
 2. **비재귀(Iterative) & ReparsePoint 안전 디렉터리 탐색**: `FastScanDirectoryNative` 및 `PurgeChromiumProfilesNative`는 힙 기반 벡터 스택(`std::vector<std::wstring>`)과 `FILE_ATTRIBUTE_REPARSE_POINT` 가드를 적용해 스택 오버플로와 NTFS 정션/심볼릭 링크 우회 삭제를 원천 차단합니다.
 3. **고아 프로세스 회수 & 스레드 안전 CPU 계측 (`v4.75.1`)**: `ExecuteProcessSilent`는 `WAIT_TIMEOUT` 발생 시 `TerminateProcess`로 하위 프로세스를 즉시 회수하며, `PurifyApplicationSessionTokens`는 미존재 경로 정리 시 `& exit /b 0`으로 정상 종료를 보장하고, `CalculateCpuLoadNative`는 `std::mutex` 잠금으로 다중 스레드 경합을 차단합니다.
-4. **동적 시스템 드라이브 해석 (`GetDynamicSystemDriveW`)**: `C:\` 하드코딩을 제거해 비표준 드라이브 문자가 부여된 Windows 설치 환경에서도 정확히 동작합니다.
+4. **동적 시스템 드라이브 해석 (`GetDynamicSystemDriveW`) & 자격증명/아이콘 캐시 안전 가드 (`v4.80.15`)**: `C:\` 하드코딩을 제거해 비표준 드라이브 문자가 부여된 Windows 설치 환경에서도 정확히 동작하며, `PurifyWindowsCredentialsByFilter`에서 `edge`/`chrome` 단독 필터와 `browser`(`http*`) 매칭을 분리해 타 브라우저/HTTP 자격증명 오삭제를 방지하고 `FlushIconAndFontCacheNative`에 `FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT` 가드를 적용했습니다.
 
 ---
 

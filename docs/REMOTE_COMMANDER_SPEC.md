@@ -1,6 +1,6 @@
-# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.77.6`)
+# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.80.17`)
 
-**Version**: `v4.77.6`  
+**Version**: `v4.80.17`  
 **Target Platform**: Windows 10 / 11 (x64) — Unified Desktop Controller (`WinPurifyPro.exe --commander`)  
 **Classification**: Small Workshop & Multi-PC LAN Handover Architecture (Opt-In Zero-Trust TLS 1.3)
 
@@ -64,13 +64,36 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 소규모 �
 ### 4.2 일괄 제어 명령 (`POST /api/v1/batch/*`)
 - **`/api/v1/batch/fresh-handover`** (`FreshHandover`, Challenge 필수):
   - **8종 상황별 기본 프리셋**: `PreviousUsersAndSessions`, `SessionsOnly`, `FullMachineReset`, `CorporateTransfer`, `SharedClassroomReset`, `RepairShopOutbound`, `DevCredentialFocus`, `ResaleFactoryClean` 전체(원격접속 도구·AI/CLI 토큰·점프리스트 분리 타기팅 포함)를 `presetName`/`preset`로 지원하며, 사용자 정의 프리셋 배포 시 `customPresetName`, `customTargetDomains`, `customTargetArtifactIds`(지정 시 해당 ID만 정밀 선택), `removePreviousProfiles`를 함께 전달할 수 있습니다. (단일 노드/일괄 배포 모두 `ExecuteFreshHandoverForNodesAsync` 공용 경로 사용)
-  - **안전·후처리 실행 옵션 오버라이드**: `terminateProcessesBeforePurge`, `createSafepoint`, `schedulePendingReboot`, `includeWlanReset`(미지정 시 프리셋 기본값 승계), `restartExplorerAfterReset`, `runQuickMaintenance`, `skipAutostartWipe`, `logoffDisconnectedSessions`, `createSystemRestorePoint`, `dryRunOnly`를 통해 원격 드라이런 점검 또는 실소거를 제어하고 `CleanlinessScore`/`PendingReboot`/`RemainingProfiles`/`RemainingSessions`/`DryRunPlanned`/`Digest`/`Verified` 상세를 반환합니다. 완료된 일괄 실행 내역은 `ResultsReporter`(`FleetHandover` 유형) 이력에 자동 기록되어 HTML/CSV/JSON/Markdown 다중 감사 리포트로 통합 내보내기할 수 있습니다 (`CommanderMainWindow.xaml` 정책 선택 드롭다운 및 `HandoverFleetModal.tsx` 프리셋 연동 + CSV/HTML 일괄 감사 리포트 지원).
+  - **안전·후처리 실행 옵션 오버라이드**: `terminateProcessesBeforePurge`, `createSafepoint`, `schedulePendingReboot`, `includeWlanReset`(미지정 시 프리셋 기본값 승계), `restartExplorerAfterReset`, `runQuickMaintenance`, `skipAutostartWipe`, `logoffDisconnectedSessions`, `createSystemRestorePoint`, `dryRunOnly`를 통해 원격 드라이런 점검 또는 실소거를 제어(`RemoteCommanderManager.BatchFreshHandoverAsync` 및 `CommanderViewModel.ExecuteFreshHandoverForNodesAsync` 전 항목 전파)하고 `CleanlinessScore`/`PendingReboot`/`RemainingProfiles`/`RemainingSessions`/`DryRunPlanned`/`Digest`/`Verified` 상세를 반환합니다. 완료된 일괄 실행 내역은 `ResultsReporter`(`FleetHandover` 유형) 이력에 자동 기록되어 HTML/CSV/JSON/Markdown 다중 감사 리포트로 통합 내보내기할 수 있습니다 (`CommanderMainWindow.xaml` 정책 선택 드롭다운 및 `HandoverFleetModal.tsx` `defaultCustomPresetId`/프리셋 연동 + CSV/HTML 일괄 감사 리포트 지원).
 - **`/api/v1/batch/account-purge`** (`AccountPurge`, Challenge 필수): 15종 계정 및 세션 타깃 정화
 - **`/api/v1/batch/zero-trace-reset`** (`ZeroTraceReset`, Challenge 필수): `ArgumentList` 기반 직접 실행으로 휴지통/DNS/Temp/고속 유지보수 및 클립보드·히스토리 초기화
 - **`/api/v1/batch/quick-maintenance`** (`QuickMaintenance`): C++ Native / Win32 엔진 기반 고속 유지보수(휴지통 비우기·DNS 캐시 플러시·임시 파일 정리)
 - **`/api/v1/batch/apply-preset`** (`ApplyPreset`): `Safe`, `Deep`, `Performance` (작업실·성능) 프리셋 배포
 - **`/api/v1/batch/schedule`** / **`/unschedule`**: 자동 유지보수 작업 스케줄러 등록/해제
 - **`/api/v1/batch/restore-point`** / **`/rollback`**: Live Safepoint 생성 및 롤백
-- **`/api/v1/batch/browser-factory-reset`** / **`/forensics-wipe`** / **`/profile-sync`** / **`/profile-restore`** (Challenge 필수): 셸 호출 없는 직접 프로세스 트리 종료(`Kill(true)` + `taskkill /F /T`) 및 정션 안전 삭제(`ForceDeleteDirectory`)로 Chromium `User Data`/`Local State`(Chrome·Edge·Whale·Brave)/Firefox `profiles.ini`/PWA 앱 폴더까지 완전 초기화하고, `Default` 프로필 동기화는 `LocalSystem` 차단 + 최소 권한 SID ACL(`*S-1-5-18`, `*S-1-5-32-544`, `*S-1-5-32-545`) 적용 및 `/profile-restore` 원본 롤백과 `ResultsReporterService` 자동 기록을 지원합니다. (`CommanderMainWindow.xaml` 및 `HandoverFleetModal.tsx`는 조건부 상세 툴팁과 모달 스냅샷 복원/기본값 복원 및 위험 확인 게이트를 지원)
+- **`/api/v1/batch/browser-factory-reset`** / **`/forensics-wipe`** / **`/profile-sync`** / **`/profile-restore`** (Challenge 필수): 셸 호출 없는 안전한 단일 프로세스 종료(`ProcessSafetyHelper.SafeTerminateProcessesByNames` — 자체/조상 프로세스 및 트리 연쇄 종료 차단) 및 정션 안전 삭제(`ForceDeleteDirectory`)로 Chromium `User Data`/`Local State`(Chrome·Edge·Whale·Brave)/Firefox `profiles.ini`/PWA 앱 폴더까지 완전 초기화하고, `Default` 프로필 동기화는 `LocalSystem` 차단 + 최소 권한 SID ACL(`*S-1-5-18`, `*S-1-5-32-544`, `*S-1-5-32-545`) 적용 및 `/profile-restore` 원본 롤백과 `ResultsReporterService` 자동 기록을 지원합니다. (`CommanderMainWindow.xaml` 및 `HandoverFleetModal.tsx`는 조건부 상세 툴팁과 모달 스냅샷 복원/기본값 복원 및 위험 확인 게이트를 지원)
 - **`/api/v1/batch/reboot`** / **`/shutdown`** (Challenge 필수): 4-Tier 강제 재부팅/종료
 - **플릿 위험 작업 확인 게이트 (`v4.76.7` ~ `v4.76.8`)**: `CommanderMainWindow.xaml`의 `IsFleetRiskConfirmOpen` 모달(`IsFleetRiskAcknowledged` 변경 시 `CommandManager.InvalidateRequerySuggested()` 즉시 재평가) 및 `HandoverFleetModal.tsx`의 `fleetRiskAck` 체크박스를 통해 일괄/단일 고위험 명령(`FreshHandover` 실소거, `ZeroTrace`/`Deep` 프리셋, `Reboot`, `Shutdown`, `ZeroTraceReset`, `AccountPurge`, `ProfileSync`, `ProfileRestore`, `BrowserFactoryReset`) 실행 전 대상 PC·영향 내역·세이프포인트 안내 및 명시적 확인을 강제하며, 모든 `SingleNode*` 명령에도 `!IsExecutingBatch && param is RemoteNodeItem` 가드를 적용했습니다. (`DryRunOnly` 사전 점검은 경고 없이 즉시 실행)
+
+---
+
+## 5. 🧭 플릿 인벤토리 영속 저장 · 필터링 · 일괄 WOL/그룹 지정 (`v4.80.17`)
+
+- **영속 저장소 (비민감 메타데이터 전용)**:
+  - WPF: `%LocalAppData%\WinPurifyPro\commander_nodes.json` (임시 파일 원자적 교체 저장, `Services/FleetInventoryService.cs`)
+  - 웹 프리뷰: `localStorage` 키 `winpurify_commander_nodes_v1` (`src/fleetInventory.ts`)
+  - 저장 필드: `Name`, `IpAddress`, `Port`/`TlsPort`(기본 `9874`), `GroupName`, `MacAddress`(정규화 `AA:BB:CC:DD:EE:FF`), `TlsEnabled`, `TlsThumbprint`, `LastSeen` (클러스터 키·PIN·토큰 절대 미저장)
+- **CSV / JSON 가져오기·내보내기**:
+  - CSV 내보내기: UTF-8 BOM 및 스프레드시트 수식 인젝션(`=`, `+`, `-`, `@`, `\t`, `\r`) 중화
+  - 가져오기: 5 MB 크기 제한, IP/호스트·포트(`1~65535`) 검증, MAC 정규화, `IP:TlsPort` 중복 병합 및 건너뜀 집계
+- **실시간 필터링 & 동적 상태 표시**:
+  - 검색어(노드명·IP·그룹·MAC·준비 상태), 그룹 필터, 상태 필터(`전체` / `온라인` / `오프라인` / `실패/점검` / `차단 있음`) 지원 (`CommanderMainWindow.xaml`, `index.tsx`, `HandoverFleetModal.tsx`)
+  - 노드 카드 상태 배지를 `ONLINE`/`OFFLINE` 동적 전환으로 교정하고 MAC 배지 표시
+- **일괄 Wake-on-LAN & 그룹 지정**:
+  - `BatchWakeOnLanCommand`: 오프라인 선택 노드를 포함해 네이티브 매직 패킷(`RemoteCommanderManager.BatchWakeOnLanAsync`) 일괄 송신 및 오프라인 허용 실패 재시도
+  - `BatchAssignGroupCommand`: 선택 노드의 그룹명을 일괄 변경 후 필터 옵션 및 영속 저장소에 즉시 반영
+- **노드 편집 · 자동 갱신 · WOL 온라인 복귀 감시 (`v4.80.17`)**:
+  - **인라인 노드 편집 모달**: 노드 카드 `✏️` 버튼/컨텍스트 메뉴로 이름·IP/호스트·TLS 포트(`1~65535`)·그룹·MAC 수정, 중복 `IP:Port` 차단, 엔드포인트 변경 시 고정 인증서 지문 및 온라인 상태 안전 초기화
+  - **텔레메트리 자동 갱신**: Opt-In 토글 및 `15/30/60/120초` 주기 선택(`DispatcherTimer` / `setInterval`), 스캔·배치·WOL 감시 중 중복 실행 방지 및 종료 시 안전 해제(`StopBackgroundTimers()`)
+  - **WOL 부팅 대기 폴링**: 오프라인 노드에 WOL 송신 후 3초 주기·최대 60초 응답 감시, 실시간 대기 배너 및 **`대기 중단`** 취소 버튼 제공
+

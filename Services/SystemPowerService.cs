@@ -96,7 +96,8 @@ namespace WinPurifyPro.Services
                         return false;
                     }
 
-                    return AdjustTokenPrivileges(hToken, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+                    bool adjusted = AdjustTokenPrivileges(hToken, false, ref tp, 0, IntPtr.Zero, IntPtr.Zero);
+                    return adjusted && Marshal.GetLastWin32Error() == 0;
                 }
                 finally
                 {
@@ -147,8 +148,12 @@ namespace WinPurifyPro.Services
                     using var p = Process.Start(psi);
                     if (p != null)
                     {
-                        p.WaitForExit(3000);
-                        if (p.ExitCode == 0)
+                        if (!p.WaitForExit(3000))
+                        {
+                            try { p.Kill(); } catch { }
+                            logger?.Invoke("[SystemPower 경고] shutdown.exe 실행 시간 초과(3초) - Tier 2로 전환합니다.");
+                        }
+                        else if (p.ExitCode == 0)
                         {
                             logger?.Invoke("[SystemPower] Tier 1: shutdown.exe /r /f /t 0 실행 성공");
                             executed = true;
@@ -207,14 +212,19 @@ namespace WinPurifyPro.Services
                         };
 
                         using var p = Process.Start(psi);
-                        if (p != null && p.WaitForExit(4000) && p.ExitCode == 0)
+                        if (p != null && !p.WaitForExit(4000))
+                        {
+                            try { p.Kill(); } catch { }
+                            logger?.Invoke("[SystemPower 경고] Tier 3 PowerShell 시간 초과(4초) - Tier 4 폴백 시도");
+                        }
+                        else if (p != null && p.ExitCode == 0)
                         {
                             logger?.Invoke("[SystemPower] Tier 3: PowerShell CIM Restart-Computer -Force 실행 완료");
                             executed = true;
                         }
                         else
                         {
-                            logger?.Invoke($"[SystemPower 경고] Tier 3 PowerShell 비정상 종료(ExitCode={(p?.HasExited == true ? p.ExitCode.ToString() : "Timeout")}) - Tier 4 폴백 시도");
+                            logger?.Invoke($"[SystemPower 경고] Tier 3 PowerShell 비정상 종료(ExitCode={(p?.HasExited == true ? p.ExitCode.ToString() : "StartFailed")}) - Tier 4 폴백 시도");
                         }
                     }
                     catch (Exception ex)
@@ -293,8 +303,12 @@ namespace WinPurifyPro.Services
                     using var p = Process.Start(psi);
                     if (p != null)
                     {
-                        p.WaitForExit(3000);
-                        if (p.ExitCode == 0)
+                        if (!p.WaitForExit(3000))
+                        {
+                            try { p.Kill(); } catch { }
+                            logger?.Invoke("[SystemPower 경고] shutdown.exe 실행 시간 초과(3초) - Tier 2로 전환합니다.");
+                        }
+                        else if (p.ExitCode == 0)
                         {
                             logger?.Invoke("[SystemPower] Tier 1: shutdown.exe /s /f /t 0 실행 성공");
                             executed = true;
@@ -353,14 +367,19 @@ namespace WinPurifyPro.Services
                         };
 
                         using var p = Process.Start(psi);
-                        if (p != null && p.WaitForExit(4000) && p.ExitCode == 0)
+                        if (p != null && !p.WaitForExit(4000))
+                        {
+                            try { p.Kill(); } catch { }
+                            logger?.Invoke("[SystemPower 경고] Tier 3 PowerShell 시간 초과(4초) - Tier 4 폴백 시도");
+                        }
+                        else if (p != null && p.ExitCode == 0)
                         {
                             logger?.Invoke("[SystemPower] Tier 3: PowerShell CIM Stop-Computer -Force 실행 완료");
                             executed = true;
                         }
                         else
                         {
-                            logger?.Invoke($"[SystemPower 경고] Tier 3 PowerShell 비정상 종료(ExitCode={(p?.HasExited == true ? p.ExitCode.ToString() : "Timeout")}) - Tier 4 폴백 시도");
+                            logger?.Invoke($"[SystemPower 경고] Tier 3 PowerShell 비정상 종료(ExitCode={(p?.HasExited == true ? p.ExitCode.ToString() : "StartFailed")}) - Tier 4 폴백 시도");
                         }
                     }
                     catch (Exception ex)

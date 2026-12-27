@@ -415,7 +415,7 @@ namespace WinPurifyPro.Services
 
             try
             {
-                await File.WriteAllTextAsync(jobFile, JsonSerializer.Serialize(request, JsonOptions), Encoding.UTF8, cancellationToken);
+                await File.WriteAllTextAsync(jobFile, JsonSerializer.Serialize(request, JsonOptions), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
 
                 string args = $"{WorkerArg} --job={QuoteWin32Arg(jobFile)} --result={QuoteWin32Arg(resultFile)} --parent-pid={Environment.ProcessId}";
                 if (Path.GetFileNameWithoutExtension(selfExe).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
@@ -510,7 +510,7 @@ namespace WinPurifyPro.Services
 
                 if (File.Exists(resultFile))
                 {
-                    string json = await File.ReadAllTextAsync(resultFile, Encoding.UTF8);
+                    string json = await File.ReadAllTextAsync(resultFile, Encoding.UTF8).ConfigureAwait(false);
                     var workerResult = JsonSerializer.Deserialize<WorkerJobResult>(json, JsonOptions);
                     if (workerResult != null)
                     {
@@ -552,7 +552,12 @@ namespace WinPurifyPro.Services
             {
                 if (launched != null && launched.ProcessHandle != IntPtr.Zero)
                 {
-                    try { TerminateProcess(launched.ProcessHandle, 0xC000013A); } catch { }
+                    try
+                    {
+                        TerminateProcess(launched.ProcessHandle, 0xC000013A);
+                        WaitForSingleObject(launched.ProcessHandle, 300);
+                    }
+                    catch { }
                 }
                 sw.Stop();
                 return new WorkerJobResult
@@ -632,7 +637,7 @@ namespace WinPurifyPro.Services
             var sw = Stopwatch.StartNew();
             try
             {
-                string jobJson = await File.ReadAllTextAsync(jobPath, Encoding.UTF8);
+                string jobJson = await File.ReadAllTextAsync(jobPath, Encoding.UTF8).ConfigureAwait(false);
                 var req = JsonSerializer.Deserialize<WorkerJobRequest>(jobJson, JsonOptions);
                 if (req == null) return 3;
 
@@ -665,7 +670,7 @@ namespace WinPurifyPro.Services
                     RequiresAdmin = req.Task.RequiresAdmin
                 };
 
-                var execRes = await MultiEngineDispatcher.ExecuteTaskInCurrentProcessAsync(task, CancellationToken.None, mergedProtected);
+                var execRes = await MultiEngineDispatcher.ExecuteTaskInCurrentProcessAsync(task, CancellationToken.None, mergedProtected).ConfigureAwait(false);
                 sw.Stop();
 
                 result = new WorkerJobResult
@@ -705,7 +710,7 @@ namespace WinPurifyPro.Services
             try
             {
                 string tmpOut = resultPath + ".tmp";
-                await File.WriteAllTextAsync(tmpOut, JsonSerializer.Serialize(result, JsonOptions), Encoding.UTF8);
+                await File.WriteAllTextAsync(tmpOut, JsonSerializer.Serialize(result, JsonOptions), Encoding.UTF8).ConfigureAwait(false);
                 File.Move(tmpOut, resultPath, overwrite: true);
             }
             catch { }

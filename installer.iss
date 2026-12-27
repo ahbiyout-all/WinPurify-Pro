@@ -5,7 +5,7 @@
 ; =====================================================================
 
 #define MyAppName "WinPurify Pro"
-#define MyAppVersion "4.77.6"
+#define MyAppVersion "4.80.17"
 #define MyAppPublisher "AhBiYout"
 #define MyAppURL "https://ahbiyoutvibe.blogspot.com/"
 #define MyAppGitHub "https://github.com/AhBiYout-all"
@@ -140,16 +140,16 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""W
 ; 3) 통합 클라이언트 버전 표기 규칙 (Inbound & Outbound)
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} v{#MyAppVersion}"""; Flags: runhidden; Tasks: openremoteport; StatusMsg: "Windows 방화벽 예외 규칙 등록 중 (WinPurify Pro 통합 클라이언트)..."
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} v{#MyAppVersion} (Outbound)"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} v{#MyAppVersion}"" dir=in action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} v{#MyAppVersion} 통합 클라이언트 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} v{#MyAppVersion} (Outbound)"" dir=out action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} v{#MyAppVersion} 통합 클라이언트 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} v{#MyAppVersion}"" dir=in action=allow program=""{app}\{#MyAppExeName}"" enable=yes profile=any description=""{#MyAppName} v{#MyAppVersion} 통합 클라이언트 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} v{#MyAppVersion} (Outbound)"" dir=out action=allow program=""{app}\{#MyAppExeName}"" enable=yes profile=any description=""{#MyAppName} v{#MyAppVersion} 통합 클라이언트 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
 
 ; 4) 통합 클라이언트 기본 이름 규칙 (기본이름 & 버전이름 둘 다 등록)
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName}"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} (Outbound)"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} Main Client"""; Flags: runhidden; Tasks: openremoteport
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""{#MyAppName} Main Client Outbound"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName}"" dir=in action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} 통합 클라이언트 기본 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
-Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} (Outbound)"" dir=out action=allow program=""""{app}\{#MyAppExeName}"""" enable=yes profile=any description=""{#MyAppName} 통합 클라이언트 기본 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName}"" dir=in action=allow program=""{app}\{#MyAppExeName}"" enable=yes profile=any description=""{#MyAppName} 통합 클라이언트 기본 인바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""{#MyAppName} (Outbound)"" dir=out action=allow program=""{app}\{#MyAppExeName}"" enable=yes profile=any description=""{#MyAppName} 통합 클라이언트 기본 아웃바운드 방화벽 허용 규칙"""; Flags: runhidden; Tasks: openremoteport
 
 ; =====================================================================
 ; [3] 메인 클라이언트 애플리케이션 실행

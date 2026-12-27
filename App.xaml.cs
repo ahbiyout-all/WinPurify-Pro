@@ -1,6 +1,7 @@
 using System;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using WinPurifyPro.Services;
 
@@ -10,6 +11,40 @@ namespace WinPurifyPro
     {
         // 프로세스 인스턴스 고유 식별자 (AppEnvironment.ProcessInstanceId)
         public string InstanceId => AppEnvironment.ProcessInstanceId;
+
+        private static bool IsHeadlessMode()
+        {
+            if (AppEnvironment.IsServiceMode || AppEnvironment.IsWorkerMode)
+            {
+                return true;
+            }
+
+            try
+            {
+                foreach (var arg in Environment.GetCommandLineArgs())
+                {
+                    if (string.Equals(arg, "--install-service", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "-install-service", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "/install-service", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "--uninstall-service", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "-uninstall-service", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "/uninstall-service", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "--schedule-run", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "--silent", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "/silent", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "--automated-run", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "--handover-auto", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "--zero-trace", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "/handover-auto", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch { }
+
+            return false;
+        }
 
         public App()
         {
@@ -34,6 +69,12 @@ namespace WinPurifyPro
                 }
                 catch { }
 
+                if (IsHeadlessMode())
+                {
+                    try { LoggerService.Instance.Shutdown(); } catch { }
+                    return;
+                }
+
                 MessageBox.Show(
                     msg,
                     "WinPurify Pro 치명적 시작 오류",
@@ -54,6 +95,14 @@ namespace WinPurifyPro
                     LoggerService.Instance.LogException("DispatcherUnhandledException", args.Exception);
                 }
                 catch { }
+
+                if (IsHeadlessMode())
+                {
+                    try { LoggerService.Instance.Shutdown(); } catch { }
+                    args.Handled = true;
+                    Shutdown(-1);
+                    return;
+                }
 
                 MessageBox.Show(
                     msg,
@@ -115,7 +164,7 @@ namespace WinPurifyPro
             if (isScheduleRun)
             {
                 // GUI 창 표시 없이 백그라운드에서 지정된 스케줄 최적화 모듈 일괄 실행 후 종료
-                int exitCode = AutoSchedulerService.ExecuteHeadlessMaintenanceAsync(cmdArgs).GetAwaiter().GetResult();
+                int exitCode = Task.Run(() => AutoSchedulerService.ExecuteHeadlessMaintenanceAsync(cmdArgs)).GetAwaiter().GetResult();
                 Shutdown(exitCode);
                 return;
             }
@@ -135,7 +184,7 @@ namespace WinPurifyPro
 
             if (isHandoverAuto)
             {
-                int handoverExit = FreshHandoverService.ExecuteHeadlessHandoverAsync(cmdArgs).GetAwaiter().GetResult();
+                int handoverExit = Task.Run(() => FreshHandoverService.ExecuteHeadlessHandoverAsync(cmdArgs)).GetAwaiter().GetResult();
                 Shutdown(handoverExit);
                 return;
             }
@@ -144,7 +193,7 @@ namespace WinPurifyPro
             // GUI 창을 생성하지 않고 격리된 단일 태스크만 수행한 뒤 결과 JSON을 반환하고 종료합니다.
             if (AppEnvironment.IsWorkerMode)
             {
-                int workerExit = IsolatedWorkerService.RunWorkerEntryPointAsync(cmdArgs).GetAwaiter().GetResult();
+                int workerExit = Task.Run(() => IsolatedWorkerService.RunWorkerEntryPointAsync(cmdArgs)).GetAwaiter().GetResult();
                 Shutdown(workerExit);
                 return;
             }
@@ -273,6 +322,8 @@ namespace WinPurifyPro
 
         protected override void OnExit(ExitEventArgs e)
         {
+            try { SystemTrayService.DisposeIfCreated(); } catch { }
+            try { LoggerService.ShutdownIfCreated(); } catch { }
             base.OnExit(e);
         }
     }

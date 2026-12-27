@@ -276,7 +276,9 @@ namespace WinPurifyPro.Services
 
             // 3. HMAC-SHA256 디지털 서명 및 시계 오차(Clock Skew) 검증 (평문 SecretKey 폴백 없음!)
             bool hasSignatureHeaders = !string.IsNullOrEmpty(headerSig) && !string.IsNullOrEmpty(headerTime);
-            if (hasSignatureHeaders && long.TryParse(headerTime, out long senderTs))
+            long senderTs = 0;
+            bool timestampParsed = hasSignatureHeaders && long.TryParse(headerTime, out senderTs);
+            if (hasSignatureHeaders && timestampParsed)
             {
                 if (req.Timestamp > 0 && req.Timestamp != senderTs)
                 {
@@ -338,20 +340,30 @@ namespace WinPurifyPro.Services
 
             if (hasSignatureHeaders)
             {
-                long rawOffset = Math.Abs(currentTs - result.SenderTimestamp);
-                if (rawOffset > 300)
+                if (!timestampParsed)
                 {
-                    result.FailureCategory = "ClockSkew";
-                    result.ErrorPoint = "timestamp_expired";
-                    result.FailureReason = $"Security Authentication Failed: Clock Skew Exceeded ({rawOffset}s > 300s). Retry with Challenge-Response.";
-                    result.ExecutionDetails = $"TimestampExpired: Diff={rawOffset}s | NodeTime={currentTs} | SenderTime={result.SenderTimestamp}";
+                    result.FailureCategory = "InvalidTimestamp";
+                    result.ErrorPoint = "invalid_timestamp";
+                    result.FailureReason = "Security Authentication Failed: Timestamp header is not a valid Unix epoch integer.";
+                    result.ExecutionDetails = $"InvalidTimestamp: Header='{headerTime}'";
                 }
                 else
                 {
-                    result.FailureCategory = "SignatureMismatch";
-                    result.ErrorPoint = "signature_mismatch";
-                    result.FailureReason = "Security Authentication Failed: HMAC-SHA256 Signature Mismatch. Re-pair node with 6-digit PIN if cluster key changed.";
-                    result.ExecutionDetails = $"SignatureMismatch: Client={clientIp}";
+                    long rawOffset = Math.Abs(currentTs - result.SenderTimestamp);
+                    if (rawOffset > 300)
+                    {
+                        result.FailureCategory = "ClockSkew";
+                        result.ErrorPoint = "timestamp_expired";
+                        result.FailureReason = $"Security Authentication Failed: Clock Skew Exceeded ({rawOffset}s > 300s). Retry with Challenge-Response.";
+                        result.ExecutionDetails = $"TimestampExpired: Diff={rawOffset}s | NodeTime={currentTs} | SenderTime={result.SenderTimestamp}";
+                    }
+                    else
+                    {
+                        result.FailureCategory = "SignatureMismatch";
+                        result.ErrorPoint = "signature_mismatch";
+                        result.FailureReason = "Security Authentication Failed: HMAC-SHA256 Signature Mismatch. Re-pair node with 6-digit PIN if cluster key changed.";
+                        result.ExecutionDetails = $"SignatureMismatch: Client={clientIp}";
+                    }
                 }
             }
             else

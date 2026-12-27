@@ -13,9 +13,9 @@ if ($Net10) {
 
 $IsDual = ($Dual -or $Sequential -or ($Mode -eq "Dual") -or ($Mode -eq "Sequential"))
 
-# WinPurify Pro v4.77.6 PowerShell 1-Click Automation Builder
+# WinPurify Pro v4.80.17 PowerShell 1-Click Automation Builder
 Write-Host "=====================================================================" -ForegroundColor Cyan
-Write-Host "   WinPurify Pro v4.77.6 Unified Automation Builder" -ForegroundColor Cyan
+Write-Host "   WinPurify Pro v4.80.17 Unified Automation Builder" -ForegroundColor Cyan
 Write-Host "   Target: Native C++ Core + .NET 8 / .NET 10 WPF Suite" -ForegroundColor Cyan
 if ($IsDual) {
     Write-Host "   Mode: Sequential Dual-TFM Build (.NET 10.0 & .NET 8.0 Isolated Paths)" -ForegroundColor Cyan
@@ -141,12 +141,14 @@ function Build-FrameworkTarget([string]$tfm, [string]$targetMode) {
 
         if ($iscc -and (Test-Path "installer.iss")) {
             Write-Host "[+] Running ISCC: $iscc with Isolated Paths" -ForegroundColor Yellow
-            $setupFilename = "WinPurifyPro_v4.77.6_${tfmDir}_Setup"
+            $setupFilename = "WinPurifyPro_v4.80.17_${tfmDir}_Setup"
+            $appVer = if ($setupFilename -match "_v(\d+\.\d+\.\d+)_") { $Matches[1] } else { "4.80.17" }
             $isccArgs = @(
-                "/DAppSourceDir=$pubBase\App",
-                "/DOutputDir=$pubBase\Installer",
-                "/DOutputBaseFilename=$setupFilename",
-                "installer.iss"
+                "/DMyAppVersion=`"$appVer`"",
+                "/DAppSourceDir=`"$pubBase\App`"",
+                "/DOutputDir=`"$pubBase\Installer`"",
+                "/DOutputBaseFilename=`"$setupFilename`"",
+                "`"installer.iss`""
             )
             $isccProc = Start-Process -FilePath $iscc -ArgumentList $isccArgs -NoNewWindow -Wait -PassThru
             if ($isccProc.ExitCode -ne 0 -or -not (Test-Path "$pubBase\Installer\$setupFilename.exe")) {

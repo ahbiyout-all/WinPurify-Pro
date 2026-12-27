@@ -1,6 +1,6 @@
-# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.77.6`)
+# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.80.17`)
 
-본 문서는 **WinPurify Pro (`v4.77.6` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 51개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
+본 문서는 **WinPurify Pro (`v4.80.17` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 51개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
 
 ---
 
@@ -85,7 +85,7 @@ WinPurifyPro/
    - `ProfilePresetManager`는 `Safe` / `Deep` / `Performance`(작업실·성능) / `Privacy` / `ZeroTrace` 프리셋을 제공하며, 1-Click 유지보수로 `ExecuteQuickMaintenance`(휴지통 비우기·DNS 캐시 플러시·Temp 정리)를 실행합니다.
 4. **Opt-In Zero-Trust 원격 관제 & Fail-Closed 셀프 업데이트**:
    - 평문 HTTP `TCP 9870`을 영구 폐지하고 `TLS 1.3 (TCP 9874)`만 허용하며, 원격 에이전트·Windows 서비스·방화벽 포트는 사용자가 명시적으로 활성화(Opt-In)한 경우에만 개방됩니다.
-   - `RemoteAuthValidator`(서명 검증 후 Nonce 캐싱), `RemoteTlsServer`(`O(n)` 헤더 탐색 및 `400/413` 거부·헤더 제어문자 살균), `ClusterSecurityVault`(Fail-closed DPAPI), `AutoSchedulerService`(허용 프로필/모듈 ID 화이트리스트 및 범위 클램핑), `SingleInstanceService`(`Process` 핸들 전수 해제 및 타이틀 분기), `GitHubUpdateService`(파일명 일치 Fail-closed SHA-256)로 무결성을 보장합니다.
+   - `RemoteAuthValidator`(서명 검증 후 Nonce 캐싱), `RemoteTlsServer`(`_lifecycleLock` 기반 `CancellationTokenSource` 결정적 취소·해제, `O(n)` 헤더 탐색 및 `400/413` 거부·헤더 제어문자 살균), `MainViewModel.Diagnostics` (`EnsureRemoteActionCloseTimer()` 단일 타이머 재사용 및 `StopBackgroundTimers()` 정리), `ClusterSecurityVault`(Fail-closed DPAPI), `AutoSchedulerService`(허용 프로필/모듈 ID 화이트리스트 및 범위 클램핑), `SingleInstanceService`(`Process` 핸들 전수 해제 및 타이틀 분기), `GitHubUpdateService`(파일명 일치 Fail-closed SHA-256 및 `Process` 핸들 해제)로 무결성을 보장합니다.
 
 ---
 

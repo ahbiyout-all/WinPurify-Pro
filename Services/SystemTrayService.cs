@@ -38,6 +38,8 @@ namespace WinPurifyPro.Services
         private const int WM_LBUTTONDBLCLK = 0x0203;
         private const int WM_RBUTTONUP = 0x0205;
         private const int WM_CONTEXTMENU = 0x007B;
+        private const int NIN_SELECT = 0x0400;
+        private const int NIN_KEYSELECT = 0x0401;
 
         private const uint NIM_ADD = 0x00000000;
         private const uint NIM_MODIFY = 0x00000001;
@@ -121,6 +123,7 @@ namespace WinPurifyPro.Services
         private IntPtr _windowHandle = IntPtr.Zero;
         private HwndSource? _hwndSource;
         private IntPtr _hIcon = IntPtr.Zero;
+        private bool _ownsIconHandle = false;
         private bool _isCreated = false;
         private readonly object _lockObj = new();
 
@@ -221,8 +224,20 @@ namespace WinPurifyPro.Services
             }
         }
 
+        private void DestroyOwnedIcon()
+        {
+            if (_ownsIconHandle && _hIcon != IntPtr.Zero)
+            {
+                try { DestroyIcon(_hIcon); } catch { }
+            }
+            _hIcon = IntPtr.Zero;
+            _ownsIconHandle = false;
+        }
+
         private void LoadTrayIcon()
         {
+            DestroyOwnedIcon();
+
             try
             {
                 string baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -231,6 +246,10 @@ namespace WinPurifyPro.Services
                 if (File.Exists(icoPath))
                 {
                     _hIcon = LoadImageW(IntPtr.Zero, icoPath, IMAGE_ICON, 32, 32, LR_LOADFROMFILE | LR_DEFAULTSIZE);
+                    if (_hIcon != IntPtr.Zero)
+                    {
+                        _ownsIconHandle = true;
+                    }
                 }
 
                 if (_hIcon == IntPtr.Zero)
@@ -238,13 +257,19 @@ namespace WinPurifyPro.Services
                     string exePath = Process.GetCurrentProcess().MainModule?.FileName ?? "";
                     if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
                     {
-                        _hIcon = ExtractIconW(IntPtr.Zero, exePath, 0);
+                        IntPtr extracted = ExtractIconW(IntPtr.Zero, exePath, 0);
+                        if (extracted != IntPtr.Zero && extracted != new IntPtr(1))
+                        {
+                            _hIcon = extracted;
+                            _ownsIconHandle = true;
+                        }
                     }
                 }
 
                 if (_hIcon == IntPtr.Zero)
                 {
                     _hIcon = LoadIconW(IntPtr.Zero, (IntPtr)IDI_APPLICATION);
+                    _ownsIconHandle = false;
                 }
             }
             catch
@@ -252,6 +277,7 @@ namespace WinPurifyPro.Services
                 try
                 {
                     _hIcon = LoadIconW(IntPtr.Zero, (IntPtr)IDI_APPLICATION);
+                    _ownsIconHandle = false;
                 }
                 catch { }
             }
@@ -375,10 +401,13 @@ namespace WinPurifyPro.Services
 
         public void RestoreMainWindow()
         {
-            if (_mainWindow == null) return;
+            if (_isDisposed || _mainWindow == null) return;
+            var dispatcher = _mainWindow.Dispatcher;
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
 
-            _mainWindow.Dispatcher.Invoke(() =>
+            dispatcher.Invoke(() =>
             {
+                if (_isDisposed) return;
                 _mainWindow.Visibility = Visibility.Visible;
                 if (!_mainWindow.IsVisible)
                 {
@@ -400,10 +429,13 @@ namespace WinPurifyPro.Services
 
         public void ToggleMainWindow()
         {
-            if (_mainWindow == null) return;
+            if (_isDisposed || _mainWindow == null) return;
+            var dispatcher = _mainWindow.Dispatcher;
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
 
-            _mainWindow.Dispatcher.Invoke(() =>
+            dispatcher.Invoke(() =>
             {
+                if (_isDisposed) return;
                 if (_mainWindow.IsVisible && _mainWindow.WindowState != WindowState.Minimized)
                 {
                     _mainWindow.WindowState = WindowState.Minimized;
@@ -436,14 +468,16 @@ namespace WinPurifyPro.Services
                 return IntPtr.Zero;
             }
 
-            if (msg == WM_TRAYICON_CALLBACK)
+            if (msg == WM_TRAYICON_CALLBACK && !_isDisposed)
             {
-                int eventId = lParam.ToInt32() & 0xFFFF;
+                int eventId = unchecked((int)(lParam.ToInt64() & 0xFFFF));
 
                 switch (eventId)
                 {
                     case WM_LBUTTONDBLCLK:
                     case WM_LBUTTONDOWN:
+                    case NIN_SELECT:
+                    case NIN_KEYSELECT:
                         RestoreMainWindow();
                         handled = true;
                         break;
@@ -461,10 +495,13 @@ namespace WinPurifyPro.Services
 
         private void ShowContextMenu()
         {
-            if (_mainWindow == null || _viewModel == null) return;
+            if (_isDisposed || _mainWindow == null || _viewModel == null) return;
+            var dispatcher = _mainWindow.Dispatcher;
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished) return;
 
-            _mainWindow.Dispatcher.Invoke(() =>
+            dispatcher.Invoke(() =>
             {
+                if (_isDisposed) return;
                 var contextMenu = new ContextMenu
                 {
                     Style = null // Use clean WPF system styling with dark theme touches
@@ -502,7 +539,14 @@ namespace WinPurifyPro.Services
                 };
                 optimizeItem.Click += async (s, e) =>
                 {
-                    try { await _viewModel.OptimizeSelectedAsync(); }
+                    try
+                    {
+                        await _viewModel.RequestOptimizeWithWarningAsync();
+                        if (_viewModel.IsRiskConfirmModalOpen)
+                        {
+                            RestoreMainWindow();
+                        }
+                    }
                     catch (Exception ex) { LoggerService.Instance.LogException("SystemTrayService.OptimizeSelected", ex); }
                 };
                 contextMenu.Items.Add(optimizeItem);
@@ -576,6 +620,14 @@ namespace WinPurifyPro.Services
             });
         }
 
+        public static void DisposeIfCreated()
+        {
+            if (_instance.IsValueCreated)
+            {
+                _instance.Value.Dispose();
+            }
+        }
+
         public void Dispose()
         {
             lock (_lockObj)
@@ -600,6 +652,8 @@ namespace WinPurifyPro.Services
                     _hwndSource.RemoveHook(WndProc);
                     _hwndSource = null;
                 }
+
+                DestroyOwnedIcon();
             }
         }
     }

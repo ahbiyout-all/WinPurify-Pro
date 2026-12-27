@@ -246,14 +246,16 @@ namespace WinPurifyPro.Services
                         // Upgrade weak hardcoded legacy keys automatically to 256-bit random key
                         bool isWeakHardcoded = legacyKey == "WPP-SEC-CLUSTER-2026-KEY" || legacyKey == "WinPurifyClusterKey2026" || legacyKey.Length < 12;
                         string finalKey = isWeakHardcoded ? GenerateHighEntropyClusterKey() : legacyKey;
-                        SaveClusterKey(finalKey);
-                        try
+                        if (SaveClusterKey(finalKey))
                         {
-                            // Overwrite before deleting plaintext file
-                            File.WriteAllBytes(LegacyPlaintextKeyFilePath, RandomNumberGenerator.GetBytes(64));
-                            File.Delete(LegacyPlaintextKeyFilePath);
+                            try
+                            {
+                                // Overwrite before deleting plaintext file
+                                File.WriteAllBytes(LegacyPlaintextKeyFilePath, RandomNumberGenerator.GetBytes(64));
+                                File.Delete(LegacyPlaintextKeyFilePath);
+                            }
+                            catch { }
                         }
-                        catch { }
                         return finalKey;
                     }
 
@@ -286,7 +288,16 @@ namespace WinPurifyPro.Services
                     {
                         return false;
                     }
-                    File.WriteAllBytes(ProtectedKeyFilePath, protectedBytes);
+                    string tmpPath = $"{ProtectedKeyFilePath}.{Guid.NewGuid():N}.tmp";
+                    try
+                    {
+                        File.WriteAllBytes(tmpPath, protectedBytes);
+                        File.Move(tmpPath, ProtectedKeyFilePath, overwrite: true);
+                    }
+                    finally
+                    {
+                        if (File.Exists(tmpPath)) { try { File.Delete(tmpPath); } catch { } }
+                    }
                     return true;
                 }
                 catch
@@ -361,6 +372,7 @@ namespace WinPurifyPro.Services
                                 _cachedServerCert = loaded;
                                 return loaded;
                             }
+                            loaded.Dispose();
                         }
                     }
                 }
@@ -392,7 +404,7 @@ namespace WinPurifyPro.Services
                 req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, false));
                 req.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.1") }, false));
 
-                var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(5));
+                using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(5));
                 byte[] exportedPfx = cert.Export(X509ContentType.Pfx, string.Empty);
 
                 try
@@ -400,7 +412,16 @@ namespace WinPurifyPro.Services
                     if (!Directory.Exists(ProgramDataDir)) Directory.CreateDirectory(ProgramDataDir);
                     if (TryProtectBytesDpapi(exportedPfx, out byte[] protectedPfx) && protectedPfx.Length > 0)
                     {
-                        File.WriteAllBytes(ProtectedCertFilePath, protectedPfx);
+                        string tmpPath = $"{ProtectedCertFilePath}.{Guid.NewGuid():N}.tmp";
+                        try
+                        {
+                            File.WriteAllBytes(tmpPath, protectedPfx);
+                            File.Move(tmpPath, ProtectedCertFilePath, overwrite: true);
+                        }
+                        finally
+                        {
+                            if (File.Exists(tmpPath)) { try { File.Delete(tmpPath); } catch { } }
+                        }
                     }
                 }
                 catch { }
@@ -508,7 +529,16 @@ namespace WinPurifyPro.Services
             {
                 if (!Directory.Exists(LocalAppDataDir)) Directory.CreateDirectory(LocalAppDataDir);
                 string json = JsonSerializer.Serialize(_trustedThumbprints, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(TrustedNodesFilePath, json);
+                string tmpPath = $"{TrustedNodesFilePath}.{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    File.WriteAllText(tmpPath, json);
+                    File.Move(tmpPath, TrustedNodesFilePath, overwrite: true);
+                }
+                finally
+                {
+                    if (File.Exists(tmpPath)) { try { File.Delete(tmpPath); } catch { } }
+                }
             }
             catch { }
         }

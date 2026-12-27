@@ -129,14 +129,14 @@ function findTaskIdFromCommand(command) {
   }
 
   if (cmdLower.includes('windows\\temp')) return 'stg-windows-temp';
-  if (cmdLower.includes('$env:temp') || cmdLower.includes('%temp%')) return 'stg-user-temp';
-  if (cmdLower.includes('clear-recyclebin') || cmdLower.includes('$recycle.bin')) return 'stg-recycle-bin';
-  if (cmdLower.includes('softwaredistribution')) return 'upd-wu-download-cache';
+  if (cmdLower.includes('$env:temp') || cmdLower.includes('%temp%')) return 'stg-user-temp-data';
+  if (cmdLower.includes('clear-recyclebin') || cmdLower.includes('$recycle.bin')) return 'stg-recycle-bin-all';
+  if (cmdLower.includes('softwaredistribution')) return 'upd-cache-clean';
   if (cmdLower.includes('brave')) return 'spc-brave-factory-reset';
   if (cmdLower.includes('whale')) return 'spc-whale-factory-reset';
   if (cmdLower.includes('chrome')) return 'brw-chrome-cache';
   if (cmdLower.includes('msedge')) return 'brw-edge-cache';
-  if (cmdLower.includes('firefox')) return 'brw-firefox-cache';
+  if (cmdLower.includes('firefox')) return 'spc-firefox-factory-reset';
 
   return null;
 }
@@ -214,14 +214,14 @@ const server = http.createServer(async (req, res) => {
     let activePath = process.env.PATH || '';
 
     try {
-      const pathResult = await execPromise(process.platform === 'win32' ? 'where dotnet' : 'which dotnet');
+      const pathResult = await execPromise(process.platform === 'win32' ? 'where dotnet' : 'which dotnet', { timeout: 5000 });
       dotnetPath = pathResult.stdout.trim();
     } catch (e) {
       dotnetPath = 'NOT_FOUND_IN_PATH';
     }
 
     try {
-      const listResult = await execPromise('dotnet --list-sdks');
+      const listResult = await execPromise('dotnet --list-sdks', { timeout: 5000 });
       sdks = listResult.stdout.trim();
       if (/10\./.test(sdks)) {
         hasNet10 = true;
@@ -264,11 +264,11 @@ const server = http.createServer(async (req, res) => {
         let dotnetPath = 'NOT_FOUND_IN_PATH';
         let sdksArr = [];
         try {
-          const pathResult = await execPromise(process.platform === 'win32' ? 'where dotnet' : 'which dotnet');
+          const pathResult = await execPromise(process.platform === 'win32' ? 'where dotnet' : 'which dotnet', { timeout: 5000 });
           dotnetPath = pathResult.stdout.trim();
         } catch (e) {}
         try {
-          const listResult = await execPromise('dotnet --list-sdks');
+          const listResult = await execPromise('dotnet --list-sdks', { timeout: 5000 });
           const sdksText = listResult.stdout.trim();
           sdksArr = sdksText ? sdksText.split('\n') : [];
           if (/10\./.test(sdksText)) hasNet10 = true;
@@ -412,8 +412,8 @@ const server = http.createServer(async (req, res) => {
   const segments = relRequest.split(/[\\/]+/).filter(Boolean);
 
   // Block hidden/dotfiles (.git, .env, .aistudio), logs, and sensitive source/config files
-  const blockedTopDirs = new Set(['winpurify_logs', 'services', 'models', 'viewmodels', 'converters', 'nativeengine', 'node_modules']);
-  const blockedExactFiles = new Set(['package.json', 'package-lock.json', 'bun.lock', 'dev-server.js', 'sync-version.js']);
+  const blockedTopDirs = new Set(['winpurify_logs', 'services', 'models', 'viewmodels', 'converters', 'nativeengine', 'node_modules', 'scripts']);
+  const blockedExactFiles = new Set(['package.json', 'package-lock.json', 'bun.lock', 'dev-server.js', 'sync-version.js', 'build.js', 'validate-xaml.js']);
   const allowedExtensions = new Set(['.html', '.css', '.js', '.png', '.jpg', '.gif', '.svg', '.ico', '.json', '.md']);
 
   if (
