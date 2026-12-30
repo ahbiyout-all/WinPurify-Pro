@@ -1,10 +1,12 @@
+> **[폐기 / Deprecated — v4.81.0]**  
+> 본 문서의 하드웨어 스펙 검증 모달(`WPP-RULE-HW-2026-V1`)은 주력 WPF 데스크톱 앱(`WinPurifyPro.exe`)에 실제 구현이 없는 웹 UI 전용 시뮬레이션 기능이었으므로 `v4.81.0` 웹 레이아웃 프리뷰 단순화 과정에서 제거되었습니다. 아래 내용은 변경 이력 보존용 아카이브입니다.
+
 # 🛡️ WinPurify Pro - 달라진 하드웨어 스펙 검증을 위한 규칙 선언서
 # (Hardware Specification Drift & Verification Rules Specification)
 
-- **규정 코드**: `WPP-RULE-HW-2026-V1`
+- **규정 코드**: `WPP-RULE-HW-2026-V1` (Deprecated)
 - **최초 제정일**: 2026-10-09
-- **문서 버전 / 최종 갱신일**: v4.80.17 (2026-12-27)
-- **적용 대상**: WinPurify Pro Desktop (`WinPurifyPro.exe` / `--commander` 통합), Native C++ Core (`PurifyEngineCore.dll`), Opt-In Background Service (`WinPurifyAgentService`) 및 Web UI
+- **문서 상태 / 최종 갱신일**: Deprecated at v4.81.0 (2026-12-29)
 - **문서 책임자**: AhBiYout (WinPurify Pro)
 
 ---

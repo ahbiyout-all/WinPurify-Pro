@@ -53,13 +53,8 @@ export function matchesOptimizationPreset(m: ModuleItem, preset: OptimizationPre
         return (
           m.id.includes('recycle-bin') ||
           m.id.includes('wer-crash') ||
-          m.id.includes('crash-dumps') ||
-          m.id.includes('crash-memory') ||
-          m.id.includes('wer-reports') ||
           m.id.includes('temp') ||
-          m.id.includes('hiberfil') ||
-          m.id.includes('wsearch-edb') ||
-          m.id.includes('prefetch')
+          m.id.includes('hiberfil')
         );
       }
       return false;

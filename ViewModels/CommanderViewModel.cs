@@ -473,13 +473,6 @@ namespace WinPurifyPro.ViewModels
             set { if (_scheduleProfile != value) { _scheduleProfile = value; OnPropertyChanged(); } }
         }
 
-        private bool _scheduleAutoTrimRam = false;
-        public bool ScheduleAutoTrimRam
-        {
-            get => _scheduleAutoTrimRam;
-            set { if (_scheduleAutoTrimRam != value) { _scheduleAutoTrimRam = value; OnPropertyChanged(); } }
-        }
-
         public ObservableCollection<int> HoursList { get; } = new(Enumerable.Range(0, 24));
         public ObservableCollection<int> MinutesList { get; } = new(new[] { 0, 15, 30, 45 });
 
@@ -641,7 +634,7 @@ namespace WinPurifyPro.ViewModels
         public ICommand BatchDiagnosticsCommand { get; }
         public ICommand BatchRollbackCommand { get; }
         public ICommand BatchZeroTraceResetCommand { get; }
-        private (string Frequency, int Day, int Hour, int Minute, string Profile, bool AutoTrimRam)? _scheduleSnapshot;
+        private (string Frequency, int Day, int Hour, int Minute, string Profile)? _scheduleSnapshot;
         private (string Scenario, bool TerminateProcesses)? _accountPurgeSnapshot;
         private (string Category, string BrowserTarget, bool BackupDefaultProfile, string AccountScenario, bool TerminateProcesses)? _specialOpsSnapshot;
 
@@ -817,7 +810,7 @@ namespace WinPurifyPro.ViewModels
             CancelFleetRiskCommand = new RelayCommand(_ => CancelFleetRiskModal());
             OpenScheduleModalCommand = new RelayCommand(_ =>
             {
-                _scheduleSnapshot = (ScheduleFrequency, ScheduleDay, ScheduleHour, ScheduleMinute, ScheduleProfile, ScheduleAutoTrimRam);
+                _scheduleSnapshot = (ScheduleFrequency, ScheduleDay, ScheduleHour, ScheduleMinute, ScheduleProfile);
                 IsScheduleModalOpen = true;
             });
             CloseScheduleModalCommand = new RelayCommand(_ =>
@@ -830,7 +823,6 @@ namespace WinPurifyPro.ViewModels
                     ScheduleHour = snap.Hour;
                     ScheduleMinute = snap.Minute;
                     ScheduleProfile = snap.Profile;
-                    ScheduleAutoTrimRam = snap.AutoTrimRam;
                     _scheduleSnapshot = null;
                 }
                 IsScheduleModalOpen = false;
@@ -842,7 +834,6 @@ namespace WinPurifyPro.ViewModels
                 ScheduleHour = 3;
                 ScheduleMinute = 0;
                 ScheduleProfile = "Safe";
-                ScheduleAutoTrimRam = false;
                 AddCommanderLog("[Fleet Schedule] 클러스터 스케줄 설정을 기본값으로 복원했습니다.");
             });
             BatchDeployScheduleCommand = new RelayCommand(async _ => await ExecuteBatchDeployScheduleAsync(), _ => !IsExecutingBatch && SelectedNodesCount > 0);
@@ -1166,15 +1157,43 @@ namespace WinPurifyPro.ViewModels
             try
             {
                 var found = await RemoteCommanderManager.Instance.DiscoverLocalNodesAsync();
+                string localLanIp = RemoteAgentService.GetBestLocalIPv4Address();
+                string localHostNamePrefix = $"{Environment.MachineName} (로컬 호스트)";
+                string localCurrentPcName = $"{Environment.MachineName} (현재 PC)";
+
+                bool IsLocalHostEndpoint(string? ip, string? name, int tlsPort)
+                {
+                    if (tlsPort != RemoteAgentService.DefaultTlsPort) return false;
+                    return string.Equals(ip, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(ip, "::1", StringComparison.OrdinalIgnoreCase) ||
+                           (!string.IsNullOrWhiteSpace(localLanIp) && string.Equals(ip, localLanIp, StringComparison.OrdinalIgnoreCase)) ||
+                           string.Equals(name, localHostNamePrefix, StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(name, localCurrentPcName, StringComparison.OrdinalIgnoreCase);
+                }
+
                 foreach (var node in found)
                 {
-                    if (!RemoteNodes.Any(n =>
+                    var existing = RemoteNodes.FirstOrDefault(n =>
                         string.Equals(n.IpAddress, node.IpAddress, StringComparison.OrdinalIgnoreCase) &&
-                        n.TlsPort == node.TlsPort))
+                        n.TlsPort == node.TlsPort);
+
+                    if (existing == null && IsLocalHostEndpoint(node.IpAddress, node.Name, node.TlsPort))
                     {
-                        RemoteNodes.Add(node);
-                        AddCommanderLog($"[Discovery 발견] 새 노드 연결: {node.Name} ({node.IpAddress}:{node.TlsPort}, {node.SecurityBadge})");
+                        existing = RemoteNodes.FirstOrDefault(n => IsLocalHostEndpoint(n.IpAddress, n.Name, n.TlsPort));
                     }
+
+                    if (existing != null)
+                    {
+                        existing.IsOnline = true;
+                        if (!string.IsNullOrWhiteSpace(node.TlsThumbprint) && string.IsNullOrWhiteSpace(existing.TlsThumbprint))
+                        {
+                            existing.TlsThumbprint = node.TlsThumbprint;
+                        }
+                        continue;
+                    }
+
+                    RemoteNodes.Add(node);
+                    AddCommanderLog($"[Discovery 발견] 새 노드 연결: {node.Name} ({node.IpAddress}:{node.TlsPort}, {node.SecurityBadge})");
                 }
 
                 await RefreshAllTelemetryAsync();
@@ -1834,7 +1853,7 @@ namespace WinPurifyPro.ViewModels
 
             IsExecutingBatch = true;
             CommanderStatus = $"선택된 {targets.Count}대 PC 상태 및 무결성 자가진단 수행 중...";
-            AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 헬스체크 및 51개 정밀 모듈 무결성 점검 요청");
+            AddCommanderLog($"[Batch Action] {targets.Count}대 노드에 헬스체크 및 44개 정밀 모듈 무결성 점검 요청");
 
             try
             {
@@ -2264,8 +2283,7 @@ namespace WinPurifyPro.ViewModels
             int? overrideDay = null,
             int? overrideHour = null,
             int? overrideMinute = null,
-            string? overrideProfile = null,
-            bool? overrideTrimRam = null)
+            string? overrideProfile = null)
         {
             var targets = ResolveBatchTargets(overrideTargets);
             if (targets.Count == 0 || IsExecutingBatch) return;
@@ -2278,7 +2296,6 @@ namespace WinPurifyPro.ViewModels
                 int hour = overrideHour ?? ScheduleHour;
                 int minute = overrideMinute ?? ScheduleMinute;
                 string profile = overrideProfile ?? ScheduleProfile;
-                bool trimRam = overrideTrimRam ?? ScheduleAutoTrimRam;
 
                 string dayStr = day switch { 1 => "월요일", 2 => "화요일", 3 => "수요일", 4 => "목요일", 5 => "금요일", 6 => "토요일", _ => "일요일" };
                 string freqStr = freq.Equals("DAILY", StringComparison.OrdinalIgnoreCase) ? "매일" : $"매주 {dayStr}";
@@ -2292,8 +2309,7 @@ namespace WinPurifyPro.ViewModels
                     day,
                     hour,
                     minute,
-                    profile,
-                    trimRam);
+                    profile);
 
                 int success = results.Count(r => r.Response.Success);
                 CommanderStatus = $"주간 스케줄러 일괄 배포 완료 ({success}/{targets.Count}대 등록 성공)";
@@ -2302,7 +2318,7 @@ namespace WinPurifyPro.ViewModels
                     UpdateNodeDiagnostics(res.Node, res.Response, $"ScheduleDeploy:{freq}");
                     LogNodeExecutionResult(res.Node, res.Response);
                 }
-                RecordBatchOutcome($"스케줄러 배포 [{freqStr}]", results, retryNodes => ExecuteBatchDeployScheduleAsync(retryNodes, freq, day, hour, minute, profile, trimRam));
+                RecordBatchOutcome($"스케줄러 배포 [{freqStr}]", results, retryNodes => ExecuteBatchDeployScheduleAsync(retryNodes, freq, day, hour, minute, profile));
 
                 _scheduleSnapshot = null;
                 IsScheduleModalOpen = false;

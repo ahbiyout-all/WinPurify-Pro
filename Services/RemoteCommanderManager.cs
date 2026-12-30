@@ -227,7 +227,7 @@ namespace WinPurifyPro.Services
             ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/diagnostics", new BatchCommandRequest { CommandType = "Diagnostics" }));
 
         public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchConfigureScheduleAsync(
-            IEnumerable<RemoteNodeItem> targetNodes, string frequency, int dayOfWeek, int hour, int minute, string profile, bool autoTrimRam) =>
+            IEnumerable<RemoteNodeItem> targetNodes, string frequency, int dayOfWeek, int hour, int minute, string profile) =>
             ExecuteBatchFanOutAsync(targetNodes, _ => ("/api/v1/batch/schedule", new BatchCommandRequest
             {
                 CommandType = "ConfigureSchedule",
@@ -235,8 +235,7 @@ namespace WinPurifyPro.Services
                 ScheduleDay = dayOfWeek,
                 ScheduleHour = hour,
                 ScheduleMinute = minute,
-                ScheduleProfile = profile,
-                ScheduleAutoTrimRam = autoTrimRam
+                ScheduleProfile = profile
             }));
 
         public Task<List<(RemoteNodeItem Node, CommandResponseDto Response)>> BatchUnregisterScheduleAsync(IEnumerable<RemoteNodeItem> targetNodes) =>

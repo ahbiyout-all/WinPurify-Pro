@@ -1,8 +1,8 @@
 # 🛰️ WinPurify Pro - 커맨더 순수 창작 DLL 동작 원리 및 세부 기술 명세서
 # (Pure Creation Native DLL Architecture & Commander Remote Engine Spec)
 
-> **문서 버전**: v4.80.17  
-> **갱신 일자**: 2026-12-26  
+> **문서 버전**: v4.81.1  
+> **갱신 일자**: 2026-12-29  
 > **모듈 라이브러리**: `PurifyEngineCore.dll` (Pure Native C++ 64-bit DLL)  
 > **대상 시스템**: Windows 10 / 11 / Server 2016-2025 (x64, `WinPurifyPro.exe --commander`)
 
@@ -35,8 +35,8 @@ WinPurify Pro의 **Central Commander(중앙 관제 플릿 관리 시스템)**는
  │                   PurifyEngineCore.dll (Pure C++ Native Engine)                │
  ├───────────────────┬───────────────────┬───────────────────┬────────────────────┤
  │ [Feature 11]      │ [Feature 12]      │ [Feature 13]      │ [Feature 14]       │
- │ Hardware WOL      │ Fast ARP / ICMP   │ CNG HMAC-SHA256   │ Multi-Node Fleet   │
- │ Magic Packet      │ Subnet Sweeper    │ Authenticator     │ Health Diagnostics │
+ │ Hardware WOL      │ Fast ICMP         │ CNG HMAC-SHA256   │ Multi-Node Fleet   │
+ │ Magic Packet      │ Ping Sweeper      │ Authenticator     │ Health Diagnostics │
  │ (102-byte Raw UDP)│ (IpHlpApi Direct) │ (BCrypt Engine)   │ (0.5ms NT Snapshot)│
  └───────────────────┴───────────────────┴───────────────────┴────────────────────┘
 ```
@@ -54,13 +54,12 @@ WinPurify Pro의 **Central Commander(중앙 관제 플릿 관리 시스템)**는
 
 ---
 
-### 2) [Feature 12] 서브밀리초 하드웨어 ARP 및 ICMP 서브넷 핑 스위퍼
+### 2) [Feature 12] 서브밀리초 ICMP 핑 스위퍼
 - **C++ 함수명**:
-  - `int FastArpQueryNative(const char* targetIpStr, unsigned char* outMacBytes, int* outMacLen)`
   - `int FastIcmpPingNative(const char* targetIpStr, DWORD timeoutMs, DWORD* outRoundTripTimeMs)`
 - **동작 원리**:
-  1. `FastArpQueryNative`: Windows IP Helper API(`iphlpapi.dll`)의 `SendARP` 커널 호출을 직접 수행하여 대상 IP가 현재 LAN 스위치상에 존재하는지 확인하고 하드웨어 물리 MAC 주소를 0.1ms 내에 획득.
-  2. `FastIcmpPingNative`: `IcmpCreateFile()`로 ICMP 핸들을 열고 `IcmpSendEcho()`를 통해 32바이트 진단 페이로드를 직접 송신. 응답 버퍼(`ICMP_ECHO_REPLY`)에서 `RoundTripTime`을 마이크로초 정밀도로 추출.
+  1. `IcmpCreateFile()`로 ICMP 핸들을 열고 `IcmpSendEcho()`를 통해 32바이트 진단 페이로드를 직접 송신.
+  2. 응답 버퍼(`ICMP_ECHO_REPLY`)에서 `RoundTripTime`을 추출해 외부 `ping.exe` 기동 오버헤드 없이 즉시 가용성을 검증. *(참고: 미사용 `FastArpQueryNative`는 `v4.81.0`에서 제거되었습니다.)*
 - **성능 이점**: `Process.Start("ping.exe")` 대비 **CPU 사용량 99% 절감, 스캔 속도 50배 향상**.
 
 ---
@@ -95,7 +94,7 @@ WinPurify Pro의 **Central Commander(중앙 관제 플릿 관리 시스템)**는
 | **1. Winsock 소켓 라이프사이클 관리** | DLL 내에서 네트워크 함수 사용 시 `WSAStartup`이 사전에 호출되지 않으면 소켓 초기화 실패 가능성 존재. | `InitializeEngine()` 내에 `WSAStartup(MAKEWORD(2, 2), &wsaData)` 명시적 초기화 추가 및 `ShutdownEngine()`에 `WSACleanup()` 안전 해제 로직 구현. |
 | **2. 원격 시스템 전원 제어 권한** | 다중 PC 일괄 재부팅/종료 시 OS 토큰 권한 부족으로 간헐적 권한 거부 오류 가능성. | `InitializeEngine()`에 `EnablePrivilege(L"SeShutdownPrivilege")` 추가로 Windows 서비스 및 콘솔 모드에서 완벽한 권한 획득 보장. |
 | **3. 디렉터리 스캔 재귀 호출 위험** | 대규모 볼륨(수십만 개 파일) 스캔 시 C++ 호출 스택 오버플로(Stack Overflow) 가능성. | 이전 단계에서 재귀 호출 구조를 벡터 기반 **반복형 스택 큐(`std::vector<std::wstring> dirStack`)**로 전환 완료하여 무결성 유지. |
-| **4. 레지스트리 하이브 백업 권한** | HKLM 시스템 키 백업 시 관리자 권한 외에 OS 보안 정책에 따른 SeBackupPrivilege 요구. | `BackupRegistryHiveNative` 진입 시 `SeBackupPrivilege` 및 `SeRestorePrivilege` 자동 부여 로직 완전 정착. |
+| **4. `.reg` 다중 키 세이프포인트 (`v4.81.0`)** | `Registry`/`Privacy` 다중 `reg delete` 키 백업 누락 및 미사용 `BackupRegistryHiveNative` 정리 | C++ 미사용 익스포트(`BackupRegistryHiveNative`)를 제거하고 관리 코드 `LiveSafepointService`가 다중 키 `.reg` 백업·롤백 검증을 전담. |
 | **5. 문자열 버퍼·입력 경계 보호 (`v4.71.3`)** | P/Invoke C# 문자열 전달 시 널 종단 누락, 64자 미만 Hex 서명 대역 외 읽기, 잘못된 WOL IP/포트 전달 위험. | `VerifyCommanderPayloadNative`에 `strnlen(expectedSignatureHex, 65) != 64` + `(unsigned char)` 캐스팅 적용, `SendMagicPacketNative`에 `port` (`1..65535`) 및 `inet_pton == 1` 검증 추가, C# 폴백 `CryptographicOperations.FixedTimeEquals` 통일. |
 
 ---
@@ -124,10 +123,7 @@ namespace WinPurifyPro.Services
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
         public static extern int SendMagicPacketNative(string macAddressStr, string broadcastIpStr, int port);
 
-        // [Feature 12] Fast ARP & ICMP Ping
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-        public static extern int FastArpQueryNative(string targetIpStr, [Out] byte[] outMacBytes, out int outMacLen);
-
+        // [Feature 12] Fast ICMP Ping
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
         public static extern int FastIcmpPingNative(string targetIpStr, uint timeoutMs, out uint outRoundTripTimeMs);
 
@@ -147,7 +143,7 @@ namespace WinPurifyPro.Services
 
 ---
 
-## 🎯 6. 결론 및 향후 로드맵 (`v4.80.17`)
+## 🎯 6. 결론 및 향후 로드맵 (`v4.81.0`)
 
-WinPurify Pro는 순수 창작 C++ 네이티브 엔진(`PurifyEngineCore.dll`)에서 실효성 없는 위약 트윅을 배제하고 **WOL·ARP/ICMP·CNG HMAC-SHA256·플릿 헬스·고속 유지보수(`ExecuteQuickMaintenance`)·자격증명/세션 정화** 핵심 엔진으로 정예화하였으며, 입력 경계·타임아웃 회수(`ExecuteProcessSilent`)·동적 시스템 드라이브 해석·다중 Chromium 프로필 정화(`PurgeChromiumProfilesNative`), C# 폴백 정합성 및 CI `build_dll.bat` CRLF/자동 링크(`credui.lib`, `bcrypt.lib`)까지 보강하였습니다.
+WinPurify Pro는 순수 창작 C++ 네이티브 엔진(`PurifyEngineCore.dll`)에서 실효성 없는 위약 트윅과 미사용 익스포트를 배제하고 **WOL·ICMP·CNG HMAC-SHA256·플릿 헬스·고속 유지보수(`ExecuteQuickMaintenance`)·자격증명/세션 정화** 핵심 엔진으로 정예화하였으며, 입력 경계·타임아웃 회수(`ExecuteProcessSilent`)·동적 시스템 드라이브 해석·다중 Chromium 프로필 정화(`PurgeChromiumProfilesNative`), C# 폴백 정합성 및 CI `build_dll.bat` CRLF/자동 링크(`credui.lib`, `bcrypt.lib`)까지 보강하였습니다.
 외부 툴 의존도를 0%로 유지하면서도 소규모 작업실·수리점 및 기업 LAN 환경에서 최고의 응답성과 보안 무결성을 보장합니다.

@@ -6,7 +6,7 @@
  * Checks:
  *  1. modules.manifest.json schema, ID/seq uniqueness, valid enums, Special safety default,
  *     execution channel presence, and zero hardcoded C:\Windows / C:\ProgramData / C:\Windows.old.
- *  2. Safety-filter parity with IsolatedWorkerService.AnalyzeCommandSafety (0 blocks on all 51 modules)
+ *  2. Safety-filter parity with IsolatedWorkerService.AnalyzeCommandSafety (0 blocks on all curated modules)
  *     plus synthetic negative self-tests verifying dangerous patterns ARE blocked.
  *  3. C# / C++ static safety checks:
  *     - Zero .Kill(true) / entireProcessTree: true / taskkill /T in executable code

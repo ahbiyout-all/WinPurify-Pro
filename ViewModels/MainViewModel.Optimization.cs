@@ -202,13 +202,8 @@ namespace WinPurifyPro.ViewModels
                 {
                     bool isZeroTraceStorage = t.Id.Contains("recycle-bin") ||
                                               t.Id.Contains("wer-crash") ||
-                                              t.Id.Contains("crash-dumps") ||
-                                              t.Id.Contains("crash-memory") ||
-                                              t.Id.Contains("wer-reports") ||
                                               t.Id.Contains("temp") ||
-                                              t.Id.Contains("hiberfil") ||
-                                              t.Id.Contains("wsearch-edb") ||
-                                              t.Id.Contains("prefetch");
+                                              t.Id.Contains("hiberfil");
                     t.IsSelected = isZeroTraceStorage;
                     continue;
                 }
@@ -521,6 +516,14 @@ namespace WinPurifyPro.ViewModels
 
             try
             {
+                if (regCount == 0)
+                {
+                    StatusText = "복원할 레지스트리(.reg) 백업 없음 (파일/캐시 정리는 복원 불가)";
+                    AddLog($"[Rollback 안내] 스냅샷({shortSafepointId})에는 복원 가능한 레지스트리(.reg) 백업이 없습니다. (일반 파일·캐시 정리는 복구 대상 제외)");
+                    SystemTrayService.Instance.ShowTrayNotification("ℹ️ 복원 대상 없음", "선택된 스냅샷에 레지스트리(.reg) 백업 항목이 없습니다.", TrayNotificationType.Info);
+                    return;
+                }
+
                 bool success = await LiveSafepointService.RollbackSafepointAsync(LastSafepoint);
 
                 if (success)

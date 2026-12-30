@@ -1,6 +1,9 @@
-# 💎 WinPurify Pro 상용(Commercial) 라이선스 티어 명세서 (`v4.80.17`)
+> **[폐기 / Deprecated — v4.81.0]**  
+> 본 문서의 웹 Pro 90일 임시 체험 키(`PRO-TRIAL-90DAYS-2026`) 및 티어 분기 UI는 주력 WPF 데스크톱 앱에 실구현이 없는 웹 시뮬레이션 요소였으므로 `v4.81.0` 웹 레이아웃 프리뷰 단순화 과정에서 제거되었습니다. 아래 내용은 설계 초안 보존용 아카이브입니다.
 
-본 문서는 **WinPurify Pro**의 상용화 정책, 무료(Standard) 대 상용(Pro / Enterprise) 티어별 기능 차별화, 라이선스 검증 메커니즘 및 수익화 모델 명세를 다룹니다.
+# 💎 WinPurify Pro 상용(Commercial) 라이선스 티어 명세서 (`Deprecated / Archive at v4.81.0`)
+
+본 문서는 **WinPurify Pro**의 과거 상용화 초안(무료 Standard vs Pro / Enterprise 티어별 기능 차별화) 기록을 보존합니다.
 
 ---
 

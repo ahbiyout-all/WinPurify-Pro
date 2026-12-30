@@ -11,7 +11,7 @@ using WinPurifyPro.Models;
 namespace WinPurifyPro.Services
 {
     /// <summary>
-    /// 클린 인수인계, 51개 정선 모듈 최적화, 고속 유지보수, 계정 정화·프로필 복원, LAN 원격 일괄 실행 결과를
+    /// 클린 인수인계, 44개 정선 모듈 최적화, 고속 유지보수, 계정 정화·프로필 복원, LAN 원격 일괄 실행 결과를
     /// 영구 이력으로 통합 기록하고 HTML/CSV/JSON/Markdown 다중 포맷 리포트를 생성하는 서비스.
     /// </summary>
     public static class ResultsReporterService

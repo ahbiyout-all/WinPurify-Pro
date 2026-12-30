@@ -124,7 +124,7 @@ namespace WinPurifyPro.ViewModels
             });
         }
 
-        private (bool IsScheduled, string TriggerType, int IntervalHours, int StartupDelayMinutes, int DayOfWeek, int Hour, int Minute, string Profile, string ModuleScope, bool AutoTrimRam, bool CreateSafepoint)? _scheduleSnapshot;
+        private (bool IsScheduled, string TriggerType, int IntervalHours, int StartupDelayMinutes, int DayOfWeek, int Hour, int Minute, string Profile, string ModuleScope, bool CreateSafepoint)? _scheduleSnapshot;
         private bool _scheduleSnapshotPendingRefresh;
 
         public void OpenScheduleModal()
@@ -139,7 +139,6 @@ namespace WinPurifyPro.ViewModels
                 ScheduleMinute,
                 ScheduleProfile,
                 ScheduleModuleScope,
-                ScheduleAutoTrimRam,
                 ScheduleCreateSafepoint
             );
             _scheduleSnapshotPendingRefresh = true;
@@ -162,7 +161,6 @@ namespace WinPurifyPro.ViewModels
                 ScheduleMinute = s.Minute;
                 ScheduleProfile = s.Profile;
                 ScheduleModuleScope = s.ModuleScope;
-                ScheduleAutoTrimRam = s.AutoTrimRam;
                 ScheduleCreateSafepoint = s.CreateSafepoint;
                 _scheduleSnapshot = null;
             }
@@ -180,7 +178,6 @@ namespace WinPurifyPro.ViewModels
             ScheduleStartupDelayMinutes = 1;
             ScheduleProfile = "safe";
             ScheduleModuleScope = "profile";
-            ScheduleAutoTrimRam = false;
             ScheduleCreateSafepoint = true;
             AddLog("[Task Scheduler] 스케줄 설정을 기본값으로 복원했습니다.");
         }
@@ -287,7 +284,6 @@ namespace WinPurifyPro.ViewModels
                     Minute = ScheduleMinute,
                     Profile = IsCustomModuleScope ? "custom" : ScheduleProfile,
                     CustomModuleIds = customIds,
-                    AutoTrimRam = ScheduleAutoTrimRam,
                     CreateSafepoint = ScheduleCreateSafepoint
                 };
 
@@ -299,11 +295,12 @@ namespace WinPurifyPro.ViewModels
                     _scheduleSnapshot = null;
                     _scheduleSnapshotPendingRefresh = false;
                     IsScheduleModalOpen = false;
-                    string triggerDesc = ScheduleTriggerType switch
+                    string triggerDesc = (ScheduleTriggerType ?? string.Empty).Trim().ToUpperInvariant() switch
                     {
-                        "STARTUP" => $"시스템 부팅 시 ({ScheduleStartupDelayMinutes}분 지연)",
-                        "LOGON" => $"사용자 로그인 시 ({ScheduleStartupDelayMinutes}분 지연)",
-                        "INTERVAL" => $"{ScheduleIntervalHours}시간 간격 반복",
+                        "STARTUP" or "BOOT" or "ONSTART" => $"시스템 부팅 시 ({ScheduleStartupDelayMinutes}분 지연)",
+                        "LOGON" or "ONLOGON" => $"사용자 로그인 시 ({ScheduleStartupDelayMinutes}분 지연)",
+                        "INTERVAL" or "INTERVAL_HOURS" => $"{ScheduleIntervalHours}시간 간격 반복",
+                        "INTERVAL_MINUTES" => "분 단위 주기 반복",
                         "DAILY" => $"매일 {ScheduleTimeFormatted}",
                         _ => $"매주 {ScheduleDayName} {ScheduleTimeFormatted}"
                     };

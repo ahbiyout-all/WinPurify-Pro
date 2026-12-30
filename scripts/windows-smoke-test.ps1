@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    WinPurify Pro — Read-Only Windows Smoke Test Script (v4.80.17)
+    WinPurify Pro — Read-Only Windows Smoke Test Script (v4.81.1)
 
 .DESCRIPTION
     Non-destructive preflight verification script for real Windows 10/11 machines.
@@ -46,7 +46,7 @@ function Add-CheckResult {
 }
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host " WinPurify Pro Read-Only Windows Smoke Test (v4.80.17)" -ForegroundColor Cyan
+Write-Host " WinPurify Pro Read-Only Windows Smoke Test (v4.81.1)" -ForegroundColor Cyan
 Write-Host " AppDir: $AppDir" -ForegroundColor DarkCyan
 Write-Host " Mode  : STRICT READ-ONLY (No system changes performed)" -ForegroundColor DarkCyan
 Write-Host "==========================================================" -ForegroundColor Cyan
@@ -88,12 +88,12 @@ if (-not (Test-Path -LiteralPath $manifestPath)) {
         $uniqueIds = ($moduleList | ForEach-Object { $_.id } | Where-Object { $_ } | Select-Object -Unique).Count
         $hasHardcodedWin = $rawManifest -match '(?i)C:\\\\Windows\\\\|C:\\\\ProgramData\\\\'
 
-        if ($count -eq 51 -and $uniqueIds -eq 51 -and -not $hasHardcodedWin) {
+        if ($count -eq 44 -and $uniqueIds -eq 44 -and -not $hasHardcodedWin) {
             Add-CheckResult "MAN-01" "Manifest Integrity" "PASS" "Valid JSON, $count unique modules, 0 hardcoded C:\Windows/C:\ProgramData paths."
         } elseif ($hasHardcodedWin) {
             Add-CheckResult "MAN-01" "Manifest Integrity" "FAIL" "Found hardcoded C:\Windows or C:\ProgramData path in manifest (modules=$count, uniqueIds=$uniqueIds)."
         } else {
-            Add-CheckResult "MAN-01" "Manifest Integrity" "WARN" "Unexpected module count or duplicate IDs (count=$count, uniqueIds=$uniqueIds, expected=51)."
+            Add-CheckResult "MAN-01" "Manifest Integrity" "WARN" "Unexpected module count or duplicate IDs (count=$count, uniqueIds=$uniqueIds, expected=44)."
         }
     } catch {
         Add-CheckResult "MAN-01" "Manifest Integrity" "FAIL" "Invalid JSON in manifest: $($_.Exception.Message)"
@@ -204,7 +204,7 @@ if (-not [string]::IsNullOrWhiteSpace($JsonOut)) {
     try {
         $report = [PSCustomObject]@{
             SchemaVersion = "1.0"
-            ToolVersion   = "4.80.17"
+            ToolVersion   = "4.81.1"
             ExecutedAt    = (Get-Date).ToString("o")
             AppDir        = $AppDir
             ReadOnly      = $true

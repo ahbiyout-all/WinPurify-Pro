@@ -70,11 +70,6 @@ namespace WinPurifyPro.Services
         public string CustomModuleIds { get; set; } = string.Empty;
 
         /// <summary>
-        /// [사용 중단] 레거시 호환용 옵션 (Windows 10/11 페이지 폴트 방지를 위해 기본 비활성)
-        /// </summary>
-        public bool AutoTrimRam { get; set; } = false;
-
-        /// <summary>
         /// 정화 전 실시간 세이프포인트(레지스트리 스냅샷) 자동 생성 여부
         /// </summary>
         public bool CreateSafepoint { get; set; } = true;
@@ -133,7 +128,7 @@ namespace WinPurifyPro.Services
 
         private static readonly HashSet<string> AllowedScheduleProfiles = new(StringComparer.OrdinalIgnoreCase)
         {
-            "safe", "deep", "performance", "gaming", "privacy", "all", "custom"
+            "safe", "deep", "performance", "gaming", "privacy", "zerotrace", "all", "custom"
         };
 
         internal static string NormalizeScheduleProfile(string? rawProfile)
@@ -289,7 +284,7 @@ namespace WinPurifyPro.Services
         /// <summary>
         /// 기존 호출 호환용 메서드
         /// </summary>
-        public static async Task<bool> RegisterTaskAsync(string frequency, int dayOfWeek, int hour, int minute, string profile = "safe", bool autoTrimRam = false)
+        public static async Task<bool> RegisterTaskAsync(string frequency, int dayOfWeek, int hour, int minute, string profile = "safe")
         {
             var config = new ScheduleConfig
             {
@@ -298,15 +293,14 @@ namespace WinPurifyPro.Services
                 Hour = hour,
                 Minute = minute,
                 Profile = profile,
-                AutoTrimRam = false,
                 CreateSafepoint = true
             };
             return await RegisterAdvancedTaskAsync(config).ConfigureAwait(false);
         }
 
-        public static async Task<bool> RegisterWeeklyTaskAsync(int dayOfWeek, int hour, int minute, string profile = "safe", bool autoTrimRam = false)
+        public static async Task<bool> RegisterWeeklyTaskAsync(int dayOfWeek, int hour, int minute, string profile = "safe")
         {
-            return await RegisterTaskAsync("WEEKLY", dayOfWeek, hour, minute, profile, false).ConfigureAwait(false);
+            return await RegisterTaskAsync("WEEKLY", dayOfWeek, hour, minute, profile).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -607,10 +601,7 @@ namespace WinPurifyPro.Services
                                 {
                                     string lid = (t.Id ?? string.Empty).ToLowerInvariant();
                                     return lid.Contains("recycle-bin") || lid.Contains("wer-crash") ||
-                                           lid.Contains("crash-dumps") || lid.Contains("crash-memory") ||
-                                           lid.Contains("wer-reports") || lid.Contains("temp") ||
-                                           lid.Contains("hiberfil") || lid.Contains("wsearch-edb") ||
-                                           lid.Contains("prefetch");
+                                           lid.Contains("temp") || lid.Contains("hiberfil");
                                 }
                                 return false;
                             }).ToList();

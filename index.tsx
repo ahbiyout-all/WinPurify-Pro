@@ -139,7 +139,7 @@ const LICENSE_TEXT_KO = `=======================================================
 1. 개발자는 본 계약 조건에 따라 사용자에게 비독점적이고 양도 불가능한 소프트웨어 사용 권한을 
    부여합니다.
 2. 개인 사용자 및 기업, 교육기관, 공공기관은 정식 라이선스 범위 내에서 Windows 운영체제 
-   기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 51개 핵심 정화 모듈, 클린 환경 인수인계, 
+   기반 PC 및 서버 환경에 본 소프트웨어를 설치하고, 44개 핵심 정화 모듈, 클린 환경 인수인계, 
    실시간 모니터링, 자동 스케줄러, 세이프포인트 백업 및 복원 기능을 자유롭게 사용할 수 있습니다.
 3. Unpacked Multi-File 정식 설치 또는 Portable 단독 실행 패키지 형태로 허가된 시스템에 
    배포하여 사용할 수 있습니다.
@@ -216,7 +216,7 @@ INSTALLING, OR USING WINPURIFY PRO.
 This End User License Agreement ("EULA") is a legal agreement between you (either an 
 individual or a single legal entity, hereinafter "User") and Lead Developer AhBiYout ("Licensor", 
 developer of WinPurify Pro) regarding the use of "WinPurify Pro" (including the 
-51-module optimization and clean handover suite, native C++ acceleration core PurifyEngineCore.dll, 
+44-module optimization and clean handover suite, native C++ acceleration core PurifyEngineCore.dll, 
 built-in Central Commander multi-PC fleet management console, opt-in WinPurifyAgentService 
 bench service, and associated documentation).
 
@@ -234,7 +234,7 @@ AND PROMPTLY REMOVE ALL COPIES FROM YOUR SYSTEM.
 1.2 You may deploy the Software in Unpacked Multi-File directory installation mode or 
     Standalone Portable mode for personal, educational, corporate, and commercial system 
     maintenance purposes.
-1.3 All features including 51 curated optimization modules, clean handover engine, real-time 
+1.3 All features including 44 curated optimization modules, clean handover engine, real-time 
     hardware telemetry, automation scheduler, and Live Safepoint registry backup are 
     authorized for operation under this license.
 
@@ -1150,207 +1150,6 @@ const App: React.FC = () => {
     ].join('\r\n');
   };
 
-  // =========================================================================
-  // 🛡️ Hardware Spec Verification Rules & Drift Interceptor State
-  // =========================================================================
-  interface HardwareSpecInfo {
-    cpuModel: string;
-    cpuCores: number;
-    cpuThreads: number;
-    cpuArchitecture: string;
-    ramTotalGb: number;
-    ramChannel: string;
-    storageType: string;
-    storageModel: string;
-    storageCapacityGb: number;
-    storageFreeGb: number;
-    gpuModel: string;
-    gpuVramGb: number;
-    secureBoot: boolean;
-    tpmVersion: string;
-    fingerprintHash: string;
-    verifiedAt: string;
-  }
-
-  const DEFAULT_BASELINE_SPEC: HardwareSpecInfo = {
-    cpuModel: 'Intel Core i7-13700K (13th Gen, Hybrid 8P+8E)',
-    cpuCores: 16,
-    cpuThreads: 24,
-    cpuArchitecture: 'x86_64 (AVX2/AVX-512 Ready, Hybrid 8P+8E)',
-    ramTotalGb: 16,
-    ramChannel: 'Dual-Channel (DDR5 5600 MT/s)',
-    storageType: 'NVMe Gen4 SSD',
-    storageModel: 'Samsung SSD 980 PRO 1TB (PCIe 4.0 x4)',
-    storageCapacityGb: 1000,
-    storageFreeGb: 324,
-    gpuModel: 'NVIDIA GeForce RTX 4070 (AD104)',
-    gpuVramGb: 12,
-    secureBoot: true,
-    tpmVersion: 'TPM 2.0 (Enabled)',
-    fingerprintHash: 'SHA256:7b1d9c24e88f01a39d885a54ccbf8912e9b0151f8931b2c45d6e2978f89012a4',
-    verifiedAt: '2026-10-09 10:00:00 (Baseline Established)'
-  };
-
-  const [baselineSpec, setBaselineSpec] = useState<HardwareSpecInfo>(DEFAULT_BASELINE_SPEC);
-  const [currentSpec, setCurrentSpec] = useState<HardwareSpecInfo>(DEFAULT_BASELINE_SPEC);
-  const [showHwVerifyModal, setShowHwVerifyModal] = useState<boolean>(false);
-  const [hwVerifyActiveTab, setHwVerifyActiveTab] = useState<'status' | 'rules' | 'audit'>('status');
-  const [isHwScanning, setIsHwScanning] = useState<boolean>(false);
-  const [hwScanProgress, setHwScanProgress] = useState<number>(0);
-  const [hwScanStep, setHwScanStep] = useState<string>('');
-  const [hwReportCopied, setHwReportCopied] = useState<boolean>(false);
-  const [hwAuditLogs, setHwAuditLogs] = useState<string[]>([
-    `[2026-10-09 10:00:00] [HW-BASELINE] 기준 하드웨어 핑거프린트 최초 등록 완료 (SHA256:7b1d9c...)`,
-    `[2026-10-09 10:00:01] [HW-POLICY] ${INITIAL_MODULES.length}개 정선 최적화 모듈이 16GB DDR5 / NVMe Gen4 기준 프로필로 정합성 동기화됨`,
-    `[2026-10-09 10:00:01] [HW-VERIFY] 5대 하드웨어 스펙 검증 규칙(WPP-RULE-HW-2026-V1) 정상 통과 (MATCH)`
-  ]);
-
-  const isHwDriftDetected = (
-    currentSpec.cpuModel !== baselineSpec.cpuModel ||
-    currentSpec.cpuCores !== baselineSpec.cpuCores ||
-    currentSpec.ramTotalGb !== baselineSpec.ramTotalGb ||
-    currentSpec.storageType !== baselineSpec.storageType ||
-    currentSpec.storageCapacityGb !== baselineSpec.storageCapacityGb ||
-    currentSpec.gpuModel !== baselineSpec.gpuModel ||
-    currentSpec.fingerprintHash !== baselineSpec.fingerprintHash
-  );
-
-  const handleRunHardwareVerification = () => {
-    if (isHwScanning) return;
-    setIsHwScanning(true);
-    setHwScanProgress(15);
-    setHwScanStep('Rule 1: CPUID & SMBIOS 불변 핑거프린트 SHA-256 서명 산출 중...');
-
-    setTimeout(() => {
-      setHwScanProgress(40);
-      setHwScanStep('Rule 2 & 3: CPU 코어 토폴로지 & 물리 RAM · 페이지 캐시 정책 대조 중...');
-
-      setTimeout(() => {
-        setHwScanProgress(75);
-        setHwScanStep('Rule 4 & 5: 스토리지 NVMe/SSD TRIM 상태 및 GPU/UEFI 보안 검증 중...');
-
-        setTimeout(() => {
-          setHwScanProgress(100);
-          const hasDrift = isHwDriftDetected;
-          const statusText = hasDrift 
-            ? '⚠️ 하드웨어 드리프트 감지됨! 기준 스펙과의 불일치 발생 (신규 기준치 승인 필요)'
-            : '✅ 5대 하드웨어 스펙 검증 규칙(WPP-RULE-HW-2026-V1) 전 항목 100% 정상 통과';
-          setHwScanStep(statusText);
-
-          const logMsg = `[HW-VERIFY] 하드웨어 스펙 검증 실행: ${hasDrift ? '드리프트 감지' : '기준치 일치'} (CPU: ${currentSpec.cpuModel}, RAM: ${currentSpec.ramTotalGb}GB, 스토리지: ${currentSpec.storageType})`;
-          setHwAuditLogs(prev => [logMsg, ...prev]);
-          addLog(logMsg);
-
-          if (hasDrift) {
-            playAlertSound('warning');
-            dispatchTrayNotification('⚠️ 하드웨어 스펙 변경 감지', '설치된 RAM/스토리지 또는 CPU 스펙이 변경되었습니다. 최적화 재조율을 위해 기준치를 갱신하세요.', 'warning');
-          } else {
-            playAlertSound('complete');
-            dispatchTrayNotification('✅ 하드웨어 검증 완료', '현재 하드웨어 스펙이 등록된 기준치와 100% 일치합니다.', 'success');
-          }
-
-          setTimeout(() => {
-            setIsHwScanning(false);
-          }, 1500);
-        }, 500);
-      }, 500);
-    }, 500);
-  };
-
-  const handleRenewBaselineAndRetune = () => {
-    setBaselineSpec(currentSpec);
-    setHasSafepoint(true);
-    const spId = Date.now().toString(16).slice(-6).toUpperCase();
-    setSafepointMeta({ id: spId, timestamp: new Date().toLocaleTimeString(), regFileCount: 4, note: '하드웨어 스펙 갱신 전 스냅샷' });
-    playAlertSound('complete');
-
-    const msg1 = `[Live Safepoint] 하드웨어 스펙 갱신 전 레지스트리 안전 스냅샷 자동 생성 완료 (#${spId})`;
-    const msg2 = `[HW-BASELINE-RENEW] 신규 하드웨어 기준치(Baseline) 승인 완료: RAM ${currentSpec.ramTotalGb}GB, 스토리지 ${currentSpec.storageType} (${currentSpec.storageCapacityGb}GB)`;
-    const msg3 = `[HW-RE-TUNE] ${modules.length}개 정선 모듈 재조율 완결 (VSS 한도 10% 재할당, I/O 스레드 풀 확장)`;
-
-    setHwAuditLogs(prev => [msg3, msg2, msg1, ...prev]);
-    addLog(msg1);
-    addLog(msg2);
-    addLog(msg3);
-
-    dispatchTrayNotification(
-      '🛡️ 신규 하드웨어 기준치 갱신 완료',
-      `RAM ${currentSpec.ramTotalGb}GB 및 신규 스토리지에 맞추어 ${modules.length}개 정선 모듈 파이프라인이 안전하게 재조율되었습니다.`,
-      'success'
-    );
-  };
-
-  const handleResetHwVerifyDefaults = () => {
-    setBaselineSpec(DEFAULT_BASELINE_SPEC);
-    setCurrentSpec(DEFAULT_BASELINE_SPEC);
-    setRamGb({ used: 5.4, total: 16.0 });
-    setHwVerifyActiveTab('status');
-    setIsHwScanning(false);
-    setHwScanProgress(0);
-    setHwScanStep('');
-    const msg = '[HW-RESET] 하드웨어 스펙 기준치가 순정 기본값(16GB DDR5 / 1TB NVMe)으로 복원되었습니다.';
-    setHwAuditLogs(prev => [msg, ...prev]);
-    addLog(msg);
-  };
-
-  const generateHardwareVerificationReport = () => {
-    const timestamp = new Date().toLocaleString('ko-KR');
-    const hasDrift = isHwDriftDetected;
-
-    return [
-      `================================================================================`,
-      `          WINPURIFY PRO - HARDWARE SPECIFICATION VERIFICATION REPORT            `,
-      `                (Formal Verification Under Rule WPP-RULE-HW-2026-V1)            `,
-      `================================================================================`,
-      ` Verification Timestamp : ${timestamp}`,
-      ` Software Version       : v${APP_VERSION} Enterprise (PurifyEngineCore.dll Active)`,
-      ` Audit Authority        : AhBiYout (AhBiYout-all)`,
-      ` Verification Status    : ${hasDrift ? '⚠️ DRIFT DETECTED (ACTION REQUIRED)' : '🟢 100% COMPLIANT (MATCH)'}`,
-      `--------------------------------------------------------------------------------`,
-      ` 1. HARDWARE SPECIFICATION COMPARISON (BASELINE vs CURRENT)`,
-      `--------------------------------------------------------------------------------`,
-      ` [CPU Processor]`,
-      `   • Baseline : ${baselineSpec.cpuModel} (${baselineSpec.cpuCores}C / ${baselineSpec.cpuThreads}T)`,
-      `   • Current  : ${currentSpec.cpuModel} (${currentSpec.cpuCores}C / ${currentSpec.cpuThreads}T)`,
-      `   • Status   : ${baselineSpec.cpuModel === currentSpec.cpuModel ? 'MATCH (동일)' : '⚠️ CHANGED (변경 감지)'}`,
-      ``,
-      ` [Physical RAM Memory]`,
-      `   • Baseline : ${baselineSpec.ramTotalGb} GB (${baselineSpec.ramChannel})`,
-      `   • Current  : ${currentSpec.ramTotalGb} GB (${currentSpec.ramChannel})`,
-      `   • Status   : ${baselineSpec.ramTotalGb === currentSpec.ramTotalGb ? 'MATCH (동일)' : '⚠️ CHANGED (용량 변동)'}`,
-      ``,
-      ` [Primary Storage Subsystem]`,
-      `   • Baseline : ${baselineSpec.storageModel} [${baselineSpec.storageType}] (${baselineSpec.storageCapacityGb} GB)`,
-      `   • Current  : ${currentSpec.storageModel} [${currentSpec.storageType}] (${currentSpec.storageCapacityGb} GB)`,
-      `   • Status   : ${baselineSpec.storageModel === currentSpec.storageModel ? 'MATCH (동일)' : '⚠️ CHANGED (디스크 교체)'}`,
-      ``,
-      ` [Graphics & Display Adapter]`,
-      `   • Baseline : ${baselineSpec.gpuModel} (${baselineSpec.gpuVramGb} GB VRAM)`,
-      `   • Current  : ${currentSpec.gpuModel} (${currentSpec.gpuVramGb} GB VRAM)`,
-      `   • Status   : ${baselineSpec.gpuModel === currentSpec.gpuModel ? 'MATCH (동일)' : '⚠️ CHANGED (GPU 변동)'}`,
-      ``,
-      ` [Hardware Fingerprint SHA-256 Hash]`,
-      `   • Baseline : ${baselineSpec.fingerprintHash}`,
-      `   • Current  : ${currentSpec.fingerprintHash}`,
-      `   • Status   : ${baselineSpec.fingerprintHash === currentSpec.fingerprintHash ? 'VALID HASH (무결성 통과)' : '⚠️ DRIFT HASH (지문 불일치)'}`,
-      `--------------------------------------------------------------------------------`,
-      ` 2. THE 5 DECLARED VERIFICATION RULES COMPLIANCE AUDIT`,
-      `--------------------------------------------------------------------------------`,
-      ` [Rule 1] 기준 하드웨어 지문 및 불변 무결성 해시 검증 : ${baselineSpec.fingerprintHash === currentSpec.fingerprintHash ? 'PASS' : 'DRIFT'}`,
-      ` [Rule 2] CPU 코어 토폴로지 및 명령어 세트 검증       : ${baselineSpec.cpuCores === currentSpec.cpuCores ? 'PASS' : 'DRIFT'}`,
-      ` [Rule 3] 물리 RAM 용량 및 대역폭/페이징 검증        : ${baselineSpec.ramTotalGb === currentSpec.ramTotalGb ? 'PASS' : 'DRIFT'}`,
-      ` [Rule 4] 스토리지 미디어 티어 및 NVMe/TRIM 검증      : ${baselineSpec.storageType === currentSpec.storageType ? 'PASS' : 'DRIFT'}`,
-      ` [Rule 5] GPU 디스플레이 어댑터 및 UEFI 보안 검증    : ${baselineSpec.gpuModel === currentSpec.gpuModel ? 'PASS' : 'DRIFT'}`,
-      `--------------------------------------------------------------------------------`,
-      ` 3. AUDIT TRAIL LOGS (%ProgramData%\\WinPurifyPro\\Logs\\HardwareVerification.log)`,
-      `--------------------------------------------------------------------------------`,
-      ...hwAuditLogs.map(l => ` ${l}`),
-      `================================================================================`,
-      ` End of Hardware Audit Report - WinPurify Pro Automated Intelligence`,
-      `================================================================================`
-    ].join('\n');
-  };
-
   // System Tray & Notification Center State
   interface TrayToastItem {
     id: string;
@@ -1930,12 +1729,7 @@ const App: React.FC = () => {
     if (!autoRefreshEnabled || !showCommanderModal) return;
     const timer = window.setInterval(() => {
       if (commanderBusyRef.current) return;
-      setRemoteNodes(prev => prev.map(n => n.online ? {
-        ...n,
-        cpu: Math.max(4, Math.min(92, Math.round(n.cpu + (Math.random() * 10 - 5)))),
-        ramPercent: Math.max(15, Math.min(90, Math.round(n.ramPercent + (Math.random() * 6 - 3))))
-      } : n));
-      setCommanderLogs(prev => [`[자동 갱신] ${new Date().toLocaleTimeString('ko-KR')} 텔레메트리 주기 갱신 (${autoRefreshSeconds}초 주기)`, ...prev.slice(0, 79)]);
+      setCommanderLogs(prev => [`[레이아웃 프리뷰] ${new Date().toLocaleTimeString('ko-KR')} 텔레메트리 주기 상태 확인 (${autoRefreshSeconds}초 주기 — 정적 프리뷰 모드)`, ...prev.slice(0, 79)]);
     }, autoRefreshSeconds * 1000);
     return () => window.clearInterval(timer);
   }, [autoRefreshEnabled, autoRefreshSeconds, showCommanderModal]);
@@ -2244,48 +2038,6 @@ const App: React.FC = () => {
   const [showLicenseModal, setShowLicenseModal] = useState<boolean>(false);
   const [licenseLang, setLicenseLang] = useState<'ko' | 'en'>('ko');
   const [licenseCopied, setLicenseCopied] = useState<boolean>(false);
-
-  // Pro 90-Day Trial License State
-  const [proLicenseKeyInput, setProLicenseKeyInput] = useState<string>('PRO-TRIAL-90DAYS-2026');
-  const [isProActive, setIsProActive] = useState<boolean>(() => {
-    const saved = localStorage.getItem('winpurify_pro_active');
-    const expiry = localStorage.getItem('winpurify_trial_expiry');
-    if (saved === 'true' && expiry) {
-      return Date.now() < parseInt(expiry, 10);
-    }
-    return true; // Default active for trial experience
-  });
-  const [proRemainingDays, setProRemainingDays] = useState<number>(() => {
-    const expiry = localStorage.getItem('winpurify_trial_expiry');
-    if (expiry) {
-      const remaining = Math.ceil((parseInt(expiry, 10) - Date.now()) / (1000 * 60 * 60 * 24));
-      return Math.max(0, remaining);
-    }
-    return 90; // Default 90 days
-  });
-  const [proActivationMsg, setProActivationMsg] = useState<string>('💎 90일 임시 시험용 Pro 라이선스가 활성화되었습니다. 특수 고급 기능(C++ 네이티브 가속, 세이프포인트 복원, 무음 스케줄러, 원격 플릿 관제)을 모두 이용할 수 있습니다.');
-
-  const handleActivateProTrial = (customKey?: string) => {
-    const keyToUse = customKey || proLicenseKeyInput || 'PRO-TRIAL-90DAYS-2026';
-    const now = Date.now();
-    const expiry = now + 90 * 24 * 60 * 60 * 1000; // 90 days from now
-    localStorage.setItem('winpurify_pro_active', 'true');
-    localStorage.setItem('winpurify_pro_key', keyToUse);
-    localStorage.setItem('winpurify_trial_activated', now.toString());
-    localStorage.setItem('winpurify_trial_expiry', expiry.toString());
-    setIsProActive(true);
-    setProRemainingDays(90);
-    setProActivationMsg(`💎 90일 임시 시험용 Pro 키(${keyToUse})가 활성화되었습니다! (특수 Pro 모듈 전체 해제 / D-90일 남음)`);
-  };
-
-  const handleDeactivatePro = () => {
-    localStorage.removeItem('winpurify_pro_active');
-    localStorage.removeItem('winpurify_pro_key');
-    localStorage.removeItem('winpurify_trial_activated');
-    localStorage.removeItem('winpurify_trial_expiry');
-    setIsProActive(false);
-    setProActivationMsg('Standard 무료 라이선스로 전환되었습니다.');
-  };
 
   const [isAccountPurging, setIsAccountPurging] = useState<boolean>(false);
   const [terminateProcessesBeforePurge, setTerminateProcessesBeforePurge] = useState<boolean>(true);
@@ -2720,15 +2472,15 @@ const App: React.FC = () => {
   const [scheduleTestProgress, setScheduleTestProgress] = useState<number>(0);
   const [scheduleCopiedCmd, setScheduleCopiedCmd] = useState<boolean>(false);
 
-  // Live Hardware Simulation Metrics
-  const [cpuUsage, setCpuUsage] = useState<number>(14);
-  const [ramUsagePercent, setRamUsagePercent] = useState<number>(42);
-  const [ramGb, setRamGb] = useState<{ used: number; total: number }>({ used: 6.7, total: 16.0 });
+  // Layout Preview Baseline Metrics (Static Reference — real metrics run in WPF Native Engine)
+  const [cpuUsage] = useState<number>(14);
+  const [ramUsagePercent] = useState<number>(42);
+  const [ramGb] = useState<{ used: number; total: number }>({ used: 6.7, total: 16.0 });
 
   const [logs, setLogs] = useState<string[]>([
-    `[SYS-INIT] WinPurify Pro v${APP_VERSION} Native Engine Core online (${INITIAL_MODULES.length} Curated Modules / 3-Tier MultiEngine).`,
-    `[COMMANDER] 통합 WPF Central Commander (--commander) 준비 완료 — TLS 9874 Opt-In 벤치 원격 제어 지원.`,
-    `[LOG-SYSTEM] 컴퓨터 디스크 로그 자동 저장 엔진 활성화됨 (Logs\\WinPurifyPro_YYYYMMDD.log).`,
+    `[SYS-INIT] WinPurify Pro v${APP_VERSION} WPF Layout Preview (${INITIAL_MODULES.length} Curated Modules / 3-Tier MultiEngine).`,
+    `[COMMANDER] 통합 WPF Central Commander (--commander) 레이아웃 프리뷰 준비 완료 — TLS 9874 Opt-In 벤치 지원.`,
+    `[LOG-SYSTEM] WPF 데스크톱 앱 실행 시 로컬 디스크 로그 자동 저장 (Logs\\WinPurifyPro_YYYYMMDD.log).`,
     `[FIREWALL] Windows 방화벽 원격 에이전트 규칙: 기본 비활성(Opt-In 벤치 실행 시 TLS:9874 / UDP:9871 등록 · 인수인계 시 자동 회수).`,
     `[DISPATCHER] 3-Tier Multi-Engine Failover Mesh configured (Native C++ -> Fast CLI -> Sandbox PS).`,
     `[AUTOMATION] Task Scheduler & Unified WPF Deployment Pipeline Ready.`
@@ -2761,11 +2513,6 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCpuUsage(Math.floor(8 + Math.random() * 18));
-      setRamUsagePercent(prev => Math.min(95, Math.max(20, prev + (Math.random() * 2 - 1))));
-    }, 2000);
-
     // 앱 기동 1.5초 후 백그라운드로 최신 버전 검사 수행 -> 업데이트 발견 시 알림 팝업창 자동 실행
     const autoUpdateTimer = setTimeout(() => {
       handleCheckGitHubUpdates(false);
@@ -2777,7 +2524,6 @@ const App: React.FC = () => {
     }, 3600000);
 
     return () => {
-      clearInterval(timer);
       clearTimeout(autoUpdateTimer);
       clearInterval(hourlyInterval);
     };
@@ -2940,13 +2686,8 @@ const App: React.FC = () => {
       if (m.category === 'Storage') {
         const isZeroTraceStorage = m.id.includes('recycle-bin') ||
                                    m.id.includes('wer-crash') ||
-                                   m.id.includes('crash-dumps') ||
-                                   m.id.includes('crash-memory') ||
-                                   m.id.includes('wer-reports') ||
                                    m.id.includes('temp') ||
-                                   m.id.includes('hiberfil') ||
-                                   m.id.includes('wsearch-edb') ||
-                                   m.id.includes('prefetch');
+                                   m.id.includes('hiberfil');
         return { ...m, selected: isZeroTraceStorage };
       }
 
@@ -3755,6 +3496,13 @@ const App: React.FC = () => {
               <span id="version-badge" className="text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded border border-slate-600/40 opacity-85">
                 v{APP_VERSION}
               </span>
+              <span
+                id="layout-preview-badge"
+                title="웹 앱은 WPF 데스크톱 UI 레이아웃 검증용 프리뷰이며, 실제 OS/레지스트리 제어는 WPF(.exe)에서 실행됩니다."
+                className="text-[10px] font-medium px-2 py-0.5 rounded border border-sky-500/40 bg-sky-500/10 text-sky-300"
+              >
+                WPF 레이아웃 프리뷰
+              </span>
             </div>
             <div className={`flex flex-wrap items-center gap-2 text-[11px] ${currentTheme.headerSub}`}>
               <span>Clean Handover &amp; Fresh Environment Suite</span>
@@ -4017,14 +3765,6 @@ const App: React.FC = () => {
             >
               <Search className="w-3.5 h-3.5 text-sky-400 shrink-0" />
               <span>모듈 전수 스캔 대시보드</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowHwVerifyModal(true)}
-              className="w-full text-left px-2.5 py-1.5 rounded-md border border-slate-700/70 hover:bg-slate-800/60 text-xs font-medium flex items-center gap-2 cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-              <span>{isHwDriftDetected ? 'HW 스펙 변경 확인' : '하드웨어 무결성 검증'}</span>
             </button>
             <button
               type="button"
@@ -6823,70 +6563,6 @@ const App: React.FC = () => {
               </button>
             </div>
 
-            {/* 💎 90일 임시 시험용 Pro 라이선스 키 등록 / 활성화 카드 */}
-            <div className="px-6 py-3.5 bg-gradient-to-r from-amber-950/70 via-slate-900 to-amber-950/50 border-b border-amber-500/30">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 font-bold text-sm">
-                    💎
-                  </div>
-                  <div>
-                    <div className="text-xs font-bold text-amber-300 flex items-center gap-2">
-                      <span>Pro 90일 무료 임시 시험용 라이선스 키 등록</span>
-                      {isProActive && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono font-bold">
-                          PRO ACTIVE (D-{proRemainingDays}일 남음)
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-300">
-                      C++ 코어 가속, 무제한 세이프포인트 복원, 백그라운드 무음 스케줄러, 원격 플릿 관제 등 <strong>모든 Pro 특수 고급 기능을 90일간 제한 없이 시험 체험</strong>할 수 있습니다.
-                    </p>
-                  </div>
-                </div>
-
-                {!isProActive ? (
-                  <button
-                    onClick={() => handleActivateProTrial('PRO-TRIAL-90DAYS-2026')}
-                    className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-xs shadow-md shadow-amber-500/20 transition flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <span>⚡ 90일 임시 시험용 Pro 키 즉시 발급 및 활성화</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleDeactivatePro}
-                    className="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-semibold transition cursor-pointer shrink-0"
-                  >
-                    <span>Standard 무료 버전으로 전환</span>
-                  </button>
-                )}
-              </div>
-
-              {/* Key Input Bar */}
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="text"
-                  value={proLicenseKeyInput}
-                  onChange={(e) => setProLicenseKeyInput(e.target.value)}
-                  placeholder="예: PRO-TRIAL-90DAYS-2026"
-                  className="flex-1 px-3 py-1.5 rounded-lg bg-slate-950 border border-amber-500/40 text-amber-300 text-xs font-mono focus:outline-none focus:border-amber-400"
-                />
-                <button
-                  onClick={() => handleActivateProTrial(proLicenseKeyInput)}
-                  className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition cursor-pointer shrink-0"
-                >
-                  임시 Pro 키 활성화
-                </button>
-              </div>
-
-              {proActivationMsg && (
-                <div className="mt-2 text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
-                  <span>✅</span>
-                  <span>{proActivationMsg}</span>
-                </div>
-              )}
-            </div>
-
             {/* Language Selector Bar & Action Controls */}
             <div className="px-6 py-3 bg-slate-950/60 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -7112,7 +6788,6 @@ const App: React.FC = () => {
                   onClick={() => {
                     setLicenseLang('ko');
                     setLicenseCopied(false);
-                    setProLicenseKeyInput('PRO-TRIAL-90DAYS-2026');
                   }}
                   className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
                 >
@@ -7741,476 +7416,6 @@ const App: React.FC = () => {
         onClearHistory={handleClearExecutionReports}
         onLogAction={addLog}
       />
-
-      {/* ================================================================= */}
-      {/* 🛡️ Hardware Spec Verification Center & Rule Declaration Modal     */}
-      {/* ================================================================= */}
-      {showHwVerifyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-          <div className="w-full max-w-3xl bg-slate-900 border border-indigo-500/60 rounded-2xl shadow-2xl shadow-indigo-500/30 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200 max-h-[92vh]">
-            {/* Header */}
-            <div className="px-6 py-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400 font-bold text-xl">
-                  🛡️
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-slate-100 text-base">하드웨어 스펙 검증 센터 &amp; 규칙 선언</h3>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
-                      WPP-RULE-HW-2026-V1
-                    </span>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold border ${
-                      isHwDriftDetected
-                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse'
-                        : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                    }`}>
-                      {isHwDriftDetected ? '⚠️ 드리프트 감지 (재조율 필요)' : '🟢 기준치 일치 (100% Match)'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    CPU 코어 토폴로지, RAM 용량, NVMe/SSD 티어 및 GPU/보안 핑거프린트 스펙 검증 및 {modules.length}개 모듈 최적화 동기화
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => {
-                  setHwVerifyActiveTab('status');
-                  setShowHwVerifyModal(false);
-                }}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Navigation Tabs */}
-            <div className="flex border-b border-slate-800 bg-slate-950/60 px-6">
-              {[
-                { id: 'status', label: '1. 스펙 대조 및 실시간 검증', icon: '⚡' },
-                { id: 'rules', label: '2. 5대 하드웨어 검증 규칙 선언문', icon: '📜' },
-                { id: 'audit', label: '3. 감사 로그 및 리포트', icon: '📂' }
-              ].map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setHwVerifyActiveTab(tab.id as any)}
-                  className={`py-3 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
-                    hwVerifyActiveTab === tab.id
-                      ? 'border-indigo-400 text-indigo-300 bg-indigo-500/10'
-                      : 'border-transparent text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <span>{tab.icon}</span>
-                  <span>{tab.label}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* Scan Animation Banner */}
-            {isHwScanning && (
-              <div className="px-6 py-2.5 bg-indigo-950/90 border-b border-indigo-500/50 animate-pulse">
-                <div className="flex items-center justify-between text-xs text-indigo-200 font-bold mb-1">
-                  <span className="flex items-center gap-2">
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>{hwScanStep}</span>
-                  </span>
-                  <span>{hwScanProgress}%</span>
-                </div>
-                <div className="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
-                  <div className="bg-indigo-400 h-full transition-all duration-300" style={{ width: `${hwScanProgress}%` }}></div>
-                </div>
-              </div>
-            )}
-
-            {/* Body */}
-            <div className="p-6 space-y-4 max-h-[62vh] overflow-y-auto">
-              {/* TAB 1: STATUS & COMPARISON */}
-              {hwVerifyActiveTab === 'status' && (
-                <div className="space-y-4">
-                  {/* Warning Strip if Drift Detected */}
-                  {isHwDriftDetected && (
-                    <div className="p-3.5 rounded-xl bg-amber-950/70 border border-amber-500/50 text-amber-200 text-xs flex items-center justify-between gap-3 animate-in fade-in duration-150">
-                      <div className="flex items-center gap-2.5">
-                        <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
-                        <div>
-                          <div className="font-bold text-amber-300">하드웨어 스펙 변경(Hardware Drift)이 감지되었습니다!</div>
-                          <div className="text-[11px] text-amber-200/90 mt-0.5">
-                            물리 RAM 또는 스토리지 구성이 기준치와 다릅니다. 기존 최적화 프리셋이 비효율적일 수 있으므로 신규 기준치를 승인하고 {modules.length}개 모듈을 재조율하십시오.
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        onClick={handleRenewBaselineAndRetune}
-                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shrink-0 cursor-pointer shadow-md"
-                      >
-                        신규 기준치 승인 &amp; 재조율
-                      </button>
-                    </div>
-                  )}
-
-                  {/* 4-Card Hardware Comparison Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {/* CPU Card */}
-                    <div
-                      onMouseEnter={e =>
-                        showCardTooltip(e, {
-                          title: 'CPU 프로세서 토폴로지 (Rule 2)',
-                          badge: baselineSpec.cpuModel === currentSpec.cpuModel ? 'MATCH' : 'CHANGED',
-                          description: '물리 코어 수, 논리 스레드 수 및 하이브리드 토폴로지 변경 여부를 대조하여 PurifyEngineCore 병렬 워커 스레드를 동적 재계산합니다.',
-                          metaLeft: `${currentSpec.cpuCores}C / ${currentSpec.cpuThreads}T`,
-                          metaRight: currentSpec.cpuArchitecture
-                        })
-                      }
-                      onMouseLeave={hideCardTooltip}
-                      className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
-                    >
-                      <div className="flex items-center justify-between text-xs pb-1 border-b border-slate-850">
-                        <span className="font-bold text-sky-400 flex items-center gap-1.5">
-                          <Cpu className="w-4 h-4" />
-                          <span>CPU 프로세서 토폴로지 (Rule 2)</span>
-                        </span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
-                          baselineSpec.cpuModel === currentSpec.cpuModel ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
-                        }`}>
-                          {baselineSpec.cpuModel === currentSpec.cpuModel ? 'MATCH' : 'CHANGED'}
-                        </span>
-                      </div>
-                      <div className="text-xs space-y-1">
-                        <div><strong className="text-slate-200">{currentSpec.cpuModel}</strong></div>
-                        <div className="text-[11px] text-slate-400 font-mono">
-                          코어: {currentSpec.cpuCores} 코어 / {currentSpec.cpuThreads} 스레드 | {currentSpec.cpuArchitecture}
-                        </div>
-                        <div className="text-[10px] text-slate-500 pt-1">
-                          기준치: {baselineSpec.cpuModel} ({baselineSpec.cpuCores}C/{baselineSpec.cpuThreads}T)
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* RAM Card */}
-                    <div
-                      onMouseEnter={e =>
-                        showCardTooltip(e, {
-                          title: '물리 RAM 용량 및 대역폭 (Rule 3)',
-                          badge: baselineSpec.ramTotalGb === currentSpec.ramTotalGb ? 'MATCH' : `DRIFT (${currentSpec.ramTotalGb}GB)`,
-                          description: '물리 RAM 증설 또는 슬롯 이상(축소) 감지 시 OS 페이지 캐시 보존 정책과 디스크 I/O 버퍼 크기를 자동 재조율합니다.',
-                          metaLeft: currentSpec.ramChannel,
-                          metaRight: `기준: ${baselineSpec.ramTotalGb} GB`
-                        })
-                      }
-                      onMouseLeave={hideCardTooltip}
-                      className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
-                    >
-                      <div className="flex items-center justify-between text-xs pb-1 border-b border-slate-850">
-                        <span className="font-bold text-emerald-400 flex items-center gap-1.5">
-                          <Activity className="w-4 h-4" />
-                          <span>물리 RAM 용량 및 대역폭 (Rule 3)</span>
-                        </span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
-                          baselineSpec.ramTotalGb === currentSpec.ramTotalGb ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300 animate-pulse'
-                        }`}>
-                          {baselineSpec.ramTotalGb === currentSpec.ramTotalGb ? 'MATCH' : `DRIFT (${currentSpec.ramTotalGb}GB)`}
-                        </span>
-                      </div>
-                      <div className="text-xs space-y-1">
-                        <div><strong className="text-slate-200">{currentSpec.ramTotalGb} GB Total Physical RAM</strong></div>
-                        <div className="text-[11px] text-slate-400 font-mono">{currentSpec.ramChannel}</div>
-                        <div className="text-[10px] text-slate-500 pt-1">
-                          기준치: {baselineSpec.ramTotalGb} GB ({baselineSpec.ramChannel})
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Storage Card */}
-                    <div
-                      onMouseEnter={e =>
-                        showCardTooltip(e, {
-                          title: '스토리지 미디어 티어 & TRIM (Rule 4)',
-                          badge: baselineSpec.storageModel === currentSpec.storageModel ? 'MATCH' : 'CHANGED',
-                          description: 'NVMe SSD / SATA SSD / HDD 장치를 자동 판별하여 TRIM 활성화 및 볼륨 섀도우 복사본(VSS) 안전 한도를 조정합니다.',
-                          metaLeft: `${currentSpec.storageType} (${currentSpec.storageCapacityGb} GB)`,
-                          metaRight: `여유 ${currentSpec.storageFreeGb} GB`
-                        })
-                      }
-                      onMouseLeave={hideCardTooltip}
-                      className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
-                    >
-                      <div className="flex items-center justify-between text-xs pb-1 border-b border-slate-850">
-                        <span className="font-bold text-amber-400 flex items-center gap-1.5">
-                          <HardDrive className="w-4 h-4" />
-                          <span>스토리지 미디어 티어 &amp; TRIM (Rule 4)</span>
-                        </span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
-                          baselineSpec.storageModel === currentSpec.storageModel ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
-                        }`}>
-                          {baselineSpec.storageModel === currentSpec.storageModel ? 'MATCH' : 'CHANGED'}
-                        </span>
-                      </div>
-                      <div className="text-xs space-y-1">
-                        <div><strong className="text-slate-200">{currentSpec.storageModel}</strong></div>
-                        <div className="text-[11px] text-slate-400 font-mono">
-                          미디어: {currentSpec.storageType} | 총용량: {currentSpec.storageCapacityGb} GB (여유: {currentSpec.storageFreeGb} GB)
-                        </div>
-                        <div className="text-[10px] text-slate-500 pt-1">
-                          기준치: {baselineSpec.storageModel} ({baselineSpec.storageCapacityGb} GB)
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* GPU & Security Card */}
-                    <div
-                      onMouseEnter={e =>
-                        showCardTooltip(e, {
-                          title: 'GPU 가속 & UEFI 무결성 (Rule 1 & 5)',
-                          badge: baselineSpec.gpuModel === currentSpec.gpuModel ? 'MATCH' : 'CHANGED',
-                          description: '디스플레이 어댑터 VRAM과 TPM/SecureBoot 무결성을 검증하며 GPU 교체 시 구형 셰이더 캐시를 자동 갱신합니다.',
-                          metaLeft: `${currentSpec.tpmVersion} · VRAM ${currentSpec.gpuVramGb} GB`,
-                          metaRight: `SecureBoot: ${currentSpec.secureBoot ? 'Active' : 'Disabled'}`
-                        })
-                      }
-                      onMouseLeave={hideCardTooltip}
-                      className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2"
-                    >
-                      <div className="flex items-center justify-between text-xs pb-1 border-b border-slate-850">
-                        <span className="font-bold text-indigo-400 flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4" />
-                          <span>GPU 가속 &amp; UEFI 무결성 (Rule 1 &amp; 5)</span>
-                        </span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded font-bold ${
-                          baselineSpec.gpuModel === currentSpec.gpuModel ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
-                        }`}>
-                          {baselineSpec.gpuModel === currentSpec.gpuModel ? 'MATCH' : 'CHANGED'}
-                        </span>
-                      </div>
-                      <div className="text-xs space-y-1">
-                        <div><strong className="text-slate-200">{currentSpec.gpuModel}</strong></div>
-                        <div className="text-[11px] text-slate-400 font-mono">
-                          VRAM: {currentSpec.gpuVramGb} GB | {currentSpec.tpmVersion} | SecureBoot: {currentSpec.secureBoot ? 'Active' : 'Disabled'}
-                        </div>
-                        <div className="text-[10px] text-slate-500 pt-1">
-                          기준치: {baselineSpec.gpuModel} ({baselineSpec.gpuVramGb} GB VRAM)
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Fingerprint Hash Strip */}
-                  <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1 font-mono text-[11px]">
-                    <div className="flex items-center justify-between text-slate-400">
-                      <span className="font-bold text-slate-300">🔑 하드웨어 지문 (SHA-256 System Fingerprint)</span>
-                      <span className={baselineSpec.fingerprintHash === currentSpec.fingerprintHash ? 'text-emerald-400' : 'text-amber-400'}>
-                        {baselineSpec.fingerprintHash === currentSpec.fingerprintHash ? '✓ HASH INTEGRITY VERIFIED' : '⚠️ HASH DRIFT DETECTED'}
-                      </span>
-                    </div>
-                    <div className="truncate text-slate-400 text-[10px]">
-                      현재 해시: <span className="text-sky-300">{currentSpec.fingerprintHash}</span>
-                    </div>
-                    <div className="truncate text-slate-500 text-[10px]">
-                      기준 해시: <span className="text-slate-400">{baselineSpec.fingerprintHash}</span>
-                    </div>
-                  </div>
-
-                  {/* Actions Toolbar */}
-                  <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={handleRunHardwareVerification}
-                        disabled={isHwScanning}
-                        className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${isHwScanning ? 'animate-spin' : ''}`} />
-                        <span>{isHwScanning ? '스펙 진단 중...' : '⚡ 하드웨어 스펙 정밀 검증'}</span>
-                      </button>
-                    </div>
-
-                    <button
-                      onClick={handleRenewBaselineAndRetune}
-                      className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md shadow-emerald-600/30 transition flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>신규 기준치 승인 &amp; {modules.length}개 모듈 재조율</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 2: DECLARED RULES TEXT */}
-              {hwVerifyActiveTab === 'rules' && (
-                <div className="space-y-3 text-xs leading-relaxed">
-                  <div className="p-3 rounded-xl bg-indigo-950/40 border border-indigo-800/40 text-indigo-200">
-                    <strong>📌 선언문 규정 코드: WPP-RULE-HW-2026-V1</strong><br />
-                    본 규정은 WinPurify Pro 구동 시스템의 하드웨어 스펙 변경 발생 시 최적화 모듈과 커널 API의 정합성을 보장하기 위해 선언된 영구적 규칙입니다.
-                  </div>
-
-                  <div className="space-y-3">
-                    <div
-                      onMouseEnter={e =>
-                        showCardTooltip(e, {
-                          title: 'Rule 1: 기준 하드웨어 지문 및 무결성 해시',
-                          badge: 'WPP-RULE-1',
-                          description: 'CPUID, SMBIOS UUID, 메인보드 시리얼, 시스템 드라이브 시리얼을 결합해 SHA-256 지문을 생성하고 변조 여부를 0.5초 내 탐지합니다.',
-                          metaLeft: '레지스트리: HardwareBaseline',
-                          metaRight: '0.5s 실시간 검증'
-                        })
-                      }
-                      onMouseLeave={hideCardTooltip}
-                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
-                    >
-                      <div className="font-bold text-sky-400 text-sm mb-1">🏛️ Rule 1: 기준 하드웨어 지문 및 불변 무결성 해시 규칙</div>
-                      <p className="text-slate-300">
-                        CPUID, SMBIOS UUID, 메인보드 시리얼, 시스템 드라이브 시리얼을 결합하여 SHA-256 기반의 하드웨어 지문을 산출하고, 레지스트리 <code>HKLM\SOFTWARE\WinPurifyPro\HardwareBaseline</code>에 보존하여 런타임 변조 및 비인가 장치 이동을 0.5초 이내에 차단합니다.
-                      </p>
-                    </div>
-
-                    <div
-                      onMouseEnter={e =>
-                        showCardTooltip(e, {
-                          title: 'Rule 2: CPU 토폴로지 및 명령어 세트 검증',
-                          badge: 'WPP-RULE-2',
-                          description: '물리 코어·논리 스레드 및 P-Core/E-Core 하이브리드 비율을 검증하여 C++ Native 워커 스레드 풀과 E-Core 격리를 재조율합니다.',
-                          metaLeft: '대상: PurifyEngineCore',
-                          metaRight: '동적 스레드 풀'
-                        })
-                      }
-                      onMouseLeave={hideCardTooltip}
-                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
-                    >
-                      <div className="font-bold text-emerald-400 text-sm mb-1">🏛️ Rule 2: CPU 토폴로지 및 명령어 세트 변경 검증 규칙</div>
-                      <p className="text-slate-300">
-                        물리 코어 수, 논리 스레드 수, Intel/AMD 하이브리드(P-Core + E-Core) 비율 및 AVX-512/AVX2 가용성을 검증합니다. CPU 변경 감지 시 PurifyEngineCore 작업자 스레드 풀 크기를 동적 재계산하고 백그라운드 정화 작업을 E-Core로 안전하게 격리합니다.
-                      </p>
-                    </div>
-
-                    <div
-                      onMouseEnter={e =>
-                        showCardTooltip(e, {
-                          title: 'Rule 3: 물리 RAM 용량 및 페이지 캐시 정책',
-                          badge: 'WPP-RULE-3',
-                          description: 'RAM 증설 시 OS 페이지 캐시 보존 정책(비압축) 유지 및 디스크 I/O 버퍼를 64MB로 확장하고, 용량 축소 감지 시 스캔 동시성을 안전 수준으로 제한합니다.',
-                          metaLeft: 'API: GlobalMemoryStatusEx',
-                          metaRight: '페이지 캐시 & I/O 버퍼'
-                        })
-                      }
-                      onMouseLeave={hideCardTooltip}
-                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
-                    >
-                      <div className="font-bold text-amber-400 text-sm mb-1">🏛️ Rule 3: 물리 RAM 용량 및 대역폭 검증 규칙 (페이지 캐시 & I/O 버퍼)</div>
-                      <p className="text-slate-300">
-                        물리 메모리 총용량(GlobalMemoryStatusEx) 및 듀얼채널 대역폭을 검증합니다. RAM 증설(16GB → 32GB 이상) 감지 시 OS 기본 페이지 캐시 보존 정책(인위적 RAM 압축 비수행)을 유지하며 디스크 I/O 버퍼를 64MB로 확장하고, RAM 축소(슬롯 탈락 등) 감지 시 긴급 경고와 함께 병렬 스캔 동시성을 안전 수준으로 제한합니다.
-                      </p>
-                    </div>
-
-                    <div
-                      onMouseEnter={e =>
-                        showCardTooltip(e, {
-                          title: 'Rule 4: 스토리지 티어 및 NVMe TRIM 검증',
-                          badge: 'WPP-RULE-4',
-                          description: 'SSD/NVMe 식별 시 디프래그를 배제하고 TRIM을 강제하며 볼륨 크기에 따라 VSS 섀도우 복사본 한도를 재조정합니다.',
-                          metaLeft: '쿼리: IOCTL_STORAGE',
-                          metaRight: 'TRIM / VSS 안전 제어'
-                        })
-                      }
-                      onMouseLeave={hideCardTooltip}
-                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
-                    >
-                      <div className="font-bold text-purple-400 text-sm mb-1">🏛️ Rule 4: 스토리지 미디어 티어 및 볼륨 구성 검증 규칙 (NVMe &amp; TRIM)</div>
-                      <p className="text-slate-300">
-                        IOCTL_STORAGE_QUERY_PROPERTY 커널 쿼리를 통해 NVMe PCIe Gen4/5, SATA SSD, HDD를 실시간 판별합니다. SSD/NVMe 장착 시 기계식 디프래그 스케줄을 전면 배제하고 TRIM(DisableDeleteNotify=0)을 강제하며, Volume Shadow Copy(VSS) 백업 한도를 신규 볼륨 크기의 5~10%로 자동 재조정합니다.
-                      </p>
-                    </div>
-
-                    <div
-                      onMouseEnter={e =>
-                        showCardTooltip(e, {
-                          title: 'Rule 5: GPU 어댑터 및 보안 가상화 검증',
-                          badge: 'WPP-RULE-5',
-                          description: 'GPU 교체 시 구형 셰이더 캐시를 소거하고 VM 환경(Hyper-V/VMware) 전이 시 가상화 안전 모드로 자동 전환합니다.',
-                          metaLeft: '대상: GPU VRAM · HAGS',
-                          metaRight: 'VM 안전 모드 전환'
-                        })
-                      }
-                      onMouseLeave={hideCardTooltip}
-                      className="p-3.5 rounded-xl bg-slate-950 border border-slate-800"
-                    >
-                      <div className="font-bold text-rose-400 text-sm mb-1">🏛️ Rule 5: GPU 디스플레이 어댑터 및 보안 가상화 검증 규칙</div>
-                      <p className="text-slate-300">
-                        주 디스플레이 어댑터 벤더 및 VRAM 용량, HAGS(하드웨어 가속 GPU 일정 예약) 상태를 검증합니다. GPU 교체 시 구형 셰이더 캐시를 일괄 소거하고 DWM 컴포지터 최적화를 재적용하며, 가상머신(Hyper-V/VMware) 환경 전이 시 네이티브 직접 제어를 가상화 안전 모드로 자동 전환합니다.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 3: AUDIT TRAIL LOGS */}
-              {hwVerifyActiveTab === 'audit' && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs text-slate-300 font-bold">
-                    <span>📜 실시간 감사 로그 (%ProgramData%\WinPurifyPro\Logs\HardwareVerification.log)</span>
-                    <span className="text-[10px] text-slate-500 font-mono">Total {hwAuditLogs.length} events</span>
-                  </div>
-                  <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[11px] text-slate-300 space-y-1.5 max-h-56 overflow-y-auto leading-relaxed">
-                    {hwAuditLogs.map((log, idx) => (
-                      <div key={idx} className="leading-tight">{log}</div>
-                    ))}
-                  </div>
-
-                  <div className="space-y-1.5 pt-1">
-                    <div className="text-xs font-bold text-slate-300">📄 하드웨어 스펙 검증 리포트 미리보기</div>
-                    <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800 font-mono text-[10px] text-slate-400 whitespace-pre-wrap max-h-48 overflow-y-auto leading-relaxed select-text">
-                      {generateHardwareVerificationReport()}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-6 py-4 bg-slate-950 border-t border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(generateHardwareVerificationReport());
-                    setHwReportCopied(true);
-                    setTimeout(() => setHwReportCopied(false), 2000);
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>{hwReportCopied ? '복사 완료!' : '리포트 복사'}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    downloadLogFile(generateHardwareVerificationReport().split('\n'), 'WinPurify_HardwareVerification_Report');
-                    addLog('[하드웨어 검증] 스펙 검증 리포트 파일(.txt) 다운로드 완료');
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-white" />
-                  <span>리포트 다운로드 (.txt)</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={handleResetHwVerifyDefaults}
-                  className="px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>순정 기본값 복원</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setHwVerifyActiveTab('status');
-                    setShowHwVerifyModal(false);
-                  }}
-                  className="px-6 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer"
-                >
-                  닫기
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* 🔍 Curated Module Full Scan Dashboard & Findings Summary Report Modal */}
       {showScanDashboard && (

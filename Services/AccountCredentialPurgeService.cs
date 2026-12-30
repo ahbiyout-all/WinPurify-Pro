@@ -475,6 +475,7 @@ namespace WinPurifyPro.Services
                             var sysDriveScan = Environment.GetEnvironmentVariable("SystemDrive");
                             if (string.IsNullOrWhiteSpace(sysDriveScan)) sysDriveScan = "C:";
                             if (Directory.Exists(Path.Combine(sysDriveScan + @"\", "NPKI"))) { details.Add($"{sysDriveScan}\\NPKI 루트 인증서"); certsFound++; }
+                            if (Directory.Exists(Path.Combine(sysDriveScan + @"\", "GPKI"))) { details.Add($"{sysDriveScan}\\GPKI 루트 인증서"); certsFound++; }
                             detectedCount = certsFound;
                             break;
 

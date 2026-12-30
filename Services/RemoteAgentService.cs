@@ -508,7 +508,7 @@ namespace WinPurifyPro.Services
                     dto.RamUsagePercent = mem.usagePercent;
                     dto.RamUsageText = $"{mem.usedGb:F1} / {mem.totalGb:F1} GB";
                     dto.DiskFreeText = $"{SystemDiagnosticsService.GetSystemDriveFreeSpaceGb():F1} GB Free";
-                    dto.CpuUsagePercent = 12.0;
+                    dto.CpuUsagePercent = SystemDiagnosticsService.GetCurrentCpuUsagePercent();
                 }
             }
             catch { }
@@ -623,13 +623,13 @@ namespace WinPurifyPro.Services
                         response.ExecutionDetails = $"RecycleBin: {r1}, DNS: {r2}, Temp: {r3}, Isolation: {response.IsolationMode}";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     }
-                    else
+                    else if (req.QuickType >= 1 && req.QuickType <= 3)
                     {
                         int res = NativeEngineService.TryExecuteQuickMaintenance(req.QuickType);
                         sw.Stop();
                         string typeName = req.QuickType == 1 ? "휴지통 비우기" : req.QuickType == 2 ? "DNS 캐시 플러시" : "임시 파일 청소";
                         response.StepLogs.Add($"[{typeName}] Code={res}");
-                        response.Success = req.QuickType == 1 ? (res >= 0) : (res > 0);
+                        response.Success = res > 0;
                         if (!response.Success)
                         {
                             response.FailureDiagnosis = $"QUICK_MAINTENANCE_TYPE_{req.QuickType}_FAILED";
@@ -637,6 +637,14 @@ namespace WinPurifyPro.Services
                         response.Message = response.Success
                             ? $"{typeName} 실행 완료 (Code: {res})"
                             : $"{typeName} 실행 실패 (Code: {res})";
+                        response.ExecutionTimeMs = sw.ElapsedMilliseconds;
+                    }
+                    else
+                    {
+                        sw.Stop();
+                        response.Success = false;
+                        response.FailureDiagnosis = $"INVALID_QUICK_MAINTENANCE_TYPE_{req.QuickType}";
+                        response.Message = $"지원되지 않는 고속 유지보수 작업 코드입니다 (QuickType: {req.QuickType}, 허용 범위: 0~3)";
                         response.ExecutionTimeMs = sw.ElapsedMilliseconds;
                     }
                     LogOccurred?.Invoke($"[RemoteAgent] 중앙 관제 콘솔 명령: 고속 유지보수 실행 (Type: {req.QuickType}, Success: {response.Success})");
@@ -699,10 +707,7 @@ namespace WinPurifyPro.Services
                             {
                                 string lid = (t.Id ?? string.Empty).ToLowerInvariant();
                                 return lid.Contains("recycle-bin") || lid.Contains("wer-crash") ||
-                                       lid.Contains("crash-dumps") || lid.Contains("crash-memory") ||
-                                       lid.Contains("wer-reports") || lid.Contains("temp") ||
-                                       lid.Contains("hiberfil") || lid.Contains("wsearch-edb") ||
-                                       lid.Contains("prefetch");
+                                       lid.Contains("temp") || lid.Contains("hiberfil");
                             }
                             return false;
                         }).ToList();
@@ -809,7 +814,6 @@ namespace WinPurifyPro.Services
                         Minute = minute,
                         Profile = profile,
                         CustomModuleIds = AutoSchedulerService.SanitizeCustomModuleIds(req.ScheduleCustomModules),
-                        AutoTrimRam = false,
                         CreateSafepoint = req.ScheduleCreateSafepoint
                     };
 
@@ -819,8 +823,10 @@ namespace WinPurifyPro.Services
                     string dayStr = day switch { 1 => "월요일", 2 => "화요일", 3 => "수요일", 4 => "목요일", 5 => "금요일", 6 => "토요일", _ => "일요일" };
                     string triggerStr = freq.ToUpperInvariant() switch
                     {
-                        "STARTUP" => $"부팅 시 ({delayMins}분 지연)",
-                        "INTERVAL" => $"{config.IntervalHours}시간 주기 간격",
+                        "STARTUP" or "BOOT" or "ONSTART" => $"부팅 시 ({delayMins}분 지연)",
+                        "LOGON" or "ONLOGON" => $"사용자 로그인 시 ({delayMins}분 지연)",
+                        "INTERVAL" or "INTERVAL_HOURS" => $"{config.IntervalHours}시간 주기 간격",
+                        "INTERVAL_MINUTES" => $"{Math.Clamp(config.IntervalMinutes, 1, 1440)}분 주기 간격",
                         "DAILY" => $"매일 {hour:D2}:{minute:D2}",
                         _ => $"매주 {dayStr} {hour:D2}:{minute:D2}"
                     };

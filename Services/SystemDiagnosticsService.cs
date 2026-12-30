@@ -81,28 +81,7 @@ namespace WinPurifyPro.Services
                 catch { }
 
                 // 2. CPU Usage with Safety Guard
-                try
-                {
-                    lock (CpuCounterLock)
-                    {
-                        if (!_counterFailed && _cpuCounter != null)
-                        {
-                            metrics.CpuUsagePercent = Math.Round(_cpuCounter.NextValue(), 1);
-                        }
-                        else
-                        {
-                            metrics.CpuUsagePercent = 5.0; // Safe estimation fallback
-                        }
-                    }
-                }
-                catch
-                {
-                    lock (CpuCounterLock)
-                    {
-                        _counterFailed = true;
-                    }
-                    metrics.CpuUsagePercent = 5.0;
-                }
+                metrics.CpuUsagePercent = GetCurrentCpuUsagePercent();
 
                 // 3. System Drive Disk Free Space & Usage %
                 try
@@ -127,6 +106,28 @@ namespace WinPurifyPro.Services
 
                 return metrics;
             });
+        }
+
+        public static double GetCurrentCpuUsagePercent()
+        {
+            try
+            {
+                lock (CpuCounterLock)
+                {
+                    if (!_counterFailed && _cpuCounter != null)
+                    {
+                        return Math.Round(_cpuCounter.NextValue(), 1);
+                    }
+                }
+            }
+            catch
+            {
+                lock (CpuCounterLock)
+                {
+                    _counterFailed = true;
+                }
+            }
+            return 0.0;
         }
 
         public static (double usedGb, double totalGb, double usagePercent) GetSystemMemoryInfo()

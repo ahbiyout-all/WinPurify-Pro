@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using WinPurifyPro.Models;
 
@@ -59,14 +60,16 @@ namespace WinPurifyPro.Services
                 foreach (var t in tasks)
                 {
                     record.OptimizedTaskIds.Add(t.Id);
-                    // Backup sensitive registry targets before clean
-                    if (t.Category == TaskCategory.Registry && !string.IsNullOrWhiteSpace(t.FastCliCommand) && t.FastCliCommand.Contains("reg delete", StringComparison.OrdinalIgnoreCase))
+                    // Backup sensitive registry targets before clean (Registry & Privacy reg delete commands)
+                    if ((t.Category == TaskCategory.Registry || t.Category == TaskCategory.Privacy) &&
+                        !string.IsNullOrWhiteSpace(t.FastCliCommand) &&
+                        t.FastCliCommand.Contains("reg delete", StringComparison.OrdinalIgnoreCase))
                     {
-                        string regPath = ExtractRegPath(t.FastCliCommand);
-                        if (!string.IsNullOrWhiteSpace(regPath))
+                        var regPaths = ExtractRegPaths(t.FastCliCommand);
+                        for (int idx = 0; idx < regPaths.Count; idx++)
                         {
-                            string backupFile = Path.Combine(BackupDir, $"{record.Id}_{t.Id}.reg");
-                            if (ExportRegistryKey(regPath, backupFile))
+                            string backupFile = Path.Combine(BackupDir, $"{record.Id}_{t.Id}_{idx}.reg");
+                            if (ExportRegistryKey(regPaths[idx], backupFile))
                             {
                                 record.BackupRegFiles.Add(backupFile);
                             }
@@ -93,63 +96,75 @@ namespace WinPurifyPro.Services
             {
                 if (record.BackupRegFiles == null || record.BackupRegFiles.Count == 0)
                 {
-                    return true;
+                    return false;
                 }
 
                 bool allSuccess = true;
+                int importedCount = 0;
                 foreach (var regFile in record.BackupRegFiles)
                 {
-                    if (File.Exists(regFile))
+                    if (!File.Exists(regFile))
                     {
-                        var psi = new ProcessStartInfo
-                        {
-                            FileName = "reg.exe",
-                            UseShellExecute = false,
-                            CreateNoWindow = true
-                        };
-                        psi.ArgumentList.Add("import");
-                        psi.ArgumentList.Add(regFile);
-                        using var proc = Process.Start(psi);
-                        if (proc == null)
-                        {
-                            allSuccess = false;
-                            continue;
-                        }
-                        if (!proc.WaitForExit(3000))
-                        {
-                            try { proc.Kill(); } catch { }
-                            allSuccess = false;
-                            continue;
-                        }
-                        if (proc.ExitCode != 0) allSuccess = false;
+                        allSuccess = false;
+                        continue;
                     }
-                }
-                return allSuccess;
-            }).ConfigureAwait(false);
-        }
 
-        private static string ExtractRegPath(string cmd)
-        {
-            try
-            {
-                int start = cmd.IndexOf("reg delete", StringComparison.OrdinalIgnoreCase);
-                if (start >= 0)
-                {
-                    string sub = cmd.Substring(start + 10).Trim();
-                    if (sub.StartsWith("\""))
+                    var psi = new ProcessStartInfo
                     {
-                        int endQuote = sub.IndexOf('\"', 1);
-                        if (endQuote > 1) return sub.Substring(1, endQuote - 1);
+                        FileName = "reg.exe",
+                        UseShellExecute = false,
+                        CreateNoWindow = true
+                    };
+                    psi.ArgumentList.Add("import");
+                    psi.ArgumentList.Add(regFile);
+                    using var proc = Process.Start(psi);
+                    if (proc == null)
+                    {
+                        allSuccess = false;
+                        continue;
+                    }
+                    if (!proc.WaitForExit(3000))
+                    {
+                        try { proc.Kill(); } catch { }
+                        allSuccess = false;
+                        continue;
+                    }
+                    if (proc.ExitCode == 0)
+                    {
+                        importedCount++;
                     }
                     else
                     {
-                        var parts = sub.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                        if (parts.Length > 0) return parts[0];
+                        allSuccess = false;
+                    }
+                }
+                return allSuccess && importedCount > 0;
+            }).ConfigureAwait(false);
+        }
+
+        private static List<string> ExtractRegPaths(string cmd)
+        {
+            var results = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var matches = Regex.Matches(
+                    cmd,
+                    @"reg(?:\.exe)?\s+delete\s+(?:""([^""]+)""|([^\s&|;""]+))",
+                    RegexOptions.IgnoreCase);
+
+                foreach (Match match in matches)
+                {
+                    string keyPath = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+                    keyPath = keyPath.Trim();
+                    if (!string.IsNullOrWhiteSpace(keyPath) && seen.Add(keyPath))
+                    {
+                        results.Add(keyPath);
                     }
                 }
             }
             catch { }
-            return string.Empty;
+            return results;
         }
 
         private static void WriteSafepointJsonAtomic(string filePath, string json)
@@ -490,6 +505,10 @@ if ($created -or ($afterSeq -gt $beforeSeq)) {{
 
             points.Sort((a, b) => b.Timestamp.CompareTo(a.Timestamp));
             var latest = points[0];
+            if (latest.BackupRegFiles == null || latest.BackupRegFiles.Count == 0)
+            {
+                return (false, "최신 세이프포인트 스냅샷에 복원할 레지스트리(.reg) 백업 파일이 없습니다.");
+            }
 
             bool ok = await RollbackSafepointAsync(latest).ConfigureAwait(false);
             if (ok)

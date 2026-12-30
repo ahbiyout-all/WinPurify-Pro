@@ -707,29 +707,6 @@ extern "C" {
         return ok ? 1 : -1;
     }
 
-    __declspec(dllexport) int __cdecl BackupRegistryHiveNative(int hKeyRootType, const wchar_t* subKeyPath, const wchar_t* destFilePath) {
-        if (!destFilePath || !subKeyPath) return -1;
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-
-        // Enable SeBackupPrivilege and SeRestorePrivilege for kernel-level hive export
-        EnablePrivilege(L"SeBackupPrivilege");
-        EnablePrivilege(L"SeRestorePrivilege");
-
-        HKEY hRoot = (hKeyRootType == 1) ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER;
-        HKEY hKey = NULL;
-
-        if (RegOpenKeyExW(hRoot, subKeyPath, 0, KEY_READ, &hKey) != ERROR_SUCCESS) {
-            return -2;
-        }
-
-        // Delete destination file if already exists, as RegSaveKeyExW requires a new file
-        DeleteFileW(destFilePath);
-
-        LONG res = RegSaveKeyExW(hKey, destFilePath, NULL, REG_LATEST_FORMAT);
-        RegCloseKey(hKey);
-
-        return (res == ERROR_SUCCESS) ? 1 : (int)res;
-    }
 
     // ------------------------------------------------------------------------
     // [Feature 3] 딥 MFT / 고속 볼륨 디렉터리 분석기 (Fast MFT & Kernel-Cached Scanner)
@@ -805,62 +782,6 @@ extern "C" {
         return 1;
     }
 
-    // ------------------------------------------------------------------------
-    // [Feature 4] NTFS ADS Mark-of-the-Web (:Zone.Identifier) Bulk Remover
-    // Removes security blocking streams instantly across hundreds of thousands of files
-    // ------------------------------------------------------------------------
-    __declspec(dllexport) int __cdecl ClearZoneIdentifierStreamNative(const wchar_t* targetPath, int recursive, int* outClearedCount) {
-        if (!targetPath) return -1;
-        if (outClearedCount) *outClearedCount = 0;
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-
-        int cleared = 0;
-        DWORD attr = GetFileAttributesW(targetPath);
-        if (attr == INVALID_FILE_ATTRIBUTES) return 0;
-
-        if (!(attr & FILE_ATTRIBUTE_DIRECTORY)) {
-            std::wstring streamPath = std::wstring(targetPath) + L":Zone.Identifier";
-            if (DeleteFileW(streamPath.c_str())) {
-                cleared++;
-            }
-            if (outClearedCount) *outClearedCount = cleared;
-            return cleared;
-        }
-
-        std::vector<std::wstring> dirStack;
-        dirStack.push_back(targetPath);
-
-        while (!dirStack.empty()) {
-            std::wstring currentDir = std::move(dirStack.back());
-            dirStack.pop_back();
-
-            std::wstring searchPattern = currentDir + L"\\*";
-            WIN32_FIND_DATAW fd;
-            HANDLE hFind = FindFirstFileExW(searchPattern.c_str(), FindExInfoBasic, &fd, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
-            if (hFind == INVALID_HANDLE_VALUE) continue;
-
-            do {
-                if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
-                std::wstring fullPath = currentDir + L"\\" + fd.cFileName;
-
-                if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                    if (recursive && !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
-                        dirStack.push_back(fullPath);
-                    }
-                } else {
-                    std::wstring streamPath = fullPath + L":Zone.Identifier";
-                    if (DeleteFileW(streamPath.c_str())) {
-                        cleared++;
-                    }
-                }
-            } while (FindNextFileW(hFind, &fd));
-
-            FindClose(hFind);
-        }
-
-        if (outClearedCount) *outClearedCount = cleared;
-        return cleared;
-    }
 
     // ------------------------------------------------------------------------
     // [Feature 10 - Pure Original] Windows Shell Icon & Font Cache Non-Reboot Repair
@@ -908,6 +829,12 @@ extern "C" {
 
         switch (type) {
             case 1: {
+                SHQUERYRBINFO rbInfo = {};
+                rbInfo.cbSize = sizeof(SHQUERYRBINFO);
+                HRESULT qhr = SHQueryRecycleBinW(NULL, &rbInfo);
+                if (SUCCEEDED(qhr) && rbInfo.i64NumItems == 0) {
+                    return 1;
+                }
                 DWORD flags = SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND;
                 HRESULT hr = SHEmptyRecycleBinW(NULL, NULL, flags);
                 return SUCCEEDED(hr) ? 1 : 0;
@@ -1377,31 +1304,9 @@ extern "C" {
     }
 
     // ------------------------------------------------------------------------
-    // [Feature 12 - Pure Original] Sub-millisecond Hardware ARP & ICMP Ping Sweeper
-    // Zero-overhead host reachability and physical MAC resolution via Win32 IpHlpApi
+    // [Feature 12 - Pure Original] Sub-millisecond ICMP Ping Sweeper
+    // Zero-overhead host reachability verification via Win32 IpHlpApi
     // ------------------------------------------------------------------------
-    __declspec(dllexport) int __cdecl FastArpQueryNative(const char* targetIpStr, unsigned char* outMacBytes, int* outMacLen) {
-        if (!targetIpStr || !outMacBytes || !outMacLen) return -1;
-        if (!g_IsEngineInitialized.load()) InitializeEngine();
-
-        IPAddr destIp = 0;
-        if (inet_pton(AF_INET, targetIpStr, &destIp) <= 0) {
-            destIp = inet_addr(targetIpStr);
-        }
-        if (destIp == INADDR_NONE || destIp == 0) return -2;
-
-        ULONG macAddr[2] = {0};
-        ULONG phyAddrLen = 6;
-
-        DWORD ret = SendARP(destIp, 0, macAddr, &phyAddrLen);
-        if (ret == NO_ERROR && phyAddrLen == 6) {
-            memcpy(outMacBytes, macAddr, 6);
-            *outMacLen = 6;
-            return 1;
-        }
-        return 0;
-    }
-
     __declspec(dllexport) int __cdecl FastIcmpPingNative(const char* targetIpStr, DWORD timeoutMs, DWORD* outRoundTripTimeMs) {
         if (!targetIpStr) return -1;
         if (outRoundTripTimeMs) *outRoundTripTimeMs = 0;
@@ -1551,7 +1456,7 @@ extern "C" {
         prevUserTime = userTime;
 
         if (prevKernel.QuadPart == 0 && prevUser.QuadPart == 0) {
-            return 5.0; // Initial baseline estimation
+            return 0.0; // First sample initializes delta baseline
         }
 
         ULONGLONG totalDelta = (currKernel.QuadPart - prevKernel.QuadPart) + (currUser.QuadPart - prevUser.QuadPart);
@@ -1562,26 +1467,6 @@ extern "C" {
         return (cpu < 0.0) ? 0.0 : (cpu > 100.0 ? 100.0 : cpu);
     }
 
-    // ------------------------------------------------------------------------
-    // Native Memory Management Engine (Custom Pool Allocator)
-    // ------------------------------------------------------------------------
-    struct MemoryPool {
-        std::vector<void*> pool;
-        size_t blockSize;
-        MemoryPool(size_t size) : blockSize(size) {}
-        ~MemoryPool() { for (auto p : pool) free(p); }
-        void* Allocate() {
-            if (pool.empty()) return malloc(blockSize);
-            void* p = pool.back();
-            pool.pop_back();
-            return p;
-        }
-        void Deallocate(void* p) { pool.push_back(p); }
-    };
-    static MemoryPool g_ScanPool(64 * 1024); // 64KB block pool
-
-    __declspec(dllexport) void* __cdecl NativeAllocate(size_t size) { return malloc(size); }
-    __declspec(dllexport) void __cdecl NativeDeallocate(void* p) { free(p); }
 
     __declspec(dllexport) int __cdecl QuerySystemFleetHealthNative(DWORD* outCpuUsagePercent, __int64* outFreeRamBytes, __int64* outTotalRamBytes, __int64* outFreeDiskBytes, int* outProcessCount) {
         if (!g_IsEngineInitialized.load()) InitializeEngine();

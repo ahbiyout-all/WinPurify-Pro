@@ -3,13 +3,22 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.80.17`  
+> **현재 공식 버전**: `v4.81.1`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-29] v4.81.1 19차 심층 자아성찰 감사 — 스케줄러 ZeroTrace 다운그레이드·로컬 호스트 중복·빈 휴지통 오탐·실시간 CPU 폴백·Steam/GPKI 동적 경로 등 9종 수정
+1. **스케줄러·고속 정화·원격 탐색 정합성 (`AutoSchedulerService.cs`, `main.cpp`, `NativeEngineService.cs`, `RemoteAgentService.cs`, `CommanderViewModel.cs`, `SystemDiagnosticsService.cs`, `MainViewModel*.cs`)**: `AllowedScheduleProfiles`에 `"zerotrace"` 누락으로 인한 `Safe` 다운그레이드 교정, `SHQueryRecycleBinW` 사전 조회로 빈 휴지통 `E_UNEXPECTED` 실패 오탐 제거, `QuickType` `0~3` 범위 검증, 원격 CPU 거짓 `12.0%` 폴백 → `GetCurrentCpuUsagePercent()` 실시간 계측 전환, `DiscoverNodesAsync()` 로컬 호스트(`127.0.0.1`↔LAN IP) 중복 노드 병합, `LOGON`/`ONLOGON` 트리거 표시 보강 및 `_diskUsagePercent` 초기값 `0.0` 교정을 완료했습니다.
+2. **동적 경로 해석·매니페스트/필터 정리·문서 동기화 (`AccountCredentialPurgeService.cs`, `FreshHandoverService.cs`, `modules.manifest.json`, `PreflightStatusBar.tsx`, `index.tsx`, `/docs/`)**: `%SystemDrive%\GPKI` 스캔 추가 및 `C:\NPKI`/`C:\GPKI`/Steam 경로 하드코딩 제거(`GetDynamicCertAndSteamAbsolutePaths`), 제거된 ZeroTrace 구형 ID 잔존 필터 정리, `pri-clipboard` 중첩 `cmd /c` 제거 및 `/docs/` 전 문서와 버전을 `v4.81.1`로 일괄 동기화했습니다.
+
+### [2026-12-29] v4.81.0 실무 가치 기반 기능 슬림화 · 44개 정선 모듈 체제 · 미사용 C++ 익스포트 제거 · LiveSafepoint 다중 키 백업 · 웹 WPF 레이아웃 프리뷰 전환
+1. **모듈 카탈로그 44개 정예화 & 사문화 옵션 제거 (`modules.manifest.json`, `MainWindow.xaml`, `Models/`, `Services/`, `ViewModels/`)**: 저가치·고위험/부작용 모듈 7종(`pri-activity-timeline`, `reg-mui-cache-clean`, `reg-compat-flags`, `upd-bits-queue-reset`, `sys-net-stack-reset`, `sys-winhttp-proxy`, `sys-wmi-salvage`)을 제거해 **44개(표준 32 + 특수 12)**로 재편하고, New Teams 스토어 캐시 경로 추가 및 사문화된 `ScheduleAutoTrimRam` / `AutoTrimRam` 잔존 바인딩을 전수 정리했습니다.
+2. **네이티브 C++ 정리 · LiveSafepoint & 진단 정확성 보강 (`main.cpp`, `NativeEngineService.cs`, `LiveSafepointService.cs`, `MainViewModel.Optimization.cs`, `SystemDiagnosticsService.cs`)**: 미사용 C++ 익스포트 5종(`BackupRegistryHiveNative`, `ClearZoneIdentifierStreamNative`, `FastArpQueryNative`, `NativeAllocate`/`NativeDeallocate`)을 제거하고, `LiveSafepointService`가 `Registry`/`Privacy`의 다중 `reg delete` 키를 모두 백업하며 `.reg` 백업 0건 시 거짓 롤백 성공 대신 `false`를 반환하도록 교정했으며, CPU 진단 불가 시 하드코딩 `5.0%` 폴백을 `0.0%`로 수정했습니다.
+3. **웹 UI WPF 레이아웃 프리뷰 전환 & 문서·버전 동기화 (`index.tsx`, `/docs/`, `README.md`)**: WPF와 무관한 웹 전용 모달(`showHwVerifyModal`)과 가짜 90일 Pro 체험 키 UI·2초 난수 게이지 지터를 제거하고 `WPF 레이아웃 프리뷰` 뱃지를 추가했으며, `/docs/` 전 문서를 `v4.81.0`으로 업데이트한 뒤 `node sync-version.js`로 일괄 동기화했습니다.
 
 ### [2026-12-27] v4.80.17 17차 심층 자아성찰 감사 — 셀프 진단 거짓 전수 통과·TLS 소켓 누수·단일행 SHA-256 파일명 불일치·Notion 세션 스캔/소거 불일치·웹 핸드오버 카운트 등 6종 수정
 1. **진단·네트워크·업데이터 정확성 (`ViewModels/MainViewModel.Diagnostics.cs`, `Services/RemoteTlsServer.cs`, `Services/GitHubUpdateService.cs`)**: 셀프 진단 실패 항목 존재 시에도 `"전수 통과"`를 출력하던 표시 오류를 실제 통과/주의 건수 집계로 교정하고, TLS 수락 소켓의 `Task.Run(..., token)` 취소 레이스 누수 차단 및 1행 SHA-256 사이드카 자산명 불일치 폴백 거부를 반영했습니다.

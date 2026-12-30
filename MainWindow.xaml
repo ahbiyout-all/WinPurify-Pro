@@ -468,9 +468,9 @@
                                 </Style>
                             </Button.Style>
                         </Button>
-                        <Button Content="⚡ 51개 정선 최적화 모듈" Command="{Binding SwitchWorkspaceCommand}" CommandParameter="Modules"
+                        <Button Content="⚡ 44개 정선 최적화 모듈" Command="{Binding SwitchWorkspaceCommand}" CommandParameter="Modules"
                                 Margin="0,0,0,10"
-                                ToolTip="51개(39개 표준 + 12개 특수 기능) 정선 시스템 정화 모듈 및 커스텀 모듈을 선택 실행합니다.">
+                                ToolTip="44개(32개 표준 + 12개 특수 기능) 정선 시스템 정화 모듈 및 커스텀 모듈을 선택 실행합니다.">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource CategoryNavButton}">
                                     <Style.Triggers>
@@ -485,14 +485,14 @@
                         </Button>
 
                         <TextBlock Text="MODULE CATEGORIES" FontSize="11" FontWeight="Bold" Foreground="#64748B" Margin="6,4,0,6" />
-                        <Button Style="{StaticResource CategoryNavButton}" Content="⚡ 전체 모듈 (51 · 표준 39)" Command="{Binding FilterCategoryCommand}"
-                                ToolTip="시스템 51개(39개 표준 최적화 + 12개 특수 기능) 정선 정화 모듈 전체를 한눈에 확인하고 제어합니다."
+                        <Button Style="{StaticResource CategoryNavButton}" Content="⚡ 전체 모듈 (44 · 표준 32)" Command="{Binding FilterCategoryCommand}"
+                                ToolTip="시스템 44개(32개 표준 최적화 + 12개 특수 기능) 정선 정화 모듈 전체를 한눈에 확인하고 제어합니다."
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter=All}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter=All}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter=All}" />
-                        <Button Style="{StaticResource CategoryNavButton}" Content="🛡️ 개인정보 보호 (9)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Privacy}"
-                                ToolTip="Windows 자격증명, RDP/활동 기록, 텔레메트리 등 9개 모듈"
+                        <Button Style="{StaticResource CategoryNavButton}" Content="🛡️ 개인정보 보호 (8)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Privacy}"
+                                ToolTip="Windows 자격증명, RDP/검색/최근 기록, 텔레메트리 등 8개 모듈"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Privacy}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Privacy}}"
@@ -509,26 +509,26 @@
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Security}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Security}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Security}}" />
-                        <Button Style="{StaticResource CategoryNavButton}" Content="⚙️ 레지스트리 (4)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Registry}"
-                                ToolTip="MUI 캐시, 고립된 바로가기·열기 이력 레지스트리 정리 4개 모듈"
+                        <Button Style="{StaticResource CategoryNavButton}" Content="⚙️ 레지스트리 (2)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Registry}"
+                                ToolTip="고립된 시작 메뉴 바로가기 및 Run 자동실행 무효 경로 정밀 정리 2개 모듈"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Registry}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Registry}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Registry}}" />
-                        <Button Style="{StaticResource CategoryNavButton}" Content="🔄 업데이트 관리 (5)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Update}"
-                                ToolTip="설치 완료된 Windows Update 다운로드 잔여물 및 전송 최적화 캐시 정리 5개 모듈"
+                        <Button Style="{StaticResource CategoryNavButton}" Content="🔄 업데이트 관리 (4)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Update}"
+                                ToolTip="설치 완료된 Windows Update 다운로드 잔여물·WinSxS·Windows.old 정리 4개 모듈"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Update}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Update}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.Update}}" />
-                        <Button Style="{StaticResource CategoryNavButton}" Content="🚀 시스템 최적화 (5)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.System}"
-                                ToolTip="DNS 리졸버 캐시 플러시, 셰이더/아이콘 캐시 정리, 시스템 반응성 최적화 5개 모듈"
+                        <Button Style="{StaticResource CategoryNavButton}" Content="🚀 시스템 최적화 (2)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.System}"
+                                ToolTip="DNS 리졸버 캐시 플러시 및 프린터 인쇄 대기열 초기화 2개 모듈"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.System}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.System}}"
                                 BorderBrush="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBorder}, ConverterParameter={x:Static models:TaskCategory.System}}" />
                         <Button Style="{StaticResource CategoryNavButton}" Content="💾 저장공간 정리 (5)" Command="{Binding FilterCategoryCommand}" CommandParameter="{x:Static models:TaskCategory.Storage}"
-                                ToolTip="Windows/사용자 Temp 폴더, 전 드라이브 휴지통, WinSxS 등 5개 모듈"
+                                ToolTip="Windows/사용자 Temp 폴더, 전 드라이브 휴지통, 크래시 덤프·최대절전 정리 5개 모듈"
                                 ToolTipService.IsEnabled="{Binding IsDetailTooltipEnabled}" ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
                                 Background="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveBg}, ConverterParameter={x:Static models:TaskCategory.Storage}}"
                                 Foreground="{Binding ActiveModuleCategoryHighlight, Converter={StaticResource CatActiveFg}, ConverterParameter={x:Static models:TaskCategory.Storage}}"
@@ -1237,7 +1237,7 @@
                 </Grid>
             </Grid>
 
-            <!-- ================= WORKSPACE 2: 51 CURATED OPTIMIZATION MODULES ================= -->
+            <!-- ================= WORKSPACE 2: 44 CURATED OPTIMIZATION MODULES ================= -->
             <Grid Grid.Row="1" Grid.RowSpan="3" Visibility="{Binding IsModulesWorkspace, Converter={StaticResource BoolToVis}}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -1801,7 +1801,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <RadioButton Grid.Column="0" Content="일반 전체 (39개)" ToolTip="파괴적 특수 기능(계정 파쇄·브라우저 공장초기화·기본 프로필 복제)을 제외한 39개 전체 일반 정화 모듈 실행" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=all, Mode=TwoWay}" Foreground="#38BDF8" FontWeight="Bold" Margin="0,0,2,0" />
+                        <RadioButton Grid.Column="0" Content="일반 전체 (32개)" ToolTip="파괴적 특수 기능(계정 파쇄·브라우저 공장초기화·기본 프로필 복제)을 제외한 32개 전체 일반 정화 모듈 실행" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=all, Mode=TwoWay}" Foreground="#38BDF8" FontWeight="Bold" Margin="0,0,2,0" />
                         <RadioButton Grid.Column="1" Content="안전 (Safe)" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=safe, Mode=TwoWay}" Foreground="#22C55E" FontWeight="Bold" Margin="0,0,2,0" />
                         <RadioButton Grid.Column="2" Content="딥클린" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=deep, Mode=TwoWay}" Foreground="#F59E0B" FontWeight="Bold" Margin="0,0,2,0" />
                         <RadioButton Grid.Column="3" Content="작업실·성능" GroupName="ScheduleProfile" IsChecked="{Binding ScheduleProfile, Converter={StaticResource EqToBool}, ConverterParameter=performance, Mode=TwoWay}" Foreground="#60A5FA" FontWeight="Bold" Margin="0,0,2,0" />
@@ -3230,7 +3230,7 @@
                                     </TextBlock>
                                 </Border>
                             </StackPanel>
-                            <TextBlock Text="클린 인수인계·51개 정선 모듈 최적화·고속 유지보수·LAN 원격 일괄 실행 결과를 추적하고 감사 리포트(HTML/CSV/JSON/Markdown)로 내보냅니다."
+                            <TextBlock Text="클린 인수인계·44개 정선 모듈 최적화·고속 유지보수·LAN 원격 일괄 실행 결과를 추적하고 감사 리포트(HTML/CSV/JSON/Markdown)로 내보냅니다."
                                        FontSize="11.5" Foreground="#94A3B8" Margin="0,4,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

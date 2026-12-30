@@ -1,6 +1,6 @@
-# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.80.17`)
+# 🛡️ WinPurify Pro Central Commander - Architecture & Security Specification (`v4.81.1`)
 
-**Version**: `v4.80.17`  
+**Version**: `v4.81.1`  
 **Target Platform**: Windows 10 / 11 (x64) — Unified Desktop Controller (`WinPurifyPro.exe --commander`)  
 **Classification**: Small Workshop & Multi-PC LAN Handover Architecture (Opt-In Zero-Trust TLS 1.3)
 
@@ -57,7 +57,7 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 소규모 �
 ## 4. 🛠️ 핵심 API 엔드포인트 사양 (`RemoteAgentService.cs`)
 
 ### 4.1 인증 및 상태 조회
-- **`GET /api/v1/telemetry`**: HMAC-SHA256 서명 인증을 거쳐 CPU/RAM/Disk, 51개 정선 모듈 적용 카운트, TLS 포트(`node.TlsPort`) 및 인증서 지문 반환
+- **`GET /api/v1/telemetry`**: HMAC-SHA256 서명 인증을 거쳐 CPU/RAM/Disk, 44개 정선 모듈 적용 카운트, TLS 포트(`node.TlsPort`) 및 인증서 지문 반환
 - **`GET /api/v1/auth/challenge`**: 클라이언트 IP에 바인딩된 60초 유효 일회용 `ChallengeNonce` 발급
 - **`POST /api/v1/auth/pair`**: TLS 채널에서 6자리 PIN 검증 후 클러스터 키 및 TLS 지문 동기화
 
@@ -77,7 +77,7 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 소규모 �
 
 ---
 
-## 5. 🧭 플릿 인벤토리 영속 저장 · 필터링 · 일괄 WOL/그룹 지정 (`v4.80.17`)
+## 5. 🧭 플릿 인벤토리 영속 저장 · 필터링 · 일괄 WOL/그룹 지정 (`v4.81.0`)
 
 - **영속 저장소 (비민감 메타데이터 전용)**:
   - WPF: `%LocalAppData%\WinPurifyPro\commander_nodes.json` (임시 파일 원자적 교체 저장, `Services/FleetInventoryService.cs`)
@@ -92,7 +92,7 @@ WinPurify Pro Central Commander는 동일 로컬 네트워크(LAN), 소규모 �
 - **일괄 Wake-on-LAN & 그룹 지정**:
   - `BatchWakeOnLanCommand`: 오프라인 선택 노드를 포함해 네이티브 매직 패킷(`RemoteCommanderManager.BatchWakeOnLanAsync`) 일괄 송신 및 오프라인 허용 실패 재시도
   - `BatchAssignGroupCommand`: 선택 노드의 그룹명을 일괄 변경 후 필터 옵션 및 영속 저장소에 즉시 반영
-- **노드 편집 · 자동 갱신 · WOL 온라인 복귀 감시 (`v4.80.17`)**:
+- **노드 편집 · 자동 갱신 · WOL 온라인 복귀 감시 (`v4.81.0`)**:
   - **인라인 노드 편집 모달**: 노드 카드 `✏️` 버튼/컨텍스트 메뉴로 이름·IP/호스트·TLS 포트(`1~65535`)·그룹·MAC 수정, 중복 `IP:Port` 차단, 엔드포인트 변경 시 고정 인증서 지문 및 온라인 상태 안전 초기화
   - **텔레메트리 자동 갱신**: Opt-In 토글 및 `15/30/60/120초` 주기 선택(`DispatcherTimer` / `setInterval`), 스캔·배치·WOL 감시 중 중복 실행 방지 및 종료 시 안전 해제(`StopBackgroundTimers()`)
   - **WOL 부팅 대기 폴링**: 오프라인 노드에 WOL 송신 후 3초 주기·최대 60초 응답 감시, 실시간 대기 배너 및 **`대기 중단`** 취소 버튼 제공

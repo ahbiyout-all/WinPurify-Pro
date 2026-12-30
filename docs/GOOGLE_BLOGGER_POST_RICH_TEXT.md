@@ -1,13 +1,13 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.80.17  
-> **생성 일자**: 2026-12-27  
+> **최신 버전**: v4.81.1  
+> **생성 일자**: 2026-12-29  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.80.17 - 17차 심층 자아성찰 감사(진단 결과 집계·TLS 소켓 수명·SHA-256 사이드카 파일명 바인딩·Notion 정밀 소거 교정)·플릿 인벤토리 영속 저장·WOL 감시, 8종 프리셋, 51개 정선 모듈, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
+WinPurify Pro v4.81.1 - 실효성 대개편 44개 정선 모듈(표준 32 + 특수 12)·New Teams 정화, 19차 심층 감사(스케줄러 ZeroTrace·빈 휴지통 오탐·실시간 CPU·동적 Steam/GPKI 경로), 8종 인수인계 프리셋, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
 
 ---
 
@@ -17,13 +17,18 @@ WinPurify Pro v4.80.17 - 17차 심층 자아성찰 감사(진단 결과 집계·
 
 .NET 런타임 지연과 불필요한 셸 호출을 줄이기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, Win32 네이티브 API 기반의 빠른 파일·잠금 프로세스·자격증명 정화 속도를 제공합니다.
 
-최신 **v4.80.17**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **51개 정선 모듈** 위에 **Central Commander 플릿 인벤토리 영속화·CSV/JSON 입출력·인라인 노드 편집·Opt-In 자동 갱신·WOL 복귀 감시**, **1~17차 심층 자아성찰 보안·안정성 감사(시스템 진단 실패 오표시 교정, TLS 1.3 수락 루프 소켓 누수 차단, `.sha256` 사이드카 파일명 바인딩 검증, `cmd.exe /s /c` 인자 파싱 교정, Notion 스캔/소거 정밀 정렬, 헤드리스 CLI·워커 데드락 해소)**, **고위험 작업 확인 게이트**, **특수 기능(`Special`) 12종**, **사용자 확인 기반 셀프 업데이트**, **8종 업무 상황별 프리셋 + 사용자 정의 프리셋**까지 완벽하게 동기화했습니다.
+최신 **v4.81.1**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **44개 정선 모듈(`표준 32 + 특수 12`)** 위에 **스케줄러 `zerotrace` 보존·빈 휴지통 `E_UNEXPECTED` 오탐 차단·실시간 CPU 텔레메트리(`GetCurrentCpuUsagePercent`)·동적 Steam/GPKI 경로 해석·LAN 로컬 호스트 중복 병합**과 함께 **New Teams Store 캐시 정화**, **Live Safepoint(`Registry`+`Privacy`) 백업 확장 및 거짓 Undo 차단**, **Central Commander 플릿 인벤토리 영속화·CSV/JSON 입출력·인라인 노드 편집·Opt-In 자동 갱신·WOL 복귀 감시**, **고위험 작업 확인 게이트**, **특수 기능(`Special`) 12종**, **사용자 확인 기반 셀프 업데이트**, **8종 업무 상황별 프리셋 + 사용자 정의 프리셋**까지 완벽하게 동기화했습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.80.17 주요 개선 하이라이트
+### ✨ v4.81.1 주요 개선 하이라이트
+* **🛡️ 19차 심층 자아성찰 감사 & 실환경 정합성 9종 교정 (`v4.81.1`)**:
+  * **스케줄러·고속 정화·원격 탐색 정밀 교정**: `AutoSchedulerService.AllowedScheduleProfiles`에 `"zerotrace"`를 추가해 Central Commander 스케줄 모달 선택 시 `"safe"`로 다운그레이드되던 결함을 해소하고, `SHQueryRecycleBinW` 사전 조회로 빈 휴지통 `E_UNEXPECTED` 실패 오탐을 차단했습니다. 또한 `RemoteAgentService`의 `QuickType` 범위(`0~3`) 검증 및 `LOGON`/`ONLOGON` 트리거 표시 보강, 원격 CPU 거짓 `12.0%` 폴백 제거(`GetCurrentCpuUsagePercent`), LAN 탐색 시 로컬 호스트(`127.0.0.1`↔LAN IP) 중복 병합, `%SystemDrive%\GPKI` 및 `HKCU\...\SteamPath` 동적 경로 탐색을 반영했습니다.
+* **🎯 실효성 대개편 & 44개 정선 모듈 체제 (`표준 32 + 특수 12`, `v4.81.0`)**:
+  * 현실 적용성이 낮은 플라시보·구버전 레거시(OneNote·IE 구 캐시·HomeGroup/SMB1·WSearch 인덱스 삭제·배달 최적화·레거시 Teams 등 8종)를 정리하고 **New Teams Store(`MSTeams_*`) 정화**를 포함해 **44개 모듈**(`Safe` 25 · `Deep` 12 · `Risky` 7)로 정예화했습니다.
+  * 사문화된 `ScheduleAutoTrimRam`/`AutoTrimRam` 옵션과 미사용 C++ 익스포트 5종(`BackupRegistryHiveNative`, `ClearZoneIdentifierStreamNative`, `FastArpQueryNative`, `NativeAllocate`, `NativeDeallocate`)을 제거하고, `LiveSafepointService`(`Registry`+`Privacy` 백업 확장·거짓 Undo 차단) 및 CPU 진단(`0.0%` 정직한 폴백)을 강화했으며, 웹 앱은 WPF 데스크톱 앱 구조 검증용 레이아웃 프리뷰로 경량화했습니다.
 * **🛡️ 17차 심층 자아성찰 감사 & 진단·TLS·업데이터·Notion 소거 정밀 교정 (`v4.80.17`)**:
   * 시스템 진단(`RunDiagnosticsAsync`) 실패 항목 존재 시에도 전수 통과로 표시되던 집계 오류를 실측 성공/실패 분기로 교정하고, `RemoteTlsServer` 수락 루프 취소 경쟁 시 `TcpClient` 누수를 차단했습니다.
   * `GitHubUpdateService` 단일 행 `.sha256` 사이드카 파일명 불일치 거부, `MultiEngineDispatcher` `cmd.exe /s /c` 따옴표 해석 교정, WPF/C++ `Notion` 스캔·소거 대상 정렬 및 웹 핸드오버 잔여 프로필 실측 계산을 반영했습니다.
@@ -135,10 +140,10 @@ WinPurify Pro v4.80.17 - 17차 심층 자아성찰 감사(진단 결과 집계·
 > **[UI 그래픽 가이드]**: 아래 그래픽 요소를 구글 블로그 본문 상단 및 주요 설명 위치에 삽입하세요.
 
 1. **메인 최적화 클라이언트 인터페이스**:
-   * 다크 사이버-글래스 테마 기반의 51개 정선 카테고리별 모듈 선택 및 1-Click 정화·고속 유지보수 컨트롤러.
+   * 다크 사이버-글래스 테마 기반의 44개 정선 카테고리별 모듈 선택 및 1-Click 정화·고속 유지보수 컨트롤러.
 2. **Recharts 텔레메트리 대시보드 화면**:
    * 누적 회수 디스크 용량(GB) 영역 차트 및 최적화 효율 지수(%) 꺾은선 차트 시각화 패널.
-3. **51개 정선 모듈 스캔 대시보드**:
+3. **44개 정선 모듈 스캔 대시보드**:
    * 실시간 탐색 진행률 및 카테고리별 발견 용량 카드.
 4. **통합 센트럴 커맨더 (`--commander`) 원격 관제 콘솔**:
    * 고대비 사이언/블루 `#38BDF8` 프로필 드롭다운 및 다중 PC 원격 배치 최적화·인수인계 관제 패널.
@@ -158,11 +163,11 @@ WinPurify Pro v4.80.17 - 17차 심층 자아성찰 감사(진단 결과 집계·
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.80.17`
-* **어셈블리 버전**: `4.80.17.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.80.17)
+* **공식 애플리케이션 버전**: `v4.81.1`
+* **어셈블리 버전**: `4.81.1.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.81.1)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File, `--commander` 통합 단일 EXE)
-* **릴리스 일자**: 2026년 12월 27일
+* **릴리스 일자**: 2026년 12월 29일
 
 ---
 
@@ -189,6 +194,8 @@ WinPurify Pro v4.80.17 - 17차 심층 자아성찰 감사(진단 결과 집계·
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.81.1 (2026-12-29)**: 19차 심층 자아성찰 감사 — 스케줄러 `zerotrace` 보존·빈 휴지통 `SHQueryRecycleBinW` 오탐 차단·원격 CPU `GetCurrentCpuUsagePercent()` 실시간 계측·`QuickType` 범위 검증·LAN 로컬 호스트 중복 병합·`%SystemDrive%\GPKI`/Steam 동적 경로 해석 및 구형 ID/중첩 `cmd /c` 정리.
+* **v4.81.0 (2026-12-29)**: 실효성 대개편 & WPF 중심 경량화 — 모듈 44개(`표준 32 + 특수 12`) 정예화·New Teams Store 지원, `ScheduleAutoTrimRam` 및 미사용 C++ 익스포트 5종 제거, Live Safepoint(`Registry`+`Privacy` 백업·거짓 Undo 차단) 및 CPU 진단(`0.0%`) 보강, 웹 앱 `[WPF 레이아웃 프리뷰]` 전환.
 * **v4.80.17 (2026-12-27)**: 17차 심층 자아성찰 감사 — 진단 결과 실측 집계 교정, `RemoteTlsServer` 수락 루프 `TcpClient` 누수 차단, `.sha256` 사이드카 파일명 바인딩 검증, `cmd.exe /s /c` 인자 파싱 교정, WPF/C++ Notion 스캔·소거 대상 정렬, 웹 잔여 프로필 실측 계산 및 스모크/빌더 버전 동기화.
 * **v4.80.16 (2026-12-26)**: 16차 심층 자아성찰 감사 및 데드락 해결 — WPF `OnStartup` 헤드리스 CLI(`--schedule-run`/`--silent`/`--handover-auto`/`--worker-exec`)와 `LiveSafepointService.CreateSnapshot()` `DispatcherSynchronizationContext` 교착을 `Task.Run` 오프로딩으로 해소하고 핵심 Service(`.ConfigureAwait(false)`) 전수 보강.
 * **v4.80.15 (2026-12-26)**: 15차 심층 자아성찰 감사 및 오류 6종 수정 — 원격 `apply-preset`의 `Privacy`/`ZeroTrace` 오실행 교정, `account-purge`/`browser-factory-reset` 거짓 성공 차단, `AutoSchedulerService` 무인 스케줄러 `Special` 차단 및 WPF/웹 카운트(`일반 전체 39개`) 통일, 트레이 `NIN_SELECT`/종료 가드 및 업데이트 바인딩 알림 반영.

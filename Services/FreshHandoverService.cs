@@ -661,12 +661,7 @@ namespace WinPurifyPro.Services
                         Path.Combine("AppData", "Local", "Riot Games", "Riot Client", "Data"),
                         Path.Combine("AppData", "Local", "EpicGamesLauncher", "Saved", "Config")
                     },
-                    extraAbsolutePaths: new[]
-                    {
-                        @"C:\NPKI",
-                        @"C:\GPKI",
-                        @"C:\Program Files (x86)\Steam\config\loginusers.vdf"
-                    }
+                    extraAbsolutePaths: GetDynamicCertAndSteamAbsolutePaths()
                 ).ConfigureAwait(false));
 
                 artifacts.Add(await ScanSimpleAppPathsAsync(
@@ -1224,6 +1219,56 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
             }
 
             return results.ToList();
+        }
+
+        private static string[] GetDynamicCertAndSteamAbsolutePaths()
+        {
+            var results = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            string sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
+            if (string.IsNullOrWhiteSpace(sysDrive))
+            {
+                sysDrive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "C:";
+            }
+            if (!sysDrive.EndsWith(":")) sysDrive += ":";
+
+            results.Add(Path.Combine(sysDrive + @"\", "NPKI"));
+            results.Add(Path.Combine(sysDrive + @"\", "GPKI"));
+
+            var steamDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+                var regPath = key?.GetValue("SteamPath") as string;
+                if (!string.IsNullOrWhiteSpace(regPath))
+                {
+                    steamDirs.Add(regPath.Replace('/', '\\'));
+                }
+            }
+            catch { }
+
+            string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            if (!string.IsNullOrWhiteSpace(pf86)) steamDirs.Add(Path.Combine(pf86, "Steam"));
+            string pf64 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            if (!string.IsNullOrWhiteSpace(pf64)) steamDirs.Add(Path.Combine(pf64, "Steam"));
+
+            foreach (var steamDir in steamDirs)
+            {
+                results.Add(Path.Combine(steamDir, "config", "loginusers.vdf"));
+                try
+                {
+                    if (Directory.Exists(steamDir))
+                    {
+                        foreach (var ssfn in Directory.GetFiles(steamDir, "ssfn*"))
+                        {
+                            results.Add(ssfn);
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return results.ToArray();
         }
 
         private static async Task<DetectedSessionArtifact> ScanSimpleAppPathsAsync(
@@ -2365,7 +2410,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
                         Id = "default-template",
                         Title = "Default 템플릿 백업",
                         StatusText = hasDefaultBackup ? "원본 백업 보유" : "백업 미생성",
-                        Severity = hasDefaultBackup ? "Ok" : "Ok",
+                        Severity = "Ok",
                         Detail = hasDefaultBackup
                             ? "C:\\Users\\Default_Backup_WinPurify 원본 백업이 확인되어 새 계정 프로비저닝 시 안전하게 복원할 수 있습니다."
                             : "신규 계정은 현재 C:\\Users\\Default 템플릿을 상속합니다."

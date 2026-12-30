@@ -13,7 +13,7 @@ namespace WinPurifyPro.Models
         public string RamUsageText { get; set; } = string.Empty;
         public string DiskFreeText { get; set; } = string.Empty;
         public int AppliedRulesCount { get; set; }
-        public int TotalRulesCount { get; set; } = 51;
+        public int TotalRulesCount { get; set; } = 44;
         public int OptimizationScore { get; set; }
         public bool IsNativeCoreActive { get; set; }
         public string LastCleanTime { get; set; } = "미실행";
@@ -58,7 +58,6 @@ namespace WinPurifyPro.Models
         public int ScheduleHour { get; set; } = 3;
         public int ScheduleMinute { get; set; } = 0;
         public string? ScheduleProfile { get; set; } = "Safe";
-        public bool ScheduleAutoTrimRam { get; set; } = false;
         // NOTE: Plaintext SecretKey transmission is deprecated & rejected; kept empty for DTO schema compatibility
         public string SecretKey { get; set; } = string.Empty;
         public long Timestamp { get; set; }
@@ -173,7 +172,7 @@ namespace WinPurifyPro.Models
         private int _appliedRules;
         public int AppliedRules { get => _appliedRules; set { _appliedRules = value; OnPropertyChanged(); } }
 
-        private int _totalRules = 51;
+        private int _totalRules = 44;
         public int TotalRules { get => _totalRules; set { _totalRules = value; OnPropertyChanged(); } }
 
         private string _lastSeen = "방금 전";

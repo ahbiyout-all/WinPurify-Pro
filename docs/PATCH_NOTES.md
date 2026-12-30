@@ -2,6 +2,45 @@
 
 ---
 
+## 📌 [v4.81.1] - 2026-12-29 (🔍 19차 심층 자아성찰 감사 — 스케줄러 ZeroTrace 프로필 다운그레이드·LAN 로컬 호스트 중복·빈 휴지통 오탐·실시간 CPU 폴백 12%·하드코딩 C:\ 경로 등 9종 수정)
+
+### 🛡️ 1. 스케줄러·고속 유지보수·LAN 탐색 및 진단 정합성 교정
+- **자동 스케줄러 `zerotrace` 프로필 허용 (`Services/AutoSchedulerService.cs`)**: Central Commander 스케줄 모달(`PresetList`)에서 선택 가능한 `"ZeroTrace"` 프로필이 `AllowedScheduleProfiles` 화이트리스트에 빠져 `"safe"`로 조용히 다운그레이드되던 결함을 교정해 `zerotrace` 스케줄 등록·실행이 정상 동작하도록 수정했습니다.
+- **빈 휴지통 `SHEmptyRecycleBinW` 거짓 실패 차단 및 `QuickType` 검증 (`main.cpp`, `Services/NativeEngineService.cs`, `Services/RemoteAgentService.cs`)**: 휴지통이 이미 비어 있을 때 `SHEmptyRecycleBinW`가 `E_UNEXPECTED`를 반환해 `ExecuteQuickMaintenance(1)` 및 `TryExecuteQuickMaintenance(1)`이 실패(`0`)로 판정되던 문제를 `SHQueryRecycleBinW` 사전 건수 조회로 해결했으며, `RemoteAgentService`에서 미정의 `QuickType`(허용 `0~3` 외) 거절 검증 및 `res > 0` 통일 판정을 적용했습니다.
+- **원격 텔레메트리 거짓 CPU 12.0% 및 초기 디스크 35% 폴백 제거 (`Services/SystemDiagnosticsService.cs`, `Services/RemoteAgentService.cs`, `ViewModels/MainViewModel.cs`)**: 네이티브 플릿 헬스 조회 실패 시 하드코딩된 `12.0%` 대신 동기 스레드 안전 `GetCurrentCpuUsagePercent()`(`PerformanceCounter` 실패 시 `0.0%`)를 사용하고, `MainViewModel._diskUsagePercent` 초기값을 `0.0`으로 교정했습니다.
+- **LAN 하이브리드 탐색 시 로컬 호스트 노드 중복 생성 방지 (`ViewModels/CommanderViewModel.cs`)**: `DiscoverNodesAsync()`가 `InitialSeed()`의 `127.0.0.1` 로컬 호스트와 `HybridNodeDiscoveryService`가 반환한 LAN IP 현재 PC를 IP 차이만으로 별개 노드로 중복 추가하던 문제를 로컬 호스트 등가 병합으로 차단했습니다.
+- **스케줄러 트리거 설명 누락 보완 (`Services/RemoteAgentService.cs`, `ViewModels/MainViewModel.Diagnostics.cs`)**: `LOGON`/`ONLOGON`/`ONSTART`/`BOOT`/`INTERVAL_MINUTES` 트리거 입력 시 `"매주 ..."`로 잘못 표시되던 응답·상태 문구를 실제 트리거 설명으로 일치시켰습니다.
+
+### 🧹 2. 비-C 드라이브·GPKI·Steam 동적 경로 및 사문화 ID/중첩 셸 정리
+- **`%SystemDrive%\GPKI` 스캔 및 Steam/NPKI 동적 경로 해석 (`Services/AccountCredentialPurgeService.cs`, `Services/FreshHandoverService.cs`)**: `AccountCredentialPurgeService` `npki` 스캔에 `%SystemDrive%\GPKI`를 추가하고, `FreshHandoverService`의 하드코딩 `C:\NPKI`, `C:\GPKI`, `C:\Program Files (x86)\Steam\config\loginusers.vdf`를 `%SystemDrive%`, `ProgramFiles(x86)`, `ProgramFiles`, `HKCU\Software\Valve\Steam\SteamPath` 동적 탐색(`GetDynamicCertAndSteamAbsolutePaths()`)으로 교체했으며 `Default 백업` 체크의 중복 삼항 연산자를 정리했습니다.
+- **제거된 ZeroTrace 스토리지 잔존 ID 및 중첩 `cmd /c` 정리 (`modules.manifest.json`, `AutoSchedulerService.cs`, `RemoteAgentService.cs`, `MainViewModel.Optimization.cs`, `PreflightStatusBar.tsx`, `index.tsx`)**: 44개 카탈로그에 없는 구형 ID(`crash-dumps`, `crash-memory`, `wer-reports`, `wsearch-edb`, `prefetch`) 비교를 `recycle-bin`/`wer-crash`/`temp`/`hiberfil`로 통일하고, `pri-clipboard`의 중첩 `cmd /c "clip < nul"` 래퍼를 `clip < nul`로 간소화했습니다.
+- **문서·버전 일괄 동기화**: `docs/MODULES_PRECISION_DIAGNOSTICS_REPORT.md`의 구형 레지스트리 카운트 문구(4개 → 2개) 등 `/docs/` 전 문서와 `README.md`를 **`v4.81.1`**로 갱신하고 `node sync-version.js`로 전 바이너리·매니페스트를 동기화했습니다.
+
+---
+
+## 📌 [v4.81.0] - 2026-12-29 (🧹 실무 가치 기반 기능 슬림화 · 44개 정선 모듈 체제 · 미사용 C++ 익스포트 정리 · LiveSafepoint 다중 키 백업 & 거짓 롤백 방지 · 웹 UI WPF 레이아웃 프리뷰 전환)
+
+### 📦 1. 모듈 카탈로그 실효성 정비 (51개 → 44개 정선 체제 & New Teams 지원)
+- **저가치·부작용 유발 모듈 7종 제거 (`modules.manifest.json`)**:
+  - `pri-activity-timeline`, `reg-mui-cache-clean`, `reg-compat-flags`, `upd-bits-queue-reset`, `sys-net-stack-reset`(자동 네트워크 스택/Wi-Fi 재설정 리스크), `sys-winhttp-proxy`(사내 프록시 오삭제 리스크), `sys-wmi-salvage`(불필요한 WMI 재생성 리스크) 7종을 제거해 **총 44개 정선 모듈(표준 32개 + 특수 기능 12개)**로 재편하고 `seq 1..44`를 재정렬했습니다.
+- **New Teams 스토어 캐시 정리 확장 (`brw-kakaotalk-collab-tokens`)**: Windows 11 Microsoft Store 신형 Teams(`MSTeams_8wekyb3d8bbwe\LocalCache\Microsoft\MSTeams`) 캐시 경로를 정화 대상에 추가했습니다.
+- **WPF·커맨더·라이선스·테스트 카운트 동기화 (`MainWindow.xaml`, `CommanderMainWindow.xaml`, `RemoteCommanderModels.cs`, `CommanderViewModel.cs`, `LICENSE_KO/EN.txt`, `installer.iss`, `scripts/windows-smoke-test.ps1`)**: 카테고리 수(`전체 44 · 표준 32`, `개인정보 8`, `레지스트리 2`, `업데이트 4`, `시스템 2`, `저장공간 5`), 스케줄러 라벨(`일반 전체 (32개)`), 커맨더 노드 스코어 및 EULA 카운트를 `44개` 기준으로 일치시켰습니다.
+
+### 🔧 2. 사문화 옵션·미사용 네이티브 익스포트 정리 및 LiveSafepoint · 진단 정확성 보강
+- **사문화 `ScheduleAutoTrimRam` / `AutoTrimRam` 옵션 완전 제거 (`Models/`, `Services/`, `ViewModels/`)**: `v4.75.0`에서 폐기된 자동 RAM 트림 잔존 바인딩(`ScheduleAutoTrimRam` / `AutoTrimRam` 파라미터 및 스냅샷 필드)을 `RemoteCommanderModels.cs`, `AutoSchedulerService.cs`, `RemoteCommanderManager.cs`, `RemoteAgentService.cs`, `MainViewModel*.cs`, `CommanderViewModel.cs`에서 모두 제거했습니다.
+- **미사용 C++ 네이티브 익스포트 & P/Invoke 래퍼 제거 (`main.cpp`, `Services/NativeEngineService.cs`)**: 실제 호출처가 없던 `BackupRegistryHiveNative`(`TryBackupRegistryHive`), `ClearZoneIdentifierStreamNative`(`TryClearZoneIdentifier`), `FastArpQueryNative`, `MemoryPool`/`g_ScanPool`, `NativeAllocate`/`NativeDeallocate` 5종 익스포트와 P/Invoke 선언을 제거해 바이너리를 경량화했습니다.
+- **Live Safepoint 다중 키 백업 & 거짓 롤백 성공 차단 (`Services/LiveSafepointService.cs`, `ViewModels/MainViewModel.Optimization.cs`)**:
+  - `CreateSafepointAsync()`가 `Registry`뿐 아니라 `Privacy` 카테고리의 `reg delete` 명령도 백업하도록 확장하고, `ExtractRegPaths()` 정규식을 도입해 단일 명령행 내 다중 레지스트리 키(`RecentSearches`/`WordWheelQuery`, `RunMRU`/`RecentDocs`/`TypedPaths` 등)를 모두 백업하도록 개선했습니다.
+  - `RollbackSafepointAsync()` 및 `RollbackLatestSafepointAsync()`가 `BackupRegFiles.Count == 0` 또는 파일 누락 시 `true`를 반환하던 거짓 롤백 성공 결함을 제거해 `false`와 명확한 안내(`복원할 레지스트리(.reg) 백업 없음`)를 반환하도록 교정했습니다.
+- **CPU 진단 거짓 기본값 `5.0%` 제거 (`Services/SystemDiagnosticsService.cs`, `main.cpp`)**: 성능 카운터 실패 또는 초기 기준 샘플 시 `5.0%`를 하드코딩해 반환하던 폴백을 정직한 `0.0%`로 수정했습니다.
+
+### 🖥️ 3. 웹 대시보드 → WPF 레이아웃 검증용 프리뷰 전환 (`index.tsx`) 및 문서·버전 동기화
+- **실체 없는 웹 전용 시뮬레이션 기능 제거 (`index.tsx`)**: WPF 데스크톱 앱에 대응 기능이 없는 **하드웨어 스펙 검증 모달(`WPP-RULE-HW-2026-V1` / `showHwVerifyModal`)**과 **웹 Pro 90일 체험 키 UI(`PRO-TRIAL-90DAYS-2026` / `isProActive`)**를 제거했습니다.
+- **정적 WPF 레이아웃 프리뷰 전환 (`index.tsx`)**: 2초 간격 `Math.random()` CPU/RAM 게이지 난수 흔들림과 커맨더 자동 갱신 난수 변동을 제거하고 상단 헤더에 **`WPF 레이아웃 프리뷰`** 뱃지를 명시해 주력 WPF(`WinPurifyPro.exe`) UI 구조 확인 목적에 맞게 단순화했습니다.
+- **문서·버전 일괄 동기화**: `docs/HARDWARE_SPEC_VERIFICATION_RULES.md` 및 `docs/COMMERCIAL_PRO_TIER_SPEC.md`에 `[폐기 / Deprecated]` 안내를 표기하고 `/docs/` 전체 문서 및 `README.md`를 **`v4.81.0` (`44개 모듈`)** 기준으로 업데이트한 뒤 `node sync-version.js`로 전 바이너리·매니페스트를 동기화했습니다.
+
+---
+
 ## 📌 [v4.80.17] - 2026-12-27 (🛡️ 17차 심층 자아성찰 감사 — 셀프 진단 거짓 전수 통과·TLS 소켓 누수·단일행 SHA-256 파일명 불일치 허용·Notion 세션 스캔/소거 불일치·웹 핸드오버 잔여 프로필 카운트 등 6종 수정)
 
 ### 🔍 1. 진단·보안·업데이터 정확성 및 리소스 수명 교정 (`MainViewModel.Diagnostics.cs`, `RemoteTlsServer.cs`, `GitHubUpdateService.cs`)

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0",
-  "moduleCount": 51,
+  "moduleCount": 44,
   "modules": [
     {
       "seq": 1,
@@ -90,7 +90,7 @@
       "category": "Privacy",
       "risk": "Safe",
       "scanTargetFolder": "",
-      "fastCliCommand": "cmd /c \"clip < nul\"",
+      "fastCliCommand": "clip < nul",
       "powerShellCommand": "Set-Clipboard -Value $null -ErrorAction SilentlyContinue; exit 0",
       "nativeActionType": 0,
       "isSelected": false,
@@ -100,22 +100,6 @@
     },
     {
       "seq": 7,
-      "id": "pri-activity-timeline",
-      "name": "활동 타임라인 캐시",
-      "description": "Windows ConnectedDevicesPlatform 활동 타임라인 로컬 캐시를 초기화합니다.",
-      "category": "Privacy",
-      "risk": "Safe",
-      "scanTargetFolder": "$env:LOCALAPPDATA\\ConnectedDevicesPlatform",
-      "fastCliCommand": "sc stop \"CDPSvc\" >nul 2>&1 & (if exist \"%LocalAppData%\\ConnectedDevicesPlatform\" del /f /q /s \"%LocalAppData%\\ConnectedDevicesPlatform\\*\") & sc start \"CDPSvc\" >nul 2>&1",
-      "powerShellCommand": "Stop-Service -Name \"CDPSvc\" -Force -ErrorAction SilentlyContinue; if (Test-Path \"$env:LOCALAPPDATA\\ConnectedDevicesPlatform\") { Remove-Item \"$env:LOCALAPPDATA\\ConnectedDevicesPlatform\\*\" -Recurse -Force -ErrorAction SilentlyContinue }; Start-Service -Name \"CDPSvc\" -ErrorAction SilentlyContinue; exit 0",
-      "nativeActionType": 0,
-      "isSelected": false,
-      "estimatedKb": 0,
-      "timeoutSeconds": 20,
-      "requiresAdmin": true
-    },
-    {
-      "seq": 8,
       "id": "pri-cred-vault",
       "name": "Windows 자격 증명 관리자 일괄 소거",
       "description": "Windows 자격 증명 관리자에 저장된 일반 웹/앱/네트워크 로그인 암호를 일괄 삭제합니다.",
@@ -131,7 +115,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 9,
+      "seq": 8,
       "id": "pri-rdp-history",
       "name": "원격 데스크톱 (MSTSC / RDP) 접속 이력",
       "description": "MSTSC 원격 데스크톱 연결에 저장된 이전 서버 IP, 접속 기록 및 Default.rdp를 삭제합니다.",
@@ -147,7 +131,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 10,
+      "seq": 9,
       "id": "brw-edge-cache",
       "name": "Microsoft Edge 웹 캐시",
       "description": "Edge 브라우저 임시 인터넷 파일 및 이미지 캐시를 정리합니다.",
@@ -163,7 +147,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 11,
+      "seq": 10,
       "id": "brw-edge-history",
       "name": "Microsoft Edge 방문 기록",
       "description": "Edge 브라우저 URL 방문 이력 데이터베이스를 삭제합니다.",
@@ -179,7 +163,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 12,
+      "seq": 11,
       "id": "brw-chrome-cache",
       "name": "Google Chrome 웹 캐시",
       "description": "Chrome 브라우저 임시 인터넷 캐시 파일을 정리합니다.",
@@ -195,7 +179,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 13,
+      "seq": 12,
       "id": "brw-chrome-history",
       "name": "Google Chrome 방문 기록",
       "description": "Chrome 브라우저 방문 이력 데이터베이스를 삭제합니다.",
@@ -211,7 +195,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 14,
+      "seq": 13,
       "id": "brw-autofill-cards",
       "name": "브라우저 양식 자동완성 & 결제 카드 정보",
       "description": "Chrome, Edge, Whale 브라우저의 주소/폼 자동완성 및 결제 카드 DB(Web Data)를 소거합니다.",
@@ -227,7 +211,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 15,
+      "seq": 14,
       "id": "brw-saved-passwords",
       "name": "브라우저 저장 로그인 계정/비밀번호",
       "description": "Chrome, Edge, Whale 브라우저에 저장된 로그인 ID·비밀번호 DB(Login Data)를 소거합니다.",
@@ -243,15 +227,15 @@
       "requiresAdmin": false
     },
     {
-      "seq": 16,
+      "seq": 15,
       "id": "brw-kakaotalk-collab-tokens",
       "name": "카카오톡·Discord·Slack·Teams 로컬 세션",
-      "description": "카카오톡, Discord, Slack, MS Teams 데스크톱 앱의 자동 로그인 세션 및 임시 캐시를 정리합니다.",
+      "description": "카카오톡, Discord, Slack, MS Teams(신규 UWP 포함) 데스크톱 앱의 자동 로그인 세션 및 임시 캐시를 정리합니다.",
       "category": "Browser",
       "risk": "Deep",
       "scanTargetFolder": "$env:APPDATA\\Kakao\\KakaoTalk",
       "fastCliCommand": "",
-      "powerShellCommand": "$targets = @(\"$env:APPDATA\\Kakao\\KakaoTalk\\users\", \"$env:LOCALAPPDATA\\Kakao\\KakaoTalk\\tmp\", \"$env:APPDATA\\discord\\Local Storage\\leveldb\", \"$env:APPDATA\\discord\\Session Storage\", \"$env:APPDATA\\Slack\\Local Storage\\leveldb\", \"$env:APPDATA\\Microsoft\\Teams\\Local Storage\"); foreach ($p in $targets) { if (Test-Path $p) { Remove-Item \"$p\\*\" -Recurse -Force -ErrorAction SilentlyContinue } }; exit 0",
+      "powerShellCommand": "$targets = @(\"$env:APPDATA\\Kakao\\KakaoTalk\\users\", \"$env:LOCALAPPDATA\\Kakao\\KakaoTalk\\tmp\", \"$env:APPDATA\\discord\\Local Storage\\leveldb\", \"$env:APPDATA\\discord\\Session Storage\", \"$env:APPDATA\\Slack\\Local Storage\\leveldb\", \"$env:APPDATA\\Microsoft\\Teams\\Local Storage\", \"$env:LOCALAPPDATA\\Packages\\MSTeams_8wekyb3d8bbwe\\LocalCache\\Microsoft\\MSTeams\"); foreach ($p in $targets) { if (Test-Path $p) { Remove-Item \"$p\\*\" -Recurse -Force -ErrorAction SilentlyContinue } }; exit 0",
       "nativeActionType": 0,
       "isSelected": false,
       "estimatedKb": 0,
@@ -259,7 +243,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 17,
+      "seq": 16,
       "id": "sec-defender-scan-logs",
       "name": "Defender 검사 결과 로그",
       "description": "Windows Defender 바이러스 검사 결과 히스토리 로그를 정리합니다.",
@@ -275,7 +259,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 18,
+      "seq": 17,
       "id": "sec-firewall-log-files",
       "name": "Windows 방화벽 로그",
       "description": "방화벽 패킷 드롭 및 연결 로그 텍스트 파일을 정리합니다.",
@@ -291,7 +275,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 19,
+      "seq": 18,
       "id": "sec-defender-support",
       "name": "Defender 지원·진단 로그",
       "description": "백신 오류 지원 보고서 및 진단 로그 파일을 정리합니다.",
@@ -307,7 +291,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 20,
+      "seq": 19,
       "id": "sec-smartscreen-logs",
       "name": "SmartScreen 검사 로그",
       "description": "다운로드 실행 파일에 대한 SmartScreen 필터 검사 로그를 정리합니다.",
@@ -323,39 +307,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 21,
-      "id": "reg-mui-cache-clean",
-      "name": "MUI 인터페이스 캐시",
-      "description": "실행되었던 프로그램들의 다국어 셸 텍스트 레지스트리 캐시를 정리합니다.",
-      "category": "Registry",
-      "risk": "Safe",
-      "scanTargetFolder": "",
-      "fastCliCommand": "",
-      "powerShellCommand": "$p = 'HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\MuiCache'; if (Test-Path $p) { Get-Item $p | ForEach-Object { $_.Property | Where-Object { $_ -ne 'LangID' } | ForEach-Object { Remove-ItemProperty -Path $p -Name $_ -ErrorAction SilentlyContinue } } }; exit 0",
-      "nativeActionType": 0,
-      "isSelected": false,
-      "estimatedKb": 0,
-      "timeoutSeconds": 15,
-      "requiresAdmin": false
-    },
-    {
-      "seq": 22,
-      "id": "reg-compat-flags",
-      "name": "호환성 레이어 기록",
-      "description": "이전 실행 앱에 부여되었던 AppCompat 호환성 플래그(Layers)를 초기화합니다.",
-      "category": "Registry",
-      "risk": "Safe",
-      "scanTargetFolder": "",
-      "fastCliCommand": "reg delete \"HKCU\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers\" /f >nul 2>&1 & exit /b 0",
-      "powerShellCommand": "if (Test-Path \"HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers\") { Remove-Item \"HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers\" -Recurse -Force -ErrorAction SilentlyContinue }; exit 0",
-      "nativeActionType": 0,
-      "isSelected": false,
-      "estimatedKb": 0,
-      "timeoutSeconds": 15,
-      "requiresAdmin": false
-    },
-    {
-      "seq": 23,
+      "seq": 20,
       "id": "reg-run-keys-invalid",
       "name": "자동 실행 무효 경로 정밀 정리",
       "description": "실제 실행 파일이 이미 삭제된 HKCU/HKLM Run 자동 실행 레지스트리 항목만 검증 후 정리합니다.",
@@ -371,7 +323,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 24,
+      "seq": 21,
       "id": "reg-start-menu-links",
       "name": "시작 메뉴 무효 바로가기 정리",
       "description": "시작 메뉴 프로그램 폴더에서 대상 실행 파일이 존재하지 않는 깨진 .lnk 바로가기를 정리합니다.",
@@ -387,7 +339,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 25,
+      "seq": 22,
       "id": "upd-cache-clean",
       "name": "업데이트 다운로드 캐시",
       "description": "설치 완료된 Windows Update 다운로드 임시 패키지(SoftwareDistribution\\Download)를 정리합니다.",
@@ -403,7 +355,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 26,
+      "seq": 23,
       "id": "upd-winsxs-reset",
       "name": "WinSxS 정밀 컴포넌트 압축/청소",
       "description": "DISM을 통해 대체된 구버전 업데이트 구성요소 백업을 정리 및 압축합니다.",
@@ -419,7 +371,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 27,
+      "seq": 24,
       "id": "upd-delivery-opt",
       "name": "전송 최적화 캐시 (Delivery Optimization)",
       "description": "P2P 업데이트 공유를 위해 저장된 로컬 전송 최적화 캐시 파일을 삭제합니다.",
@@ -435,23 +387,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 28,
-      "id": "upd-bits-queue-reset",
-      "name": "BITS 전송 대기열 초기화",
-      "description": "백그라운드 지능형 전송 서비스(BITS) 대기열을 초기화합니다.",
-      "category": "Update",
-      "risk": "Safe",
-      "scanTargetFolder": "",
-      "fastCliCommand": "bitsadmin /reset /allusers",
-      "powerShellCommand": "bitsadmin /reset /allusers",
-      "nativeActionType": 0,
-      "isSelected": false,
-      "estimatedKb": 0,
-      "timeoutSeconds": 20,
-      "requiresAdmin": false
-    },
-    {
-      "seq": 29,
+      "seq": 25,
       "id": "upd-windows-old-del",
       "name": "이전 Windows 설치본 (Windows.old)",
       "description": "대규모 기능 업데이트 후 잔류한 이전 OS 롤백용 %SystemDrive%\\Windows.old 폴더를 정리합니다.",
@@ -467,7 +403,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 30,
+      "seq": 26,
       "id": "sys-dns-cache-flush",
       "name": "DNS 해석기 캐시 초기화",
       "description": "로컬 DNS 리졸버 캐시를 비워 도메인 해석 오류를 예방하고 최신 IP를 반영합니다.",
@@ -483,23 +419,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 31,
-      "id": "sys-net-stack-reset",
-      "name": "네트워크 스택 / Winsock 리셋",
-      "description": "TCP/IP 및 Winsock 카탈로그를 기본값으로 초기화하여 네트워크 연결 오류를 복구합니다.",
-      "category": "System",
-      "risk": "Safe",
-      "scanTargetFolder": "",
-      "fastCliCommand": "netsh winsock reset & (netsh int ip reset >nul 2>&1 & exit /b 0)",
-      "powerShellCommand": "netsh winsock reset | Out-Null; $ws = $LASTEXITCODE; netsh int ip reset | Out-Null; if ($ws -eq 0) { exit 0 } else { exit $ws }",
-      "nativeActionType": 0,
-      "isSelected": false,
-      "estimatedKb": 0,
-      "timeoutSeconds": 20,
-      "requiresAdmin": true
-    },
-    {
-      "seq": 32,
+      "seq": 27,
       "id": "sys-spooler-reset",
       "name": "프린터 인쇄 대기열 초기화",
       "description": "인쇄 오류로 멈춘 스풀러 서비스 및 대기열(PRINTERS) 임시 파일을 초기화합니다.",
@@ -515,39 +435,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 33,
-      "id": "sys-winhttp-proxy",
-      "name": "시스템 프록시 구성 초기화",
-      "description": "비정상 종료나 외부 프로그램으로 잘못 설정된 WinHTTP 프록시를 direct로 초기화합니다.",
-      "category": "System",
-      "risk": "Safe",
-      "scanTargetFolder": "",
-      "fastCliCommand": "netsh winhttp reset proxy",
-      "powerShellCommand": "netsh winhttp reset proxy",
-      "nativeActionType": 0,
-      "isSelected": false,
-      "estimatedKb": 0,
-      "timeoutSeconds": 15,
-      "requiresAdmin": false
-    },
-    {
-      "seq": 34,
-      "id": "sys-wmi-salvage",
-      "name": "WMI 관리 저장소 정합성 검사",
-      "description": "손상된 WMI 저장소 정합성을 점검하고 자동 복구(salvagerepository)를 수행합니다.",
-      "category": "System",
-      "risk": "Deep",
-      "scanTargetFolder": "",
-      "fastCliCommand": "winmgmt /salvagerepository",
-      "powerShellCommand": "winmgmt /salvagerepository",
-      "nativeActionType": 0,
-      "isSelected": false,
-      "estimatedKb": 0,
-      "timeoutSeconds": 30,
-      "requiresAdmin": true
-    },
-    {
-      "seq": 35,
+      "seq": 28,
       "id": "stg-windows-temp",
       "name": "Windows 공용 임시 폴더 (%WinDir%\\Temp)",
       "description": "Windows 공용 임시 디렉터리(%SystemRoot%\\Temp) 내의 잔여 파일을 정리합니다.",
@@ -563,7 +451,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 36,
+      "seq": 29,
       "id": "stg-user-temp-data",
       "name": "사용자 프로필 임시 폴더 (%TEMP%)",
       "description": "현재 로그인 사용자 계정의 임시 파일 디렉터리(%TEMP%)를 안전하게 비웁니다.",
@@ -579,7 +467,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 37,
+      "seq": 30,
       "id": "stg-recycle-bin-all",
       "name": "모든 드라이브 휴지통 비우기",
       "description": "모든 로컬 드라이브의 휴지통 항목을 영구 비웁니다.",
@@ -595,7 +483,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 38,
+      "seq": 31,
       "id": "stg-wer-crash-dumps",
       "name": "오류 보고서(WER) & 메모리 크래시 덤프",
       "description": "Windows 오류 보고(WER), 사용자 CrashDumps 및 BSOD MEMORY.DMP/Minidump 파일을 정리합니다.",
@@ -611,7 +499,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 39,
+      "seq": 32,
       "id": "stg-hiberfil-toggle",
       "name": "최대 절전 모드 파일 (hiberfil.sys) 해제",
       "description": "최대 절전 모드를 비활성화하여 물리 RAM 용량만큼의 시스템 드라이브 여유 공간을 회수합니다.",
@@ -627,7 +515,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 40,
+      "seq": 33,
       "id": "sec-ms-account-purge",
       "name": "Microsoft 계정 & Office WAM 토큰 소거 (강제 로그아웃)",
       "description": "실행 중인 Office/Teams 프로세스를 선행 종료하고 Windows 자격 증명 관리자의 MicrosoftAccount/SSO_POP 토큰 및 WAM(IdentityCache/OneAuth/TokenBroker) 캐시를 소거하여 Office/Windows Live에서 강제 로그아웃합니다. [특수 기능: 자동 선택 제외 / 전용 센터 연동]",
@@ -644,7 +532,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 41,
+      "seq": 34,
       "id": "sec-adobe-session-purge",
       "name": "Adobe Creative Cloud 계정 로그인 세션 & OOBE 소거",
       "description": "Adobe Creative Cloud, Photoshop, Acrobat 프로세스를 종료한 뒤 OOBE 인증 토큰, 자격 증명 및 로컬 세션 캐시를 소거하여 모든 Adobe 앱에서 즉시 로그아웃합니다. [특수 기능: 자동 선택 제외 / 전용 센터 연동]",
@@ -661,7 +549,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 42,
+      "seq": 35,
       "id": "sec-autodesk-session-purge",
       "name": "Autodesk (AutoCAD) 로그인 상태 & 토큰 소거",
       "description": "AutoCAD 및 Autodesk 인증 프로세스를 종료하고 Web Services LoginState.xml 세션, AdskIdentityManager 및 자격 증명 토큰을 초기화하여 로그아웃합니다. [특수 기능: 자동 선택 제외 / 전용 센터 연동]",
@@ -678,7 +566,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 43,
+      "seq": 36,
       "id": "sec-edge-login-purge",
       "name": "Microsoft Edge 브라우저 로그인 세션 & Login Data 소거",
       "description": "실행 중인 Edge 및 WebView2 프로세스를 종료하고 모든 프로필(Default, Profile *, Guest)과 Local State의 자동 로그인 쿠키, Login Data(비밀번호), Token Service 및 세션을 소거하여 모든 사이트에서 로그아웃합니다. [특수 기능: 자동 선택 제외 / 전용 센터 연동]",
@@ -695,7 +583,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 44,
+      "seq": 37,
       "id": "sec-chrome-login-purge",
       "name": "Google Chrome 브라우저 로그인 세션 & 동기화 토큰 소거",
       "description": "실행 중인 Chrome 및 관련 핸들러 프로세스를 종료하고 모든 프로필(Default, Profile *, Guest)과 Local State의 구글 계정 동기화 토큰, 쿠키, Login Data 및 세션을 초기화하여 모든 웹사이트에서 로그아웃합니다. [특수 기능: 자동 선택 제외 / 전용 센터 연동]",
@@ -712,7 +600,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 45,
+      "seq": 38,
       "id": "sec-wincred-generic-purge",
       "name": "Windows 자격 증명 관리자 일반(Generic) 암호 일괄 소거",
       "description": "Windows 자격 증명 관리자에 자동 저장된 모든 일반 웹/앱/서버 로그인 자격 증명을 한국어/영문 로케일 구분 없이 일괄 제거합니다. [특수 기능: 자동 선택 제외 / 전용 센터 연동]",
@@ -729,7 +617,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 46,
+      "seq": 39,
       "id": "spc-chrome-factory-reset",
       "name": "[공장초기화] Google Chrome 전체 프로필 & 데이터 영구 소거",
       "description": "Chrome 및 업데이터/크래시 핸들러 프로세스를 안전 종료하고 Local/Roaming User Data 및 시작 메뉴 Chrome Apps를 완전 소거하여 최초 설치 상태로 초기화합니다. [특수 기능: 파괴적 작업 / 자동 선택 제외]",
@@ -746,7 +634,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 47,
+      "seq": 40,
       "id": "spc-edge-factory-reset",
       "name": "[공장초기화] Microsoft Edge 전체 프로필 & 데이터 영구 소거",
       "description": "Edge 및 WebView2/브로커 프로세스를 안전 종료하고 Local/Roaming User Data 및 시작 메뉴 Edge Apps를 완전 소거하여 최초 설치 상태로 초기화합니다. [특수 기능: 파괴적 작업 / 자동 선택 제외]",
@@ -763,7 +651,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 48,
+      "seq": 41,
       "id": "spc-whale-factory-reset",
       "name": "[공장초기화] Naver Whale 전체 프로필 & 데이터 영구 소거",
       "description": "Whale 및 업데이터/핸들러 프로세스를 안전 종료하고 Local/Roaming User Data 및 시작 메뉴 Whale Apps를 완전 소거하여 최초 설치 상태로 초기화합니다. [특수 기능: 파괴적 작업 / 자동 선택 제외]",
@@ -780,7 +668,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 49,
+      "seq": 42,
       "id": "spc-firefox-factory-reset",
       "name": "[공장초기화] Mozilla Firefox 전체 프로필 & 데이터 영구 소거",
       "description": "Firefox 및 서비스 프로세스를 안전 종료하고 Roaming/Local Profiles 폴더 및 profiles.ini·installs.ini 설정 파일을 완전 소거하여 최초 설치 상태로 초기화합니다. [특수 기능: 파괴적 작업 / 자동 선택 제외]",
@@ -797,7 +685,7 @@
       "requiresAdmin": false
     },
     {
-      "seq": 50,
+      "seq": 43,
       "id": "spc-sync-default-user-profile",
       "name": "[기본 프로필 복제] 현재 사용자 설정을 Windows 기본 프로필(Default)로 복제",
       "description": "현재 대화형 계정의 테마, 작업표시줄, 탐색기 옵션, 레지스트리(reg save HKCU)를 %SystemDrive%\\Users\\Default로 복제하여 향후 생성되는 모든 신규 사용자 계정에 동일하게 자동 적용합니다. (기존 Default 프로필 Default_Backup_WinPurify 자동 백업 및 최소 권한 PRINCIPALS ACL 보정, LocalSystem 차단) [특수 기능: 시스템 템플릿 변경 / 자동 선택 제외]",
@@ -814,7 +702,7 @@
       "requiresAdmin": true
     },
     {
-      "seq": 51,
+      "seq": 44,
       "id": "spc-brave-factory-reset",
       "name": "[공장초기화] Brave Browser 전체 프로필 & 데이터 영구 소거",
       "description": "Brave 프로세스 및 업데이터/크래시 핸들러를 안전 종료하고 Local/Roaming User Data 및 시작 메뉴 Brave Apps를 완전 소거하여 최초 설치 상태로 초기화합니다. [특수 기능: 파괴적 작업 / 자동 선택 제외]",

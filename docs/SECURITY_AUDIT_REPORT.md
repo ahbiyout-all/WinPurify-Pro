@@ -1,9 +1,9 @@
 # 🛡️ WinPurify Pro - 종합 보안 점검 및 아키텍처 강화 보고서
 # (Security Audit & Vulnerability Assessment Report)
 
-> **문서 버전**: `v4.80.17`  
-> **최종 점검 일자**: 2026-12-27  
-> **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `ResultsReporterService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`, `AutoSchedulerService`, `SingleInstanceService`, `IsolatedWorkerService`, `ProcessSafetyHelper`), 원격 에이전트(`RemoteAgentService`, `RemoteCommanderManager`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 UI/개발 서버(`index.tsx`, `ResultsReporterModal.tsx`, `dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
+> **문서 버전**: `v4.81.1`  
+> **최종 점검 일자**: 2026-12-29  
+> **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `ResultsReporterService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`, `AutoSchedulerService`, `SingleInstanceService`, `IsolatedWorkerService`, `ProcessSafetyHelper`), 원격 에이전트(`RemoteAgentService`, `RemoteCommanderManager`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 WPF 레이아웃 프리뷰(`index.tsx`, `ResultsReporterModal.tsx`, `dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
 > **개발 총괄**: AhBiYout  
 > **소속회사**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
 > **공식 링크**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)
@@ -12,7 +12,7 @@
 
 ## 📌 1. 개요 및 점검 목적 (Executive Summary)
 
-WinPurify Pro(`v4.80.17`)는 PC 양도·초기화를 위한 **이전 사용자 프로필·연결 끊김 세션 자동 로그오프 및 로그인/볼트/VPN/OS 추적 완전 소거(Clean Handover)** 기능과 **분리 보조 워커(`--worker-exec`) + Windows Job-Breakaway/Process-Group 격리 실행 아키텍처(`IsolatedWorkerService`)**, **명령 실행 전 자체 종료·트리 종료·`.net` 캐시 파괴 차단 가드**, **사전 준비 상태 진단(5종 체크) · 사후 청정도 스코어링**, Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, **최소 권한 SID ACL + `LocalSystem` 차단 기반 Default 프로필 복제/롤백**, **WPF·Central Commander·웹 전반의 고위험 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web UI 전 영역에 대한 심층 감사 결과와 `v4.80.17`에서 추가 반영된 17차 정합성·리소스 수명·단일행 SHA-256 사이드카 자산 검증 강화 내역을 기록합니다.
+WinPurify Pro(`v4.81.1`)는 PC 양도·초기화를 위한 **이전 사용자 프로필·연결 끊김 세션 자동 로그오프 및 로그인/볼트/VPN/OS 추적 완전 소거(Clean Handover)** 기능과 **분리 보조 워커(`--worker-exec`) + Windows Job-Breakaway/Process-Group 격리 실행 아키텍처(`IsolatedWorkerService`)**, **명령 실행 전 자체 종료·트리 종료·`.net` 캐시 파괴 차단 가드**, **사전 준비 상태 진단(5종 체크) · 사후 청정도 스코어링**, Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, **최소 권한 SID ACL + `LocalSystem` 차단 기반 Default 프로필 복제/롤백**, **WPF·Central Commander 전반의 고위험 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web 레이아웃 프리뷰 전 영역에 대한 심층 감사 결과와 `v4.81.1`에서 반영된 스케줄러 `zerotrace` 보존·빈 휴지통 오탐 차단·실시간 CPU 텔레메트리·동적 Steam/GPKI 경로 해석 및 진단 신뢰도 강화 내역을 기록합니다.
 
 ---
 
@@ -124,6 +124,19 @@ WinPurify Pro(`v4.80.17`)는 PC 양도·초기화를 위한 **이전 사용자 �
 - **구현 내용**:
   - **진단 결과·TLS 수락 소켓·단일행 SHA-256 자산명 교차 검증**: 셀프 진단 실패 항목 존재 시에도 `"전수 통과"`를 표시하던 결함을 실제 통과/주의 건수 집계로 수정하고, TLS 수락 후 `Task.Run` 취소 타이밍에 따른 `TcpClient` 누수를 차단했으며, 1행 `.sha256` 사이드카 파일에서 자산 파일명이 불일치할 경우 Fail-Closed로 거부하도록 보강했습니다.
   - **Notion 세션 스캔/소거 일치·CLI 인용·웹 잔여 계정 카운트**: C# 계정 정화/Clean Handover/C++ `case 13` 전반에서 Notion Electron 세션 저장소(`Local Storage`, `Session Storage`, `Partitions`, `Cookies`, `Network\Cookies`) 기준으로 스캔·삭제를 일원화하고 `cmd.exe /s /c` 인용 및 웹 검증 요약 `remainingPrevProfiles` 계산을 교정했습니다.
+
+### ✅ 16. 18차 심층 감사 & 실효성 대개편 — 모듈 44개 정선·Live Safepoint 정합성·미사용 C++ 익스포트 정리·WPF 레이아웃 프리뷰 전환 (`v4.81.0`)
+- **적용 위치**: `modules.manifest.json`, `Services/LiveSafepointService.cs`, `ViewModels/MainViewModel.Optimization.cs`, `Services/SystemDiagnosticsService.cs`, `main.cpp`, `Services/NativeEngineService.cs`, `index.tsx`, `scripts/windows-smoke-test.ps1`
+- **구현 내용**:
+  - **실효성 기반 모듈 44개 정선(`표준 32 + 특수 12`) & 사문화 옵션 제거**: 플라시보·중복·Windows 11 구버전 레거시 모듈 8종을 정리하고 New Teams Store 캐시 정화(`mod-app-teams`)를 신설했으며, `ScheduleAutoTrimRam`/`AutoTrimRam` 사문화 바인딩 및 `main.cpp`/`NativeEngineService.cs`의 미사용 C++ 익스포트 5종(`BackupRegistryHiveNative`, `ClearZoneIdentifierStreamNative`, `FastArpQueryNative`, `NativeAllocate`, `NativeDeallocate`)을 제거했습니다.
+  - **Live Safepoint & 진단 정직성 강화**: `CreateSafepointAsync`가 `Registry`와 `Privacy`의 `reg delete` 대상 다중 키를 모두 백업하도록 확장하고, 백업 레지스트리 파일 `0건` 또는 복원 `0건` 시 거짓 Undo 성공 반환(`RollbackSafepointAsync` / `MainViewModel.Optimization.cs`)을 차단했으며 CPU 미측정 폴백을 `5.0%` 대신 `0.0%`로 교정했습니다.
+  - **웹 앱 WPF 레이아웃 프리뷰 전환**: `index.tsx`에서 실체가 없는 하드웨어 스펙 검증(`WPP-RULE-HW-2026-V1`)·Pro 90일 체험 키 UI·2초 주기 `Math.random()` CPU/RAM 시뮬레이션을 제거하고 `[WPF 레이아웃 프리뷰]` 배지를 배치했습니다.
+
+### ✅ 17. 19차 심층 자아성찰 감사 — 스케줄러 ZeroTrace 보존·빈 휴지통 오탐 차단·실시간 CPU 텔레메트리·동적 GPKI/Steam 경로 (`v4.81.1`)
+- **적용 위치**: `Services/AutoSchedulerService.cs`, `Services/RemoteAgentService.cs`, `Services/SystemDiagnosticsService.cs`, `Services/NativeEngineService.cs`, `main.cpp`, `Services/AccountCredentialPurgeService.cs`, `Services/FreshHandoverService.cs`, `ViewModels/CommanderViewModel.cs`, `ViewModels/MainViewModel*.cs`, `modules.manifest.json`
+- **구현 내용**:
+  - **원격 입력/스케줄러/휴지통 경계 검증**: `AutoSchedulerService.AllowedScheduleProfiles`에 `"zerotrace"`를 추가하고 `RemoteAgentService`에서 `QuickType` 범위(`0~3`) 검증 및 `LOGON`/`ONLOGON` 트리거 문자열 매핑을 완비했으며, `SHQueryRecycleBinW` 사전 조회로 빈 휴지통 `E_UNEXPECTED` 거짓 실패를 제거했습니다.
+  - **실시간 텔레메트리 & 동적 인증서/Steam 경로 해석**: 원격 CPU 폴백(`12.0%`)과 디스크 초기값(`35.0%`)을 `GetCurrentCpuUsagePercent()` 및 `0.0%`로 교정하고, `DiscoverNodesAsync()`의 로컬 호스트(`127.0.0.1`↔LAN IP) 중복 등록 차단과 `%SystemDrive%\GPKI` 및 `HKCU\...\SteamPath` 동적 탐색(`GetDynamicCertAndSteamAbsolutePaths`)을 적용했습니다.
 
 ---
 

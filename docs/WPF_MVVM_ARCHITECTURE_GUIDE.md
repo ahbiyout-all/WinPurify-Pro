@@ -1,6 +1,6 @@
-# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.80.17`)
+# WinPurify Pro - C# WPF MVVM 아키텍처 및 빌드 가이드 (`v4.81.1`)
 
-본 문서는 **WinPurify Pro (`v4.80.17` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 51개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
+본 문서는 **WinPurify Pro (`v4.81.1` — Clean Handover & Fresh Environment Suite)**의 단일 통합 C# .NET 10.0 / .NET 8.0 WPF Partial MVVM 아키텍처, 서비스 계층, 단일 진실 원천 JSON 카탈로그(`modules.manifest.json`, 44개 정선 모듈) 및 컴파일/패키징 방법을 상세히 설명합니다.
 
 ---
 
@@ -10,9 +10,9 @@
 WinPurifyPro/
 ├── WinPurifyPro.sln                      # Visual Studio 솔루션 파일
 ├── WinPurifyPro.csproj                   # .NET 10.0 / .NET 8.0 통합 WPF 앱 (메인 + --commander + --service)
-├── modules.manifest.json                 # 51개 정선 모듈 단일 진실 원천(Single Source of Truth, schema v3.0)
+├── modules.manifest.json                 # 44개 정선 모듈 단일 진실 원천(Single Source of Truth, schema v3.0)
 ├── App.xaml / App.xaml.cs                # 전역 예외 처리, CLI 라우팅(--commander, --handover-auto, --schedule-run, --service)
-├── MainWindow.xaml / MainWindow.xaml.cs  # Clean Handover 기본 워크스페이스 & 51모듈/특수 기능/트레이/모달 UI
+├── MainWindow.xaml / MainWindow.xaml.cs  # Clean Handover 기본 워크스페이스 & 44모듈/특수 기능/트레이/모달 UI
 ├── CommanderMainWindow.xaml              # 내장 중앙 관제 WPF 대시보드 (--commander 플래그 실행)
 ├── app.manifest                          # UAC requireAdministrator 승격 매니페스트
 │
@@ -27,7 +27,7 @@ WinPurifyPro/
 │   ├── RelayCommand.cs                   # ICommand 구현체
 │   ├── MainViewModel.cs                  # 핵심 상태, 테마, 로그, 트레이, 커맨더 이벤트 바인딩
 │   ├── MainViewModel.Handover.cs         # 8종 상황별·사용자 정의 프리셋(안전옵션 동시 전환), 스캔·드라이런·새 계정 마법사·소거·SHA-256 검증
-│   ├── MainViewModel.Optimization.cs     # 51개/커스텀 모듈 스캔·필터링·고속 유지보수·세이프포인트 롤백
+│   ├── MainViewModel.Optimization.cs     # 44개/커스텀 모듈 스캔·필터링·고속 유지보수·세이프포인트 롤백
 │   ├── MainViewModel.Reporter.cs         # 통합 실행 결과 리포터 이력 조회·유형/상태 필터·스냅샷·4종 오프라인 내보내기
 │   ├── MainViewModel.Diagnostics.cs      # 자가 진단, 계정 정화, Default 프로필 원본 롤백, 하드웨어 텔레메트리, GitHub Fail-closed 셀프 업데이트
 │   └── CommanderViewModel.cs             # Central Commander 다중 PC 플릿 관제 뷰모델 (핸드오버 프리셋·특수 기능·리포터 연동)
@@ -80,8 +80,8 @@ WinPurifyPro/
    - 8종 상황별 기본 프리셋(`PreviousUsersAndSessions`, `SessionsOnly`, `FullMachineReset`, `CorporateTransfer`, `SharedClassroomReset`, `RepairShopOutbound`, `DevCredentialFocus`, `ResaleFactoryClean`) 및 `HandoverPolicyService`의 사용자 정의 프리셋(`handover_custom_presets.json`) 선택 시 **대상 항목과 하단 10대 안전·후처리 실행 옵션(`HandoverExecutionOptions`: `LogoffDisconnectedSessions` · `CreateSystemRestorePoint` · `RunQuickMaintenance` · `SkipAutostartWipe` 포함)을 동시에 전환**합니다.
    - GUI(`MainViewModel` 클린 인수인계·최적화·계정 정화·Default 프로필 복제/롤백)·LAN 원격 플릿(핸드오버·특수 기능)·무인 CLI(`--handover-auto`, `--schedule-run`) 완료 시 `CleanlinessScore`(0~100점) 및 SHA-256 다이제스트를 산출해 `ResultsReporterService`가 `execution_reports_history.json`에 자동 저장하며, HTML/CSV/JSON/Markdown 내보내기를 제공합니다.
    - 실제 삭제 전 **`BuildDryRunReport` 드라이런 미리보기 + 통합 고위험 확인 게이트(`IsRiskConfirmModalOpen`/`IsFleetRiskConfirmOpen`/`IsHandoverConfirmModalOpen` + 명시적 체크박스 확인) + Live SafePoint(및 선택적 VSS 복원지점) 백업 게이트** 확인이 선행되며, 연결 끊김 타 세션 자동 로그오프, **OneDrive KFM 리디렉션 경로 보호**, **NTFS ReparsePoint 차단**, **OEM 자동실행 화이트리스트 보존**, **`RestartExplorerSafely` 실패 임계치 제어**, **`TeardownBenchRemoteAgent`** 작업실 에이전트 자동 철수, **`ExecuteQuickMaintenance`(휴지통·DNS·Temp) 후처리** 및 **`Default` 프로필 `LocalSystem` 가드·SID ACL·원본 롤백**을 수행합니다.
-3. **단일 진실 원천 (`modules.manifest.json` v3.0) — 51개 정선 모듈 & 실용 유지보수**:
-   - 효과가 없는 위약 트윅(RAM 압축·Standby List 강제 비우기·게이밍 부스트·레지스트리 조각모음 등 94종)을 제거하고 Brave 공장초기화(`spc-brave-factory-reset`)를 더한 **51개 정선 모듈**을 제공하며, `build.bat`·`build.ps1`·`dev-server.js`가 모두 동일 매니페스트를 참조합니다.
+3. **단일 진실 원천 (`modules.manifest.json` v3.0) — 44개 정선 모듈 & 실용 유지보수**:
+   - 효과가 없거나 위험한 위약·저가치 트윅(RAM 압축·Standby List 강제 비우기·게이밍 부스트·네트워크 스택/WinHTTP/WMI 재설정·BITS 큐 리셋 등)을 제거해 **44개 정선 모듈(표준 32 + 특수 12)**로 정예화했으며, `build.bat`·`build.ps1`·`dev-server.js`가 모두 동일 매니페스트를 참조합니다.
    - `ProfilePresetManager`는 `Safe` / `Deep` / `Performance`(작업실·성능) / `Privacy` / `ZeroTrace` 프리셋을 제공하며, 1-Click 유지보수로 `ExecuteQuickMaintenance`(휴지통 비우기·DNS 캐시 플러시·Temp 정리)를 실행합니다.
 4. **Opt-In Zero-Trust 원격 관제 & Fail-Closed 셀프 업데이트**:
    - 평문 HTTP `TCP 9870`을 영구 폐지하고 `TLS 1.3 (TCP 9874)`만 허용하며, 원격 에이전트·Windows 서비스·방화벽 포트는 사용자가 명시적으로 활성화(Opt-In)한 경우에만 개방됩니다.

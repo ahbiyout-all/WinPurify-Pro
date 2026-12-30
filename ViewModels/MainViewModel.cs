@@ -61,7 +61,7 @@ namespace WinPurifyPro.ViewModels
             set { if (_diskFreeText != value) { _diskFreeText = value; OnPropertyChanged(); } }
         }
 
-        private double _diskUsagePercent = 35.0;
+        private double _diskUsagePercent = 0.0;
         public double DiskUsagePercent
         {
             get => _diskUsagePercent;
@@ -1074,13 +1074,6 @@ namespace WinPurifyPro.ViewModels
         {
             get => _scheduleProfile;
             set { if (_scheduleProfile != value) { _scheduleProfile = value; OnPropertyChanged(); } }
-        }
-
-        private bool _scheduleAutoTrimRam = false;
-        public bool ScheduleAutoTrimRam
-        {
-            get => _scheduleAutoTrimRam;
-            set { if (_scheduleAutoTrimRam != value) { _scheduleAutoTrimRam = value; OnPropertyChanged(); } }
         }
 
         private SafepointRecord? _lastSafepoint = null;

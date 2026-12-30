@@ -10,7 +10,7 @@ namespace WinPurifyPro.Services
     /// PurifyEngineCore.dll 순수 C++ 네이티브 엔진 P/Invoke 바인딩 및 경량 래퍼 서비스
     /// 핵심 네이티브 엔진:
     /// 1. 실시간 파일 잠금 해제 및 강제 소거 엔진 (Restart Manager Lock Hunter)
-    /// 2. C++ VSS / Native System Restore Point & Registry Hive Snapshot
+    /// 2. C++ VSS / Native System Restore Point 생성
     /// 3. 고속 볼륨 디렉터리 분석기 (Fast Native Scanner)
     /// 4. 자격 증명(CredEnumerate/Delete) & 세션 토큰 정화
     /// 5. 하드웨어 WOL / ICMP / CNG HMAC-SHA256 / 플릿 헬스 진단
@@ -27,6 +27,17 @@ namespace WinPurifyPro.Services
 
         [DllImport("dnsapi.dll", EntryPoint = "DnsFlushResolverCache")]
         private static extern bool DnsFlushResolverCache();
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        private struct SHQUERYRBINFO
+        {
+            public int cbSize;
+            public long i64Size;
+            public long i64NumItems;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SHQueryRecycleBinW(string? pszRootPath, ref SHQUERYRBINFO pSHQueryRBInfo);
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         private static extern int SHEmptyRecycleBinW(IntPtr hwnd, string? pszRootPath, uint dwFlags);
@@ -48,23 +59,13 @@ namespace WinPurifyPro.Services
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         public static extern int GetFileLockingProcesses(string filePath, [Out] uint[] outPids, int maxPids, out int outCount);
 
-        // [Feature 2] C++ VSS / Native System Restore Point & Registry Hive Snapshot
+        // [Feature 2] C++ VSS / Native System Restore Point 생성
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         public static extern int CreateNativeRestorePoint(string description, int eventType, int restorePointType);
-
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-        public static extern int BackupRegistryHiveNative(int hKeyRootType, string subKeyPath, string destFilePath);
 
         // [Feature 4] 딥 MFT / 커널 캐시 고속 볼륨 디렉터리 분석기
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         public static extern int FastScanDirectoryNative(string rootPath, string filterExtension, out long outTotalBytes, out int outCount);
-
-        // [New Performance Features]
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-        public static extern IntPtr NativeAllocate(UIntPtr size);
-
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
-        public static extern void NativeDeallocate(IntPtr ptr);
 
         // [Feature 6] 계정 자격 증명 & 애플리케이션 세션 토큰 완전 정화 / 강제 로그아웃
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
@@ -72,10 +73,6 @@ namespace WinPurifyPro.Services
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern int PurifyApplicationSessionTokens(int appType);
-
-        // [Feature 9 - 순수 창작] NTFS ADS Mark-of-the-Web (:Zone.Identifier) 일괄 소거
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
-        public static extern int ClearZoneIdentifierStreamNative(string targetPath, int recursive, out int outClearedCount);
 
         // [Feature 10 - 순수 창작] Windows 셸 아이콘 & 폰트 캐시 무재부팅 무결점 재생성
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -85,10 +82,7 @@ namespace WinPurifyPro.Services
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
         public static extern int SendMagicPacketNative(string macAddressStr, string broadcastIpStr, int port);
 
-        // [Feature 12 - 순수 창작] 커맨더 서브밀리초 하드웨어 ARP 및 ICMP 서브넷 핑 스위퍼
-        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-        public static extern int FastArpQueryNative(string targetIpStr, [Out] byte[] outMacBytes, out int outMacLen);
-
+        // [Feature 12 - 순수 창작] 커맨더 서브밀리초 ICMP 핑 스위퍼
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
         public static extern int FastIcmpPingNative(string targetIpStr, uint timeoutMs, out uint outRoundTripTimeMs);
 
@@ -235,22 +229,6 @@ namespace WinPurifyPro.Services
             return (false, -1, "Native Core 미탑재 또는 지원되지 않는 환경");
         }
 
-        /// <summary>
-        /// [Feature 2 래퍼] 네이티브 레지스트리 하이브 바이너리 원자적 백업
-        /// </summary>
-        public static bool TryBackupRegistryHive(string subKeyPath, string destFilePath, bool isHklm = true)
-        {
-            if (!IsNativeCoreAvailable()) return false;
-            try
-            {
-                int res = BackupRegistryHiveNative(isHklm ? 1 : 0, subKeyPath, destFilePath);
-                return (res == 1);
-            }
-            catch
-            {
-                return false;
-            }
-        }
 
         /// <summary>
         /// [Feature 4 래퍼] 커널 캐시 기반 고속 디렉터리 스캐너
@@ -293,6 +271,12 @@ namespace WinPurifyPro.Services
                 {
                     case 1:
                         if (!OperatingSystem.IsWindows()) return 0;
+                        var rbInfo = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
+                        int qhr = SHQueryRecycleBinW(null, ref rbInfo);
+                        if (qhr >= 0 && rbInfo.i64NumItems == 0)
+                        {
+                            return 1;
+                        }
                         // SHERB_NOCONFIRMATION (1) | SHERB_NOPROGRESSUI (2) | SHERB_NOSOUND (4)
                         int hr = SHEmptyRecycleBinW(IntPtr.Zero, null, 0x00000001 | 0x00000002 | 0x00000004);
                         return hr >= 0 ? 1 : 0;
@@ -392,23 +376,6 @@ namespace WinPurifyPro.Services
             }
         }
 
-        /// <summary>
-        /// [Feature 9 래퍼] NTFS ADS Mark-of-the-Web (:Zone.Identifier) 일괄 소거
-        /// </summary>
-        public static int TryClearZoneIdentifier(string targetPath, bool recursive = true)
-        {
-            if (!IsNativeCoreAvailable() || string.IsNullOrWhiteSpace(targetPath)) return 0;
-            try
-            {
-                int cleared = 0;
-                ClearZoneIdentifierStreamNative(targetPath, recursive ? 1 : 0, out cleared);
-                return cleared;
-            }
-            catch
-            {
-                return 0;
-            }
-        }
 
         /// <summary>
         /// [Feature 10 래퍼] Windows 셸 아이콘 및 폰트 캐시 무재부팅 재생성
@@ -481,7 +448,7 @@ namespace WinPurifyPro.Services
         }
 
         /// <summary>
-        /// [Feature 12 래퍼] 하드웨어 ARP 및 ICMP 실시간 응답 진단
+        /// [Feature 12 래퍼] ICMP 실시간 응답 진단
         /// </summary>
         public static bool TryFastIcmpPing(string targetIp, uint timeoutMs, out uint roundTripTimeMs)
         {
