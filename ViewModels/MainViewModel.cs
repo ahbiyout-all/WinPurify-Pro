@@ -431,7 +431,7 @@ namespace WinPurifyPro.ViewModels
             {
                 try
                 {
-                    string sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
+                    string? sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
                     if (string.IsNullOrWhiteSpace(sysDrive)) sysDrive = "C:";
                     string backupNtUser = Path.Combine(sysDrive + @"\", "Users", "Default_Backup_WinPurify", "NTUSER.DAT");
                     return File.Exists(backupNtUser);

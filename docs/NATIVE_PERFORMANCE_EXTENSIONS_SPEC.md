@@ -1,4 +1,4 @@
-# Native Performance Extensions Technical Specification (v4.81.1)
+# Native Performance Extensions Technical Specification (v4.81.2)
 
 ## Overview
 This document details the native C++ performance extensions integrated into `PurifyEngineCore.dll` to optimize kernel-cached directory scanning and Win32 safety instrumentation for the WinPurify Pro application.

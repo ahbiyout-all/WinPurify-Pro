@@ -2,6 +2,14 @@
 
 ---
 
+## 📌 [v4.81.2] - 2026-12-29 (🛠️ CI `dotnet publish` 컴파일 오류(`CS0103`) 및 Nullable 경고(`CS8600`) 4건 완전 해결)
+
+### 🐛 1. 컴파일 차단 오류 및 Nullable 경고 제거
+- **`ProcessSafetyHelper.cs` `CS0103` (`Task`) 누락 지시문 추가 (`Services/ProcessSafetyHelper.cs`)**: `query.exe session` 폴백 경로의 `Task.WhenAny` / `Task.WhenAll` / `Task.Delay` 호출에 필요한 `using System.Threading.Tasks;` 지시문이 누락되어 `.NET` 퍼블리시(`dotnet publish WinPurifyPro.csproj`)가 실패하던 오류 3건을 수정했습니다.
+- **Nullable `Environment.GetEnvironmentVariable("SystemDrive")` `CS8600` 경고 일괄 해소 (`Services/FreshHandoverService.cs`, `ViewModels/MainViewModel.cs`, `ViewModels/MainViewModel.Diagnostics.cs`)**: `sysDrive` 수신 변수를 `string?`으로 교정하여 CI 빌드 경고(`CS8600` 4건)까지 완전히 제거했습니다.
+
+---
+
 ## 📌 [v4.81.1] - 2026-12-29 (🔍 19차 심층 자아성찰 감사 — 스케줄러 ZeroTrace 프로필 다운그레이드·LAN 로컬 호스트 중복·빈 휴지통 오탐·실시간 CPU 폴백 12%·하드코딩 C:\ 경로 등 9종 수정)
 
 ### 🛡️ 1. 스케줄러·고속 유지보수·LAN 탐색 및 진단 정합성 교정

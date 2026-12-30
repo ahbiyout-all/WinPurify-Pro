@@ -742,7 +742,7 @@ namespace WinPurifyPro.ViewModels
         public void RequestRestoreDefaultProfileWithWarning()
         {
             if (IsBusy) return;
-            string sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
+            string? sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
             if (string.IsNullOrWhiteSpace(sysDrive)) sysDrive = "C:";
             string defaultDir = Path.Combine(sysDrive + @"\", "Users", "Default");
             string backupDir = Path.Combine(sysDrive + @"\", "Users", "Default_Backup_WinPurify");
@@ -771,7 +771,7 @@ namespace WinPurifyPro.ViewModels
         public async Task RestoreDefaultUserProfileAsync()
         {
             if (IsBusy) return;
-            string sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
+            string? sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
             if (string.IsNullOrWhiteSpace(sysDrive)) sysDrive = "C:";
             string defaultDir = Path.Combine(sysDrive + @"\", "Users", "Default");
             string backupDir = Path.Combine(sysDrive + @"\", "Users", "Default_Backup_WinPurify");

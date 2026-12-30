@@ -1,13 +1,13 @@
 # 📢 Google Blogger [작성 모드 (서식 있는 텍스트)] 공식 포스팅 양식
 
 > **용도**: 구글 블로거(Blogger.com) 포스팅 시 **[작성 모드]**에서 그대로 복사하여 붙여넣을 수 있는 서식 있는 마크다운/텍스트 문서입니다.
-> **최신 버전**: v4.81.1  
+> **최신 버전**: v4.81.2  
 > **생성 일자**: 2026-12-29  
 
 ---
 
 # [1] 제목 (Title)
-WinPurify Pro v4.81.1 - 실효성 대개편 44개 정선 모듈(표준 32 + 특수 12)·New Teams 정화, 19차 심층 감사(스케줄러 ZeroTrace·빈 휴지통 오탐·실시간 CPU·동적 Steam/GPKI 경로), 8종 인수인계 프리셋, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
+WinPurify Pro v4.81.2 - 실효성 대개편 44개 정선 모듈(표준 32 + 특수 12)·New Teams 정화, 19차 심층 감사 & CI 빌드 안정화, 8종 인수인계 프리셋, 단일 EXE(--commander) & Opt-In TLS 1.3(:9874)
 
 ---
 
@@ -17,13 +17,14 @@ WinPurify Pro v4.81.1 - 실효성 대개편 44개 정선 모듈(표준 32 + 특�
 
 .NET 런타임 지연과 불필요한 셸 호출을 줄이기 위해 **순수 창작 C++ 네이티브 가속 코어(`PurifyEngineCore.dll`)**를 탑재하여, Win32 네이티브 API 기반의 빠른 파일·잠금 프로세스·자격증명 정화 속도를 제공합니다.
 
-최신 **v4.81.1**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **44개 정선 모듈(`표준 32 + 특수 12`)** 위에 **스케줄러 `zerotrace` 보존·빈 휴지통 `E_UNEXPECTED` 오탐 차단·실시간 CPU 텔레메트리(`GetCurrentCpuUsagePercent`)·동적 Steam/GPKI 경로 해석·LAN 로컬 호스트 중복 병합**과 함께 **New Teams Store 캐시 정화**, **Live Safepoint(`Registry`+`Privacy`) 백업 확장 및 거짓 Undo 차단**, **Central Commander 플릿 인벤토리 영속화·CSV/JSON 입출력·인라인 노드 편집·Opt-In 자동 갱신·WOL 복귀 감시**, **고위험 작업 확인 게이트**, **특수 기능(`Special`) 12종**, **사용자 확인 기반 셀프 업데이트**, **8종 업무 상황별 프리셋 + 사용자 정의 프리셋**까지 완벽하게 동기화했습니다.
+최신 **v4.81.2**에서는 **`WinPurifyPro.exe` 단일 바이너리**와 **44개 정선 모듈(`표준 32 + 특수 12`)** 위에 **스케줄러 `zerotrace` 보존·빈 휴지통 `E_UNEXPECTED` 오탐 차단·실시간 CPU 텔레메트리(`GetCurrentCpuUsagePercent`)·동적 Steam/GPKI 경로 해석·LAN 로컬 호스트 중복 병합·CI `dotnet publish` 컴파일 및 Nullable 경고 해소**와 함께 **New Teams Store 캐시 정화**, **Live Safepoint(`Registry`+`Privacy`) 백업 확장 및 거짓 Undo 차단**, **Central Commander 플릿 인벤토리 영속화·CSV/JSON 입출력·인라인 노드 편집·Opt-In 자동 갱신·WOL 복귀 감시**, **고위험 작업 확인 게이트**, **특수 기능(`Special`) 12종**, **사용자 확인 기반 셀프 업데이트**, **8종 업무 상황별 프리셋 + 사용자 정의 프리셋**까지 완벽하게 동기화했습니다.
 
 ---
 
 # [3] 업데이트 (Latest Features & Highlights)
 
-### ✨ v4.81.1 주요 개선 하이라이트
+### ✨ v4.81.2 주요 개선 하이라이트
+* **🛠️ CI `dotnet publish` 빌드 오류(`CS0103`) & Nullable 경고(`CS8600`) 해소 (`v4.81.2`)**: `ProcessSafetyHelper.cs`에 누락된 `using System.Threading.Tasks;` 지시문을 추가해 컴파일 차단 오류를 수정하고, `FreshHandoverService`·`MainViewModel`의 `SystemDrive` 환경 변수 Nullable 경고를 일괄 제거했습니다.
 * **🛡️ 19차 심층 자아성찰 감사 & 실환경 정합성 9종 교정 (`v4.81.1`)**:
   * **스케줄러·고속 정화·원격 탐색 정밀 교정**: `AutoSchedulerService.AllowedScheduleProfiles`에 `"zerotrace"`를 추가해 Central Commander 스케줄 모달 선택 시 `"safe"`로 다운그레이드되던 결함을 해소하고, `SHQueryRecycleBinW` 사전 조회로 빈 휴지통 `E_UNEXPECTED` 실패 오탐을 차단했습니다. 또한 `RemoteAgentService`의 `QuickType` 범위(`0~3`) 검증 및 `LOGON`/`ONLOGON` 트리거 표시 보강, 원격 CPU 거짓 `12.0%` 폴백 제거(`GetCurrentCpuUsagePercent`), LAN 탐색 시 로컬 호스트(`127.0.0.1`↔LAN IP) 중복 병합, `%SystemDrive%\GPKI` 및 `HKCU\...\SteamPath` 동적 경로 탐색을 반영했습니다.
 * **🎯 실효성 대개편 & 44개 정선 모듈 체제 (`표준 32 + 특수 12`, `v4.81.0`)**:
@@ -163,9 +164,9 @@ WinPurify Pro v4.81.1 - 실효성 대개편 44개 정선 모듈(표준 32 + 특�
 
 # [6] 버전 정보 (Version Information)
 
-* **공식 애플리케이션 버전**: `v4.81.1`
-* **어셈블리 버전**: `4.81.1.0`
-* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.81.1)
+* **공식 애플리케이션 버전**: `v4.81.2`
+* **어셈블리 버전**: `4.81.2.0`
+* **C++ 네이티브 가속 엔진**: `PurifyEngineCore.dll` (v4.81.2)
 * **어셈블리 아키텍처**: 64-bit (x64 Unpacked Multi-File, `--commander` 통합 단일 EXE)
 * **릴리스 일자**: 2026년 12월 29일
 
@@ -194,6 +195,7 @@ WinPurify Pro v4.81.1 - 실효성 대개편 44개 정선 모듈(표준 32 + 특�
 
 # [9] 전체 업데이트 (Full Release History & Feature Improvements)
 
+* **v4.81.2 (2026-12-29)**: CI `dotnet publish` 컴파일 오류(`ProcessSafetyHelper` `using System.Threading.Tasks;` 누락) 및 `SystemDrive` Nullable 경고(`CS8600` 4건) 일괄 해소.
 * **v4.81.1 (2026-12-29)**: 19차 심층 자아성찰 감사 — 스케줄러 `zerotrace` 보존·빈 휴지통 `SHQueryRecycleBinW` 오탐 차단·원격 CPU `GetCurrentCpuUsagePercent()` 실시간 계측·`QuickType` 범위 검증·LAN 로컬 호스트 중복 병합·`%SystemDrive%\GPKI`/Steam 동적 경로 해석 및 구형 ID/중첩 `cmd /c` 정리.
 * **v4.81.0 (2026-12-29)**: 실효성 대개편 & WPF 중심 경량화 — 모듈 44개(`표준 32 + 특수 12`) 정예화·New Teams Store 지원, `ScheduleAutoTrimRam` 및 미사용 C++ 익스포트 5종 제거, Live Safepoint(`Registry`+`Privacy` 백업·거짓 Undo 차단) 및 CPU 진단(`0.0%`) 보강, 웹 앱 `[WPF 레이아웃 프리뷰]` 전환.
 * **v4.80.17 (2026-12-27)**: 17차 심층 자아성찰 감사 — 진단 결과 실측 집계 교정, `RemoteTlsServer` 수락 루프 `TcpClient` 누수 차단, `.sha256` 사이드카 파일명 바인딩 검증, `cmd.exe /s /c` 인자 파싱 교정, WPF/C++ Notion 스캔·소거 대상 정렬, 웹 잔여 프로필 실측 계산 및 스모크/빌더 버전 동기화.

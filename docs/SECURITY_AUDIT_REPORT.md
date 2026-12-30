@@ -1,7 +1,7 @@
 # 🛡️ WinPurify Pro - 종합 보안 점검 및 아키텍처 강화 보고서
 # (Security Audit & Vulnerability Assessment Report)
 
-> **문서 버전**: `v4.81.1`  
+> **문서 버전**: `v4.81.2`  
 > **최종 점검 일자**: 2026-12-29  
 > **점검 대상**: WinPurify Pro 코어 엔진(`FreshHandoverService`, `HandoverPolicyService`, `ResultsReporterService`, `AccountCredentialPurgeService`, `LiveSafepointService`, `GitHubUpdateService`, `AutoSchedulerService`, `SingleInstanceService`, `IsolatedWorkerService`, `ProcessSafetyHelper`), 원격 에이전트(`RemoteAgentService`, `RemoteCommanderManager`, `RemoteTlsServer`, `RemoteAuthValidator`), 키 볼트(`ClusterSecurityVault`), 인스톨러(`installer.iss`), 웹 WPF 레이아웃 프리뷰(`index.tsx`, `ResultsReporterModal.tsx`, `dev-server.js`), C++ 네이티브 코어(`PurifyEngineCore.dll`)  
 > **개발 총괄**: AhBiYout  
@@ -12,7 +12,7 @@
 
 ## 📌 1. 개요 및 점검 목적 (Executive Summary)
 
-WinPurify Pro(`v4.81.1`)는 PC 양도·초기화를 위한 **이전 사용자 프로필·연결 끊김 세션 자동 로그오프 및 로그인/볼트/VPN/OS 추적 완전 소거(Clean Handover)** 기능과 **분리 보조 워커(`--worker-exec`) + Windows Job-Breakaway/Process-Group 격리 실행 아키텍처(`IsolatedWorkerService`)**, **명령 실행 전 자체 종료·트리 종료·`.net` 캐시 파괴 차단 가드**, **사전 준비 상태 진단(5종 체크) · 사후 청정도 스코어링**, Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, **최소 권한 SID ACL + `LocalSystem` 차단 기반 Default 프로필 복제/롤백**, **WPF·Central Commander 전반의 고위험 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web 레이아웃 프리뷰 전 영역에 대한 심층 감사 결과와 `v4.81.1`에서 반영된 스케줄러 `zerotrace` 보존·빈 휴지통 오탐 차단·실시간 CPU 텔레메트리·동적 Steam/GPKI 경로 해석 및 진단 신뢰도 강화 내역을 기록합니다.
+WinPurify Pro(`v4.81.2`)는 PC 양도·초기화를 위한 **이전 사용자 프로필·연결 끊김 세션 자동 로그오프 및 로그인/볼트/VPN/OS 추적 완전 소거(Clean Handover)** 기능과 **분리 보조 워커(`--worker-exec`) + Windows Job-Breakaway/Process-Group 격리 실행 아키텍처(`IsolatedWorkerService`)**, **명령 실행 전 자체 종료·트리 종료·`.net` 캐시 파괴 차단 가드**, **사전 준비 상태 진단(5종 체크) · 사후 청정도 스코어링**, Opt-In LAN 원격 관제 시스템(**TLS 9874 / UDP 9871**, 평문 9870 폐지), **Fail-Closed SHA-256 무결성 검증 셀프 업데이트**, **최소 권한 SID ACL + `LocalSystem` 차단 기반 Default 프로필 복제/롤백**, **WPF·Central Commander 전반의 고위험 작업 통합 경고 및 명시적 위험 인지 체크박스 확인 게이트**, 그리고 **다중 포맷 통합 실행 결과 리포터(`ResultsReporterService`)**를 제공합니다. 본 보고서는 통합 WPF + C++ 네이티브 + Web 레이아웃 프리뷰 전 영역에 대한 심층 감사 결과와 `v4.81.1`~`v4.81.2`에서 반영된 스케줄러 `zerotrace` 보존·빈 휴지통 오탐 차단·실시간 CPU 텔레메트리·동적 Steam/GPKI 경로 해석 및 CI `dotnet publish` 컴파일·Nullable 안정화 내역을 기록합니다.
 
 ---
 

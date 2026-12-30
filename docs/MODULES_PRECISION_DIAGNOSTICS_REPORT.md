@@ -2,7 +2,7 @@
 # (Curated 44-Module Precision Diagnostics & Audit Report)
 
 > **진단 일자**: 2026-12-29  
-> **진단 버전**: `v4.81.1`  
+> **진단 버전**: `v4.81.2`  
 > **진단 대상**: WinPurify Pro 코어 엔진, `modules.manifest.json` (`schemaVersion: 3.0`), `CustomModuleService.cs`, `FreshHandoverService.cs`, `ProcessSafetyHelper.cs`, `AccountCredentialPurgeService.cs`, `ResultsReporterService.cs`, `LiveSafepointService.cs`, `PurifyEngineCore.dll`, `MainWindow.xaml` (`index.tsx` 레이아웃 프리뷰 포함)  
 > **총 진단 모듈**: **44개 정선 모듈 (표준 32개 + 특수 기능 12개, 기존 위약·저가치·오작동 위험 항목 제거) + 사용자 동적 JSON 모듈 + Clean Handover 다중 프로필 엔진 + 통합 결과 리포터**  
 > **개발 및 보안 총괄**: WinPurify Pro (총괄 아키텍트: AhBiYout)  
@@ -11,7 +11,7 @@
 
 ## 📌 1. 진단 개요 및 아키텍처 총평 (Executive Summary)
 
-WinPurify Pro(`v4.81.1`)는 소규모 작업실·PC 수리점·다수 PC 인수인계 실무 환경을 대상으로 객관적 실효성 점검을 거쳐, 효과가 없거나 Windows OS 안정성·네트워크 설정을 해치던 위약(Placebo)·저가치 트윅(RAM 압축·Standby List 비우기·게이밍 부스트·네트워크 스택/WinHTTP/WMI/BITS 리셋·MUI/호환성/활동기록 등)을 제거하고 Brave 공장초기화·New Teams 스토어 캐시 정리·고위험 확인 게이트·조상/자기 프로세스 보호·`LiveSafepointService` 다중 키 백업까지 반영한 **총 8대 카테고리, 44개 정선 모듈** 체제를 확립했습니다.
+WinPurify Pro(`v4.81.2`)는 소규모 작업실·PC 수리점·다수 PC 인수인계 실무 환경을 대상으로 객관적 실효성 점검을 거쳐, 효과가 없거나 Windows OS 안정성·네트워크 설정을 해치던 위약(Placebo)·저가치 트윅(RAM 압축·Standby List 비우기·게이밍 부스트·네트워크 스택/WinHTTP/WMI/BITS 리셋·MUI/호환성/활동기록 등)을 제거하고 Brave 공장초기화·New Teams 스토어 캐시 정리·고위험 확인 게이트·조상/자기 프로세스 보호·`LiveSafepointService` 다중 키 백업까지 반영한 **총 8대 카테고리, 44개 정선 모듈** 체제를 확립했습니다.
 
 본 정밀 진단은 각 모듈의 **고유 식별자(ID) 정합성, 카테고리 분류 타당성, 위험도(Safe / Deep / Risky) 지정의 안전성, 4계층(Native C++ / Fast CLI / PowerShell Sandbox / Fallback) 실행 파이프라인의 안전장치, C# WPF 백엔드와 레이아웃 프리뷰(`index.tsx`) 간의 100% 동기화 상태**를 종합 검증하였습니다.
 
@@ -55,7 +55,7 @@ WinPurify Pro(`v4.81.1`)는 소규모 작업실·PC 수리점·다수 PC 인수�
 
 ---
 
-## 🛠️ 4. Clean Handover 통합 정합성 검증 내역 (`v4.71.4` ~ `v4.81.1`)
+## 🛠️ 4. Clean Handover 통합 정합성 검증 내역 (`v4.71.4` ~ `v4.81.2`)
 
 1. **단일 진실 원천(`modules.manifest.json` v3.0) & 기본 전체 해제**:
    - C# 백엔드(`CustomModuleService.cs`), TypeScript 프론트엔드(`src/modulesData.ts`) 및 `dev-server.js`/`build.bat`/`build.ps1`가 모두 `modules.manifest.json` 44개 정선 카탈로그를 일관 참조하며, 앱 기동 시 전 모듈(`isSelected: false`)·인수인계·계정정화·원격 노드 기본 해제 정책을 유지합니다. (`v4.81.0`에서 사문화된 `ScheduleAutoTrimRam` 옵션과 미사용 C++ 익스포트를 제거하고, `LiveSafepointService`가 `Registry`/`Privacy`의 다중 `reg delete` 키를 모두 백업하며 `.reg` 백업 0건 시 거짓 성공을 반환하지 않도록 보강했습니다.)
@@ -68,4 +68,4 @@ WinPurify Pro(`v4.81.1`)는 소규모 작업실·PC 수리점·다수 PC 인수�
 
 ## 🏁 5. 종합 결론
 
-WinPurify Pro(`v4.81.1`)의 **8개 카테고리 44개 정선 모듈(표준 32 + 특수 12)** 및 **Clean Handover 다중 사용자·다중 브라우저·볼트/VPN·OS 환경 초기화 · 사전 준비 진단/청정도 스코어 · 특수 기능·통합 결과 리포터 엔진**은 통합 WPF (`WinPurifyPro.exe`), Native C++ DLL (`PurifyEngineCore.dll`), `dev-server.js` 및 React 레이아웃 프리뷰 전반에서 위약·저가치 트윅 없이 100% 일관된 실효성과 안전 가드를 갖추고 동작합니다.
+WinPurify Pro(`v4.81.2`)의 **8개 카테고리 44개 정선 모듈(표준 32 + 특수 12)** 및 **Clean Handover 다중 사용자·다중 브라우저·볼트/VPN·OS 환경 초기화 · 사전 준비 진단/청정도 스코어 · 특수 기능·통합 결과 리포터 엔진**은 통합 WPF (`WinPurifyPro.exe`), Native C++ DLL (`PurifyEngineCore.dll`), `dev-server.js` 및 React 레이아웃 프리뷰 전반에서 위약·저가치 트윅 없이 100% 일관된 실효성과 안전 가드를 갖추고 동작합니다.

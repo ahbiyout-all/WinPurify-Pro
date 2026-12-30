@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    WinPurify Pro — Read-Only Windows Smoke Test Script (v4.81.1)
+    WinPurify Pro — Read-Only Windows Smoke Test Script (v4.81.2)
 
 .DESCRIPTION
     Non-destructive preflight verification script for real Windows 10/11 machines.
@@ -46,7 +46,7 @@ function Add-CheckResult {
 }
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host " WinPurify Pro Read-Only Windows Smoke Test (v4.81.1)" -ForegroundColor Cyan
+Write-Host " WinPurify Pro Read-Only Windows Smoke Test (v4.81.2)" -ForegroundColor Cyan
 Write-Host " AppDir: $AppDir" -ForegroundColor DarkCyan
 Write-Host " Mode  : STRICT READ-ONLY (No system changes performed)" -ForegroundColor DarkCyan
 Write-Host "==========================================================" -ForegroundColor Cyan
@@ -204,7 +204,7 @@ if (-not [string]::IsNullOrWhiteSpace($JsonOut)) {
     try {
         $report = [PSCustomObject]@{
             SchemaVersion = "1.0"
-            ToolVersion   = "4.81.1"
+            ToolVersion   = "4.81.2"
             ExecutedAt    = (Get-Date).ToString("o")
             AppDir        = $AppDir
             ReadOnly      = $true

@@ -3,13 +3,16 @@
 > **프로젝트**: WinPurify Pro (Remix WinPurify3-windowform-net)  
 > **개발자 / 저작권**: AhBiYout / AhBiYout  
 > **소속회사 / 소속**: (주)청운정보시스템 ([https://www.cisnet.co.kr](https://www.cisnet.co.kr))  
-> **현재 공식 버전**: `v4.81.1`  
+> **현재 공식 버전**: `v4.81.2`  
 > **GitHub 저장소**: [https://github.com/AhBiYout-all](https://github.com/AhBiYout-all) ([WinPurifyPro](https://github.com/AhBiYout-all/WinPurifyPro))  
 > **공식 구글 블로그**: [https://ahbiyoutvibe.blogspot.com/](https://ahbiyoutvibe.blogspot.com/)  
 
 ---
 
 ## 📅 작업 내역 요약 (Recent Milestones)
+
+### [2026-12-29] v4.81.2 CI `dotnet publish` 컴파일 오류(`CS0103`) 및 Nullable 경고(`CS8600`) 4건 해소
+1. **빌드 오류·경고 수정 (`Services/ProcessSafetyHelper.cs`, `Services/FreshHandoverService.cs`, `ViewModels/MainViewModel.cs`, `ViewModels/MainViewModel.Diagnostics.cs`)**: `ProcessSafetyHelper.cs`에 누락된 `using System.Threading.Tasks;`를 추가해 `CS0103`(`Task`) 빌드 오류를 해소하고, `SystemDrive` 환경 변수 조회 지점 4곳을 `string?`으로 교정해 `CS8600` Nullable 경고를 제거한 뒤 `node sync-version.js`로 전 바이너리·문서를 동기화했습니다.
 
 ### [2026-12-29] v4.81.1 19차 심층 자아성찰 감사 — 스케줄러 ZeroTrace 다운그레이드·로컬 호스트 중복·빈 휴지통 오탐·실시간 CPU 폴백·Steam/GPKI 동적 경로 등 9종 수정
 1. **스케줄러·고속 정화·원격 탐색 정합성 (`AutoSchedulerService.cs`, `main.cpp`, `NativeEngineService.cs`, `RemoteAgentService.cs`, `CommanderViewModel.cs`, `SystemDiagnosticsService.cs`, `MainViewModel*.cs`)**: `AllowedScheduleProfiles`에 `"zerotrace"` 누락으로 인한 `Safe` 다운그레이드 교정, `SHQueryRecycleBinW` 사전 조회로 빈 휴지통 `E_UNEXPECTED` 실패 오탐 제거, `QuickType` `0~3` 범위 검증, 원격 CPU 거짓 `12.0%` 폴백 → `GetCurrentCpuUsagePercent()` 실시간 계측 전환, `DiscoverNodesAsync()` 로컬 호스트(`127.0.0.1`↔LAN IP) 중복 노드 병합, `LOGON`/`ONLOGON` 트리거 표시 보강 및 `_diskUsagePercent` 초기값 `0.0` 교정을 완료했습니다.

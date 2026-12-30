@@ -1225,7 +1225,7 @@ foreach ($lnk in (Get-Content -LiteralPath $listPath -Encoding UTF8)) {
         {
             var results = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            string sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
+            string? sysDrive = Environment.GetEnvironmentVariable("SystemDrive");
             if (string.IsNullOrWhiteSpace(sysDrive))
             {
                 sysDrive = Path.GetPathRoot(Environment.SystemDirectory)?.TrimEnd('\\') ?? "C:";
